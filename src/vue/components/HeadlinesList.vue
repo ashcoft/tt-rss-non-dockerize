@@ -1213,13 +1213,16 @@ const sanitize = (html: string): string =>
   align-items: baseline;
   gap: 4px;
   min-width: 0;
+  /* The compact themes set width: 0 for the flex layout, which collapses this
+     grid item to nothing. Let the title track size it instead. */
+  width: auto !important;
   overflow: hidden;
   white-space: nowrap;
   /* Some local plugins (card_view) hide .titleWrap and render the title inside
-     .content-inner instead. Their JS does not run in the Vue app, so keep the
-     Vue title visible even when that CSS is loaded. */
+     .content-inner instead. Keep the Vue title visible even when that CSS is
+     loaded. */
   opacity: 1 !important;
-  visibility: visible;
+  visibility: visible !important;
   font-size: 0.95rem;
   line-height: 1.35;
 }
