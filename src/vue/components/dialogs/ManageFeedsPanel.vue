@@ -414,7 +414,7 @@
       </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import DOMPurify from 'dompurify';
 import { useFeedsStore, type Category } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
@@ -430,8 +430,13 @@ import {
   type InactiveFeed,
 } from '../../api/legacyEndpoints';
 
+const props = defineProps<{
+  initialTab?: string;
+  feedId?: number | null;
+}>();
+
 const feedStore = useFeedsStore();
-const tab = ref('add');
+const tab = ref(props.initialTab ?? 'add');
 const busy = ref(false);
 const message = ref('');
 const messageType = ref<'success' | 'error' | 'info'>('success');
@@ -598,6 +603,23 @@ const loadFeedDetails = async (feedId: number | null) => {
     iconPreviewUrl.value = `/public.php?op=feed_icon&id=${feedId}&ts=${Date.now()}`;
   }
 };
+
+watch(
+  () => [props.initialTab, props.feedId] as const,
+  async ([initialTab, feedId]) => {
+    if (initialTab) tab.value = initialTab;
+
+    if (typeof feedId !== 'number' || feedId <= 0) return;
+
+    if (initialTab === 'edit') {
+      editFeedId.value = feedId;
+      await loadFeedDetails(feedId);
+    } else if (initialTab === 'remove') {
+      selectedFeedId.value = feedId;
+    }
+  },
+  { immediate: true }
+);
 
 const uploadIcon = async () => {
   if (!editDetails.value) return;

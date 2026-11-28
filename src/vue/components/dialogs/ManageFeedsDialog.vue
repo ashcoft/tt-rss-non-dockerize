@@ -7,7 +7,7 @@
     <v-card>
       <v-card-title>Manage Feeds</v-card-title>
       <v-card-text>
-        <ManageFeedsPanel />
+        <ManageFeedsPanel v-if="modelValue" :initial-tab="initialTab" :feed-id="feedId" />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -20,6 +20,10 @@
 <script setup lang="ts">
 import ManageFeedsPanel from './ManageFeedsPanel.vue';
 
-defineProps<{ modelValue: boolean }>();
+defineProps<{
+  modelValue: boolean;
+  initialTab?: string;
+  feedId?: number | null;
+}>();
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>();
 </script>

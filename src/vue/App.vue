@@ -188,7 +188,11 @@
     </div>
 
     <!-- Dialogs (Phase 3/4) -->
-    <ManageFeedsDialog v-model="feedsDialogOpen" />
+    <ManageFeedsDialog
+      v-model="feedsDialogOpen"
+      :initial-tab="feedsDialogTab"
+      :feed-id="feedsDialogFeedId"
+    />
     <LabelsDialog v-model="labelsDialogOpen" :article-id="labelArticleId" />
     <PreferencesDialog v-model="prefsOpen" :initial-tab="prefsTab" @notify="showMessage" />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
@@ -338,6 +342,15 @@ watch(headerRef, (element) => {
   headerHeight.value = Math.round(element.getBoundingClientRect().height);
 });
 const feedsDialogOpen = ref(false);
+const feedsDialogTab = ref('add');
+const feedsDialogFeedId = ref<number | null>(null);
+
+/** Open Manage Feeds on a specific tab, optionally preselecting a feed. */
+const openFeedsDialog = (tab = 'add', feedId: number | null = null) => {
+  feedsDialogTab.value = tab;
+  feedsDialogFeedId.value = feedId;
+  feedsDialogOpen.value = true;
+};
 const labelsDialogOpen = ref(false);
 // prefs.php serves this shell with __open_preferences=true so the dialog opens
 // on mount.
@@ -732,7 +745,7 @@ const handleFeedAction = async (action: string, feedId: number) => {
   if (action === 'mark_read') {
     await markFeedRead(feedId);
   } else if (action === 'edit') {
-    feedsDialogOpen.value = true;
+    openFeedsDialog('edit', feedId);
   } else if (action === 'delete') {
     if (!window.confirm('Unsubscribe from this feed?')) return;
     const ok = await feedsStore.removeFeed(feedId);
@@ -1253,8 +1266,10 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
       if (typeof payload === 'string') headlinesStore.selectHeadlinesBy(payload);
       break;
     case 'edit':
+      openFeedsDialog('edit', typeof feedId === 'number' && feedId > 0 && !isCat ? feedId : null);
+      break;
     case 'delete':
-      feedsDialogOpen.value = true;
+      openFeedsDialog('remove', typeof feedId === 'number' && feedId > 0 && !isCat ? feedId : null);
       break;
     case 'toggle_full_text': {
       const id = headlinesStore.cursorId ?? headlinesStore.selectedArticle?.id;
@@ -1337,7 +1352,7 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
       await loadUpdates(true, true);
       break;
     case 'manageFeeds':
-      feedsDialogOpen.value = true;
+      openFeedsDialog();
       break;
     case 'toggleTheme':
       toggleTheme();
@@ -1497,9 +1512,13 @@ const handleHotkey = (action: string): void => {
       runDetached(handleToolbarAction('toggleHideRead'), 'toggle hide read');
       break;
     case 'feed_subscribe':
-    case 'feed_edit':
-      feedsDialogOpen.value = true;
+      openFeedsDialog();
       break;
+    case 'feed_edit': {
+      const id = feedsStore.currentFeedId;
+      openFeedsDialog('edit', typeof id === 'number' && id > 0 && !feedsStore.currentIsCat ? id : null);
+      break;
+    }
     case 'feed_catchup':
       runDetached(handleToolbarAction('catchup'), 'catchup');
       break;

@@ -116,6 +116,32 @@ test.describe('Vue front-end', () => {
     ).toBeVisible({ timeout: 15000 });
   });
 
+  test('editing the active feed opens the Edit Feed tab with that feed', async ({ page }) => {
+    await login(page);
+
+    if (!((await page.locator('.sidebar').getAttribute('class')) ?? '').includes('open')) {
+      await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    }
+
+    await expandCategory(page, 'Technology');
+    if (!((await page.locator('.sidebar').getAttribute('class')) ?? '').includes('open')) {
+      await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    }
+    await page.locator('.feed-list').getByText('Hacker News', { exact: true }).click();
+    await expect(page.locator('.toolbar-feed-title')).toHaveText('Hacker News', { timeout: 15000 });
+
+    await page.locator('.toolbar-right button').last().click();
+    await page
+      .locator('.v-overlay-container .v-list-item')
+      .filter({ hasText: 'Edit this feed' })
+      .first()
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('.v-tab--selected')).toHaveText('Edit Feed');
+    await expect(dialog.getByLabel('Title')).toHaveValue('Hacker News');
+  });
+
   test('opens the preferences dialog and shows the Plugins tab', async ({ page }) => {
     await login(page);
     await openPreferences(page);
