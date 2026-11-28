@@ -46,7 +46,13 @@
           @category-action="handleCategoryAction"
         />
       </aside>
-      <div class="sidebar-splitter" id="feeds-holder_splitter" title="Resize feed tree" @pointerdown="startSidebarResize" />
+      <div
+        v-if="!feedsStore.wideScreen && !feedsStore.combinedMode"
+        class="sidebar-splitter"
+        id="feeds-holder_splitter"
+        title="Resize feed tree"
+        @pointerdown="startSidebarResize"
+      />
 
       <div id="content-wrap" class="app-content content-wrap">
         <header id="toolbar-frame" ref="headerRef" class="app-header toolbar-frame">
@@ -372,13 +378,18 @@ const sidebarStyle = computed(() => {
 // open behind the content.
 watch(
   () => [feedsStore.wideScreen, feedsStore.combinedMode] as const,
-  () => { sidebarOpen.value = false; }
+  () => { sidebarOpen.value = false; },
+  { flush: 'sync' }
 );
 const articleStyle = computed(() =>
   articleHeight.value > 0 ? { flexBasis: `${articleHeight.value}px` } : {}
 );
 
 const startSidebarResize = (event: PointerEvent) => {
+  // The tree is a drawer in widescreen/combined mode, so there is no splitter
+  // to drag even if a stale overlay or theme rule leaves one visible.
+  if (feedsStore.wideScreen || feedsStore.combinedMode) return;
+
   event.preventDefault();
   const startX = event.clientX;
   const startWidth =
@@ -1799,7 +1810,7 @@ body.flat.ttrss_index #main {
    never lost. */
 @media (min-width: 901px) {
   :is(.wide-screen, .combined-mode) .sidebar:not(.open) {
-    display: none;
+    display: none !important;
   }
 
   :is(.wide-screen, .combined-mode) .sidebar.open {
@@ -1819,7 +1830,7 @@ body.flat.ttrss_index #main {
   }
 
   :is(.wide-screen, .combined-mode) .sidebar-splitter {
-    display: none;
+    display: none !important;
   }
 
   :is(.wide-screen, .combined-mode) .sidebar-scrim {

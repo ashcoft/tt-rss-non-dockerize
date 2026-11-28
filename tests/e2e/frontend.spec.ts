@@ -721,6 +721,33 @@ test.describe('Vue front-end', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   });
 
+  test('widescreen mode collapses the feed tree and removes its splitter', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await login(page);
+
+    const app = page.locator('#main');
+    const toggleWidescreen = async () => {
+      await page.locator('.toolbar-right button').last().click();
+      await page
+        .locator('.v-overlay-container .v-list-item')
+        .filter({ hasText: /widescreen mode/i })
+        .first()
+        .click();
+      await page.waitForTimeout(500);
+    };
+
+    if ((await app.getAttribute('class') ?? '').includes('wide-screen')) {
+      await toggleWidescreen();
+    }
+
+    await toggleWidescreen();
+
+    await expect(app).toHaveClass(/wide-screen/);
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await expect(page.locator('.sidebar-splitter')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible();
+  });
+
   test('marks articles read while scrolling in combined mode', async ({ page }) => {
     // A short viewport makes even a few combined-mode cards overflow the list.
     await page.setViewportSize({ width: 1280, height: 500 });
