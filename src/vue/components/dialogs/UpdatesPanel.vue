@@ -77,6 +77,16 @@
           </v-expansion-panel-text>
         </v-expansion-panel>
       </v-expansion-panels>
+      <v-btn
+        v-if="info?.changeset"
+        size="small"
+        color="primary"
+        variant="flat"
+        class="mt-3"
+        @click="confirmOpen = true"
+      >
+        Retry update
+      </v-btn>
     </v-alert>
 
     <v-alert v-else-if="info?.changeset" type="info" variant="tonal" density="compact" class="mb-3">
@@ -212,6 +222,40 @@ const publishedLabel = computed(() => {
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
 });
 
+const versionParts = (version: string): number[] | null => {
+  const match = /(\d+(?:\.\d+)*)$/.exec(version.trim());
+  return match ? match[1].split('.').map(Number) : null;
+};
+
+const compareVersions = (left: number[], right: number[]): number => {
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    if (a !== b) return a - b;
+  }
+  return 0;
+};
+
+/**
+ * A failed status from an older release survives in the cache after a manual
+ * update. Hide it once the running version has moved past that release so it
+ * cannot cover the next update button.
+ */
+const pruneStaleStatus = (): void => {
+  const status = updateStatus.value;
+  const current = info.value?.current_version;
+
+  if (!status || !current || status.state === 'running') return;
+
+  const currentParts = versionParts(current);
+  const statusParts = versionParts(status.tag);
+
+  if (currentParts && statusParts && compareVersions(currentParts, statusParts) > 0) {
+    updateStatus.value = null;
+    stopPolling();
+  }
+};
+
 const stopPolling = () => {
   if (pollTimer) {
     clearInterval(pollTimer);
@@ -222,6 +266,9 @@ const stopPolling = () => {
 const finishUpdate = async (status: CoreUpdateStatus) => {
   stopPolling();
   updateStatus.value = status;
+  pruneStaleStatus();
+
+  if (!updateStatus.value) return;
 
   if (status.state === 'success') {
     message.value = '';
@@ -247,6 +294,9 @@ const pollUpdate = async () => {
 
     pollFailures = 0;
     updateStatus.value = response.content;
+    pruneStaleStatus();
+
+    if (!updateStatus.value) return;
 
     if (response.content.state === 'running') {
       if (!pollTimer) {
@@ -272,6 +322,7 @@ const check = async (force = false) => {
     const response = await api.checkForUpdates(force);
     if (response.status === 0) {
       info.value = response.content;
+      pruneStaleStatus();
     } else {
       message.value = response.error ?? 'Could not check for updates.';
       messageType.value = 'error';
@@ -333,11 +384,11 @@ const reloadPage = () => {
   window.location.reload();
 };
 
-onMounted(() => {
+onMounted(async () => {
   // Opening the panel is an explicit admin action: fetch a fresh release list
   // instead of showing the background check's cached answer.
-  void check(true);
-  void pollUpdate();
+  await check(true);
+  await pollUpdate();
 });
 
 onUnmounted(stopPolling);
