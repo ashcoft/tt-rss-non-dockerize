@@ -34,12 +34,10 @@ local_excludes=(
 )
 
 # The dev packages include dist/ (the built Vue app), unlike the legacy
-# main release which ships without it.
+# main release which ships without it. `.release-excludes` keeps CI, editor,
+# test and build tooling out of both archives.
 tar_args=(
-  --exclude='.git' --exclude='.github' --exclude='node_modules'
-  --exclude='*.log' --exclude='*.tmp' --exclude='*.ts' --exclude='*.less'
-  --exclude='package-lock.json' --exclude='pnpm-lock.yaml'
-  --exclude='*.tar.gz' --exclude='*.zip'
+  --exclude-from=.release-excludes
 )
 for pattern in "${local_excludes[@]}"; do
   tar_args+=(--exclude="$pattern")
@@ -47,10 +45,7 @@ done
 tar "${tar_args[@]}" -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
 
 zip_args=(
-  -x '.git/*' -x '.github/*' -x 'node_modules/*'
-  -x '*.log' -x '*.tmp' -x '*.ts' -x '*.less'
-  -x 'package-lock.json' -x 'pnpm-lock.yaml'
-  -x '*.tar.gz' -x '*.zip'
+  -x@.release-excludes
 )
 for pattern in "${local_excludes[@]}"; do
   zip_args+=(-x "${pattern#./}")

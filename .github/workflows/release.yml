@@ -36,7 +36,8 @@ jobs:
 
       - name: Create tt-rss.tar.gz
         run: |
-          tar --exclude='.git' \
+          tar --exclude-from=.release-excludes \
+              --exclude='.git' \
               --exclude='.github' \
               --exclude='node_modules' \
               --exclude='*.log' \
@@ -51,6 +52,7 @@ jobs:
       - name: Create tt-rss.zip
         run: |
           zip -r tt-rss.zip . \
+              -x@.release-excludes \
               -x '.git/*' \
               -x '.github/*' \
               -x 'node_modules/*' \
@@ -124,7 +126,8 @@ jobs:
 
       - name: Create tt-rss.tar.gz
         run: |
-          tar --exclude='.git' \
+          tar --exclude-from=.release-excludes \
+              --exclude='.git' \
               --exclude='.github' \
               --exclude='node_modules' \
               --exclude='*.log' \
@@ -136,6 +139,7 @@ jobs:
       - name: Create tt-rss.zip
         run: |
           zip -r tt-rss.zip . \
+              -x@.release-excludes \
               -x '.git/*' \
               -x '.github/*' \
               -x 'node_modules/*' \
@@ -255,7 +259,8 @@ jobs:
 
           # Write archives outside the tree being scanned: creating them in "."
           # makes tar exit with "file changed as we read it".
-          tar --exclude='.git' \
+          tar --exclude-from=.release-excludes \
+              --exclude='.git' \
               --exclude='.github' \
               --exclude='node_modules' \
               --exclude='*.log' \
@@ -268,6 +273,7 @@ jobs:
               -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
 
           zip -r /tmp/tt-rss.zip . \
+              -x@.release-excludes \
               -x '.git/*' \
               -x '.github/*' \
               -x 'node_modules/*' \
