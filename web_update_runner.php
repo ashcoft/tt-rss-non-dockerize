@@ -120,6 +120,51 @@ function tail_text(string $text, int $limit = 12000): string {
         return strlen($text) > $limit ? substr($text, -$limit) : $text;
 }
 
+/** True when the installed code says the DB schema is current. */
+function schema_is_current(string $root, ?string &$output = null): ?bool {
+        $script = 'define("DISABLE_SESSIONS", true); chdir(' . var_export($root, true) . ');'
+                . ' require "include/autoload.php"; exit(Config::is_migration_needed() ? 1 : 0);';
+
+        $code = run_command(
+                escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1',
+                $root,
+                $output
+        );
+
+        if ($code === 0)
+                return true;
+
+        if ($code === 1)
+                return false;
+
+        return null;
+}
+
+/** Remove a stale, unlocked update.lock so update.php can run. */
+function clear_stale_update_lock(string $root): void {
+        $file = $root . '/lock/update.lock';
+
+        if (!is_file($file)) {
+                return;
+        }
+
+        $handle = @fopen($file, 'c');
+
+        if ($handle === false) {
+                return;
+        }
+
+        if (@flock($handle, LOCK_EX | LOCK_NB)) {
+                @flock($handle, LOCK_UN);
+                @fclose($handle);
+                @unlink($file);
+                clearstatcache(true, $file);
+                return;
+        }
+
+        @fclose($handle);
+}
+
 function fail_update(string $message): void {
         global $status, $backup_file, $root;
 
@@ -351,19 +396,54 @@ foreach (glob($root . '/cache/version/latest_release_*.json') ?: [] as $cache_fi
         @unlink($cache_file);
 }
 
-stage(85, 'Updating the database schema...');
+stage(85, 'Checking the database schema...');
 
-$migration_output = '';
-$migration_code = run_command(
-        escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/update.php') . ' --update-schema=force-yes 2>&1',
-        $root,
-        $migration_output
-);
+$schema_output = '';
+$schema_current = schema_is_current($root, $schema_output);
 
-$status['log'] = tail_text($migration_output);
+if ($schema_current === true) {
+        $status['log'] = 'Database schema is already up to date.';
+        stage(95, 'Database schema is already up to date.');
+} else {
+        $migration_output = '';
+        $migration_code = 1;
 
-if ($migration_code !== 0) {
-        fail_update('Database migration failed. ' . tail_text($migration_output, 4000));
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+                // A cron/manual update may hold update.lock; let it finish and
+                // retry. An unlocked stale lock is removed before each attempt.
+                clear_stale_update_lock($root);
+
+                $migration_code = run_command(
+                        escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/update.php')
+                                . ' --update-schema=force-yes 2>&1',
+                        $root,
+                        $migration_output
+                );
+
+                $status['log'] = tail_text($migration_output);
+
+                if ($migration_code === 0) {
+                        break;
+                }
+
+                $retry_schema = '';
+                if (schema_is_current($root, $retry_schema) === true) {
+                        $migration_code = 0;
+                        break;
+                }
+
+                if ($attempt < 3) {
+                        sleep(5);
+                }
+        }
+
+        if ($migration_code !== 0) {
+                fail_update(
+                        'Database migration failed. ' . tail_text($migration_output, 4000)
+                        . ' If it mentions update.lock, check for a running update.php process or'
+                        . ' a root-owned lock/update.lock, then retry.'
+                );
+        }
 }
 
 stage(100, 'Update complete.');
