@@ -334,7 +334,9 @@ const reloadPage = () => {
 };
 
 onMounted(() => {
-  void check();
+  // Opening the panel is an explicit admin action: fetch a fresh release list
+  // instead of showing the background check's cached answer.
+  void check(true);
   void pollUpdate();
 });
 
