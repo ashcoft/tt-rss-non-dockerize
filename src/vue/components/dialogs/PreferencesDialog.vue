@@ -386,10 +386,22 @@ const themeOptions = computed(() => {
   const current = feedsStore.currentTheme ?? '';
   const values = available.length ? available : [current];
 
-  return values
-    .filter((theme): theme is string => typeof theme === 'string' && theme !== '')
-    .map(value => ({ title: themeTitle(value), value }))
-    .sort((a, b) => a.title.localeCompare(b.title));
+  // A local theme can share its display name with a bundled theme (for
+  // example themes.local/feedly.css vs themes/feedly/dist/feedly.css), and the
+  // backend may also list the same stylesheet more than once. Keep one entry per
+  // visible name, preferring the theme that is currently selected.
+  const byTitle = new Map<string, { title: string; value: string }>();
+
+  for (const value of new Set(values.filter((theme): theme is string => typeof theme === 'string' && theme !== ''))) {
+    const title = themeTitle(value);
+    const existing = byTitle.get(title);
+
+    if (!existing || value === current) {
+      byTitle.set(title, { title, value });
+    }
+  }
+
+  return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
 });
 const pluginTabs = ref<PluginPrefsTab[]>([]);
 
