@@ -406,7 +406,8 @@ watch(
       Promise.all([loadPrefs(), loadFilters(), loadPluginTabs()]),
       'load preferences'
     );
-  }
+  },
+  { immediate: true }
 );
 
 // Helper to get preference label

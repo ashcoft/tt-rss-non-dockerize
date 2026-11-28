@@ -2268,6 +2268,20 @@ export async function testFilter(
   return { pre_filtering_count: asNumber(body.pre_filtering_count), items };
 }
 
+export type CoreUpdateState = 'idle' | 'running' | 'success' | 'failed';
+
+export interface CoreUpdateStatus {
+  state: CoreUpdateState;
+  tag: string;
+  backup: boolean;
+  backup_file: string;
+  progress: number;
+  message: string;
+  log: string;
+  started_at: number;
+  finished_at: number;
+}
+
 export interface UpdateInfo {
   /** Version currently running. */
   current_version: string;
@@ -2327,4 +2341,36 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
     plugins,
     checked_at: asNumber(body.checked_at),
   };
+}
+
+function parseCoreUpdateStatus(body: Record<string, unknown>): CoreUpdateStatus {
+  const state = asString(body.state);
+  const states: CoreUpdateState[] = ['idle', 'running', 'success', 'failed'];
+
+  return {
+    state: states.includes(state as CoreUpdateState) ? (state as CoreUpdateState) : 'idle',
+    tag: asString(body.tag),
+    backup: asBoolean(body.backup),
+    backup_file: asString(body.backup_file),
+    progress: Math.max(0, Math.min(100, asNumber(body.progress))),
+    message: asString(body.message),
+    log: asString(body.log),
+    started_at: asNumber(body.started_at),
+    finished_at: asNumber(body.finished_at),
+  };
+}
+
+/** Start a detached core update (admins only; vite-dev releases only). */
+export async function updateCore(
+  backend: LegacyBackend,
+  backup: boolean
+): Promise<CoreUpdateStatus> {
+  const response = await backend.call('RPC', 'updatecore', { backup: backup ? 1 : 0 });
+  return parseCoreUpdateStatus(requireBody(response, 'RPC/updatecore'));
+}
+
+/** Read the progress of the running or last core update. */
+export async function getCoreUpdateStatus(backend: LegacyBackend): Promise<CoreUpdateStatus> {
+  const response = await backend.call('RPC', 'updatecorestatus');
+  return parseCoreUpdateStatus(requireBody(response, 'RPC/updatecorestatus'));
 }

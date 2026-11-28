@@ -15,20 +15,88 @@
         </div>
       </div>
       <v-spacer />
-      <v-btn size="small" variant="tonal" :loading="checking" @click="check(true)">
+      <v-btn size="small" variant="tonal" :loading="checking" :disabled="updateRunning" @click="check(true)">
         Check again
       </v-btn>
     </div>
 
-    <v-alert v-if="checking" type="info" variant="tonal" density="compact">
+    <v-alert v-if="checking && !updateRunning" type="info" variant="tonal" density="compact">
       Checking for updates...
     </v-alert>
 
+    <v-card v-if="updateRunning" variant="tonal" class="update-card mb-3">
+      <v-card-text>
+        <div class="d-flex align-center mb-3">
+          <v-progress-circular indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <div class="min-width-0">
+            <div class="text-subtitle-1 font-weight-medium">
+              Updating to {{ statusTag }}
+            </div>
+            <div class="text-caption text-medium-emphasis update-stage">
+              {{ updateStatus?.message }}
+            </div>
+          </div>
+          <v-spacer />
+          <div class="update-percent">{{ progress }}%</div>
+        </div>
+
+        <v-progress-linear
+          :model-value="progress"
+          :height="12"
+          rounded
+          striped
+          color="primary"
+          bg-color="surface-variant"
+        />
+
+        <div class="d-flex justify-space-between text-caption text-medium-emphasis mt-2">
+          <span>{{ updateStatus?.backup ? 'Backup before update: on' : 'Backup before update: off' }}</span>
+          <span>Do not close this tab</span>
+        </div>
+      </v-card-text>
+    </v-card>
+
+    <v-alert v-if="updateStatus?.state === 'success'" type="success" variant="tonal" class="mb-3 update-result">
+      <div class="font-weight-medium">Update complete</div>
+      <div>{{ updateStatus.message }}</div>
+      <div v-if="updateStatus.backup_file" class="text-caption mt-1">
+        Backup: {{ updateStatus.backup_file }}
+      </div>
+      <v-btn size="small" color="success" variant="flat" class="mt-3" @click="reloadPage">
+        Reload now
+      </v-btn>
+    </v-alert>
+
+    <v-alert v-else-if="updateStatus?.state === 'failed'" type="error" variant="tonal" class="mb-3 update-result">
+      <div class="font-weight-medium">Update failed</div>
+      <div>{{ updateStatus.message }}</div>
+      <v-expansion-panels v-if="updateStatus.log" variant="accordion" class="mt-3 log-panels">
+        <v-expansion-panel title="Update log">
+          <v-expansion-panel-text>
+            <pre class="update-log">{{ updateStatus.log }}</pre>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
+    </v-alert>
+
     <v-alert v-else-if="info?.changeset" type="info" variant="tonal" density="compact" class="mb-3">
-      A newer release <strong>{{ info.changeset.id }}</strong> is available.
-      <a :href="info.changeset.compare_url" target="_blank" rel="noopener noreferrer">
-        View release
-      </a>
+      <div>
+        A newer release <strong>{{ info.changeset.id }}</strong> is available.
+      </div>
+      <div class="d-flex align-center flex-wrap ga-2 mt-3">
+        <v-btn size="small" color="primary" variant="flat" @click="confirmOpen = true">
+          Update now
+        </v-btn>
+        <v-btn
+          size="small"
+          variant="text"
+          :href="info.changeset.compare_url"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          View release
+        </v-btn>
+      </div>
     </v-alert>
 
     <v-alert
@@ -56,7 +124,15 @@
       <ul class="plugin-list">
         <li v-for="name in pluginNames" :key="name">{{ name }}</li>
       </ul>
-      <v-btn size="small" color="warning" variant="flat" :loading="updating" class="mt-2" @click="updatePlugins">
+      <v-btn
+        size="small"
+        color="warning"
+        variant="flat"
+        :loading="updatingPlugins"
+        :disabled="updateRunning"
+        class="mt-2"
+        @click="updatePlugins"
+      >
         Update local plugins
       </v-btn>
     </v-alert>
@@ -66,25 +142,68 @@
     </v-alert>
 
     <p class="text-caption text-medium-emphasis mt-4">
-      Core releases are installed from the command line or your deployment
-      pipeline. This panel reports availability and can update local plugins.
+      Core updates can run from this panel for vite-dev releases. The web-server
+      user must own the application files and PHP CLI must be available.
+      Command-line and deployment-pipeline updates are still supported.
     </p>
+
+    <v-dialog v-model="confirmOpen" max-width="560" persistent>
+      <v-card>
+        <v-card-title>Update core</v-card-title>
+        <v-card-text>
+          <p class="mb-3">
+            Install <strong>{{ info?.changeset?.id }}</strong> over
+            <strong>{{ info?.current_version }}</strong>.
+          </p>
+
+          <v-checkbox
+            v-model="backup"
+            label="Create a backup before updating"
+            hint="Recommended. The backup is stored under cache/web-update."
+            persistent-hint
+            class="mb-4"
+          />
+
+          <v-alert type="warning" variant="tonal" density="compact">
+            The application will be briefly unavailable while files are replaced
+            and the database schema is updated. Keep this tab open and do not
+            refresh until the progress reaches 100%.
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" :disabled="startingUpdate" @click="confirmOpen = false">Cancel</v-btn>
+          <v-btn color="primary" variant="flat" :loading="startingUpdate" @click="startUpdate">
+            Update now
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import api from '../../api/client';
-import type { UpdateInfo } from '../../api/legacyEndpoints';
+import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
-const updating = ref(false);
+const updatingPlugins = ref(false);
 const checked = ref(false);
 const message = ref('');
 const messageType = ref<'success' | 'error' | 'info'>('success');
+const backup = ref(true);
+const confirmOpen = ref(false);
+const startingUpdate = ref(false);
+const updateStatus = ref<CoreUpdateStatus | null>(null);
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollFailures = 0;
 
 const pluginNames = computed(() => info.value?.plugins ?? []);
+const updateRunning = computed(() => updateStatus.value?.state === 'running');
+const progress = computed(() => updateStatus.value?.progress ?? 0);
+const statusTag = computed(() => updateStatus.value?.tag || info.value?.changeset?.id || '');
 
 const publishedLabel = computed(() => {
   const raw = info.value?.latest_release?.published_at;
@@ -93,7 +212,60 @@ const publishedLabel = computed(() => {
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
 });
 
+const stopPolling = () => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+};
+
+const finishUpdate = async (status: CoreUpdateStatus) => {
+  stopPolling();
+  updateStatus.value = status;
+
+  if (status.state === 'success') {
+    message.value = '';
+    await check(true);
+  } else if (status.state === 'failed') {
+    message.value = status.message || 'The core update failed.';
+    messageType.value = 'error';
+  }
+};
+
+const pollUpdate = async () => {
+  try {
+    const response = await api.getCoreUpdateStatus();
+    if (response.status !== 0) {
+      pollFailures++;
+      if (pollFailures >= 15 && updateStatus.value?.state === 'running') {
+        stopPolling();
+        message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
+        messageType.value = 'info';
+      }
+      return;
+    }
+
+    pollFailures = 0;
+    updateStatus.value = response.content;
+
+    if (response.content.state === 'running') {
+      if (!pollTimer) {
+        pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
+      }
+      return;
+    }
+
+    if (response.content.state === 'success' || response.content.state === 'failed') {
+      await finishUpdate(response.content);
+    }
+  } catch (err) {
+    console.error('Failed to read the update status:', err);
+  }
+};
+
 const check = async (force = false) => {
+  if (updateRunning.value) return;
+
   checking.value = true;
   message.value = '';
   try {
@@ -110,8 +282,37 @@ const check = async (force = false) => {
   }
 };
 
+const startUpdate = async () => {
+  startingUpdate.value = true;
+  message.value = '';
+
+  try {
+    const response = await api.updateCore(backup.value);
+    if (response.status !== 0) {
+      message.value = response.error ?? 'Could not start the core update.';
+      messageType.value = 'error';
+      return;
+    }
+
+    updateStatus.value = response.content;
+    pollFailures = 0;
+    confirmOpen.value = false;
+
+    if (response.content.state === 'running') {
+      stopPolling();
+      pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
+      void pollUpdate();
+    } else if (response.content.state === 'failed') {
+      message.value = response.content.message || 'Could not start the core update.';
+      messageType.value = 'error';
+    }
+  } finally {
+    startingUpdate.value = false;
+  }
+};
+
 const updatePlugins = async () => {
-  updating.value = true;
+  updatingPlugins.value = true;
   message.value = '';
   try {
     const response = await api.updateLocalPlugins([]);
@@ -124,11 +325,20 @@ const updatePlugins = async () => {
       messageType.value = 'error';
     }
   } finally {
-    updating.value = false;
+    updatingPlugins.value = false;
   }
 };
 
-onMounted(check);
+const reloadPage = () => {
+  window.location.reload();
+};
+
+onMounted(() => {
+  void check();
+  void pollUpdate();
+});
+
+onUnmounted(stopPolling);
 </script>
 
 <style scoped>
@@ -139,5 +349,45 @@ onMounted(check);
 
 .gap-2 {
   gap: 8px;
+}
+
+.min-width-0 {
+  min-width: 0;
+}
+
+.update-card {
+  border: 1px solid rgba(var(--v-theme-primary), 0.28);
+}
+
+.update-percent {
+  color: rgb(var(--v-theme-primary));
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.update-stage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-result {
+  border-width: 1px;
+}
+
+.log-panels {
+  background: transparent;
+}
+
+.update-log {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

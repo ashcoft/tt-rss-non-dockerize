@@ -29,6 +29,18 @@ export interface ApiResponse<T = unknown> {
   otpRequired?: boolean;
 }
 
+const emptyCoreUpdateStatus = (): endpoints.CoreUpdateStatus => ({
+  state: 'idle',
+  tag: '',
+  backup: false,
+  backup_file: '',
+  progress: 0,
+  message: '',
+  log: '',
+  started_at: 0,
+  finished_at: 0,
+});
+
 export type {
   AdaptedFeed as Feed,
   AdaptedCategory as Category,
@@ -42,6 +54,7 @@ export type {
   PluginsList,
   AdaptedCounters,
   AdaptedRuntimeInfo,
+  CoreUpdateStatus,
 } from './legacyEndpoints';
 
 /**
@@ -944,6 +957,14 @@ class ApiClient {
       plugins: [],
       checked_at: 0,
     });
+  }
+
+  async updateCore(backup: boolean): Promise<ApiResponse<endpoints.CoreUpdateStatus>> {
+    return this.wrap(() => endpoints.updateCore(legacyBackend, backup), emptyCoreUpdateStatus());
+  }
+
+  async getCoreUpdateStatus(): Promise<ApiResponse<endpoints.CoreUpdateStatus>> {
+    return this.wrap(() => endpoints.getCoreUpdateStatus(legacyBackend), emptyCoreUpdateStatus());
   }
 
   // ============================================

@@ -352,6 +352,218 @@ class RPC extends Handler_Protected {
 		print json_encode($rv);
 	}
 
+	/** Start a detached core update to the current vite-dev release. */
+	function updatecore(): void {
+		if ($_SESSION['access_level'] < UserHelper::ACCESS_LEVEL_ADMIN) {
+			print json_encode(self::_web_update_failure('Admin access is required.'));
+			return;
+		}
+
+		if (Config::get(Config::CHECK_FOR_UPDATES) !== true) {
+			print json_encode(self::_web_update_failure('Update checks are disabled in the server configuration.'));
+			return;
+		}
+
+		$release = self::_get_latest_release(true);
+
+		if ($release === null) {
+			print json_encode(self::_web_update_failure('Could not read the latest release from GitHub.'));
+			return;
+		}
+
+		$tag = (string) $release['tag_name'];
+
+		if (!str_starts_with($tag, self::DEV_RELEASE_PREFIX)) {
+			print json_encode(self::_web_update_failure('In-app updates are only available for vite-dev releases.'));
+			return;
+		}
+
+		if (self::_is_newer_release($tag, (string) Config::get_version()) !== true) {
+			print json_encode(self::_web_update_failure('This server is already running the latest release.'));
+			return;
+		}
+
+		$status = self::_web_update_status();
+
+		if ($status['state'] === 'running' && (int) $status['started_at'] > time() - 1800) {
+			print json_encode(self::_web_update_failure('Another core update is already running.'));
+			return;
+		}
+
+		if (!function_exists('proc_open')) {
+			print json_encode(self::_web_update_failure('The PHP process functions are disabled on this server.'));
+			return;
+		}
+
+		$root = Config::get_self_dir();
+		$runner = $root . '/web_update_runner.php';
+
+		if (!is_file($runner)) {
+			print json_encode(self::_web_update_failure('The web updater worker is missing from this installation.'));
+			return;
+		}
+
+		foreach (['index.php', 'backend.php', 'classes', 'include'] as $path) {
+			if (!is_writable($root . '/' . $path)) {
+				print json_encode(self::_web_update_failure(
+					'The web-server user cannot write ' . $path . '. Fix the file ownership before using the web updater.'
+				));
+				return;
+			}
+		}
+
+		$php = self::_find_php_cli();
+
+		if ($php === null) {
+			print json_encode(self::_web_update_failure('Could not find a PHP CLI executable.'));
+			return;
+		}
+
+		$state_dir = $root . '/cache/web-update';
+		@mkdir($state_dir, 0775, true);
+
+		$backup = !empty($_REQUEST['backup']);
+		$initial = [
+			'state' => 'running',
+			'tag' => $tag,
+			'backup' => $backup,
+			'backup_file' => '',
+			'progress' => 0,
+			'message' => 'Starting the updater...',
+			'log' => '',
+			'started_at' => time(),
+			'finished_at' => 0,
+		];
+
+		self::_write_web_update_status($initial);
+
+		$command = 'nohup ' . escapeshellarg($php) . ' ' . escapeshellarg($runner)
+			. ' --tag=' . escapeshellarg($tag)
+			. ' --backup=' . ($backup ? '1' : '0')
+			. ' >> ' . escapeshellarg($state_dir . '/launcher.log') . ' 2>&1 & echo $!';
+
+		$descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+		$process = proc_open($command, $descriptors, $pipes, $root);
+
+		if (!is_resource($process)) {
+			self::_write_web_update_status(self::_web_update_failure('Could not start the updater process.'));
+			print json_encode(self::_web_update_status());
+			return;
+		}
+
+		stream_get_contents($pipes[1]);
+		stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		proc_close($process);
+
+		print json_encode(self::_web_update_status());
+	}
+
+	/** Progress of the last web update, for the Updates panel poller. */
+	function updatecorestatus(): void {
+		if ($_SESSION['access_level'] < UserHelper::ACCESS_LEVEL_ADMIN) {
+			print json_encode(self::_web_update_failure('Admin access is required.'));
+			return;
+		}
+
+		$status = self::_web_update_status();
+
+		if ($status['state'] === 'success') {
+			// Drop the old opcodes so workers pick up the files the updater
+			// just installed, even when validate_timestamps is disabled.
+			if (function_exists('opcache_reset')) {
+				@opcache_reset();
+			}
+
+			clearstatcache(true);
+		}
+
+		print json_encode($status);
+	}
+
+	/**
+	 * @return array{state: string, tag: string, backup: bool, backup_file: string, progress: int, message: string, log: string, started_at: int, finished_at: int}
+	 */
+	private static function _empty_web_update_status(): array {
+		return [
+			'state' => 'idle',
+			'tag' => '',
+			'backup' => false,
+			'backup_file' => '',
+			'progress' => 0,
+			'message' => '',
+			'log' => '',
+			'started_at' => 0,
+			'finished_at' => 0,
+		];
+	}
+
+	/**
+	 * @return array{state: string, tag: string, backup: bool, backup_file: string, progress: int, message: string, log: string, started_at: int, finished_at: int}
+	 */
+	private static function _web_update_failure(string $message): array {
+		return array_merge(self::_empty_web_update_status(), [
+			'state' => 'failed',
+			'message' => $message,
+			'finished_at' => time(),
+		]);
+	}
+
+	/**
+	 * @return array{state: string, tag: string, backup: bool, backup_file: string, progress: int, message: string, log: string, started_at: int, finished_at: int}
+	 */
+	private static function _web_update_status(): array {
+		$file = Config::get_self_dir() . '/cache/web-update/status.json';
+
+		if (!is_readable($file)) {
+			return self::_empty_web_update_status();
+		}
+
+		$decoded = json_decode((string) file_get_contents($file), true);
+
+		return is_array($decoded)
+			? array_merge(self::_empty_web_update_status(), $decoded)
+			: self::_empty_web_update_status();
+	}
+
+	/**
+	 * @param array<string, mixed> $status
+	 */
+	private static function _write_web_update_status(array $status): void {
+		$dir = Config::get_self_dir() . '/cache/web-update';
+		@mkdir($dir, 0775, true);
+
+		$file = $dir . '/status.json';
+		$tmp = $file . '.tmp';
+
+		if (@file_put_contents($tmp, json_encode($status, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) !== false) {
+			@rename($tmp, $file);
+		}
+	}
+
+	/** A CLI PHP binary, preferring the configured one and then common paths. */
+	private static function _find_php_cli(): ?string {
+		$candidates = [
+			(string) Config::get(Config::PHP_EXECUTABLE),
+			PHP_BINDIR . '/php',
+			'/usr/bin/php',
+			'/usr/local/bin/php',
+		];
+
+		foreach (glob(PHP_BINDIR . '/php8.*') ?: [] as $candidate) {
+			$candidates[] = $candidate;
+		}
+
+		foreach (array_unique($candidates) as $candidate) {
+			if ($candidate !== '' && @is_executable($candidate)) {
+				return $candidate;
+			}
+		}
+
+		return null;
+	}
+
 	/**
 	 * Latest published release for the running channel, cached for an hour so
 	 * several admins polling do not hit the unauthenticated GitHub API limit.

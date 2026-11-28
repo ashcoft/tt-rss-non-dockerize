@@ -1813,3 +1813,59 @@ test('checkForUpdates sends force=1 when the user asks to check again', async ()
   assert.ok(calls[0].body.includes('method=checkforupdates'));
   assert.ok(calls[0].body.includes('force=1'));
 });
+
+test('updateCore sends the backup choice and maps the running status', async () => {
+  installGlobals();
+  const calls = stubFetch([
+    {
+      text: JSON.stringify({
+        state: 'running',
+        tag: 'vite-dev-0.0.38',
+        backup: true,
+        backup_file: '',
+        progress: 25,
+        message: 'Validating release archive...',
+        log: '',
+        started_at: 1795517700,
+        finished_at: 0,
+      }),
+    },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const status = await endpoints.updateCore(backend, true);
+
+  assert.equal(status.state, 'running');
+  assert.equal(status.tag, 'vite-dev-0.0.38');
+  assert.equal(status.progress, 25);
+  assert.equal(status.backup, true);
+  assert.ok(calls[0].body.includes('method=updatecore'));
+  assert.ok(calls[0].body.includes('backup=1'));
+});
+
+test('getCoreUpdateStatus maps progress and the failure log', async () => {
+  installGlobals();
+  stubFetch([
+    {
+      text: JSON.stringify({
+        state: 'failed',
+        tag: 'vite-dev-0.0.38',
+        progress: 85,
+        message: 'Database migration failed.',
+        log: 'migration output',
+        finished_at: 1795517800,
+      }),
+    },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const status = await endpoints.getCoreUpdateStatus(backend);
+
+  assert.equal(status.state, 'failed');
+  assert.equal(status.progress, 85);
+  assert.equal(status.message, 'Database migration failed.');
+  assert.equal(status.log, 'migration output');
+  assert.equal(status.checked_at, undefined);
+});
