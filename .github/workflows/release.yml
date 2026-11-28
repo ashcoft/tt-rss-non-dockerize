@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - main
-      - vite-migration
   workflow_dispatch:
 
 concurrency:
@@ -75,120 +74,7 @@ jobs:
           overwrite: true
 
   # ============================================
-  # JOB 2: Build & Release Vue App (vite-migration only)
-  # Publishes compiled Vue assets to the rolling tt-rss-dev tag.
-  # ============================================
-  release-vue:
-    name: Build & Release Vue App
-    runs-on: ubuntu-latest
-    if: github.ref_name == 'vite-migration' && github.repository_owner == 'ashcoft'
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4.0.0
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: 'pnpm'
-
-      - name: Install Dependencies
-        run: pnpm install --ignore-scripts
-
-      - name: Build Vue app
-        run: pnpm run build
-
-      - name: Verify build output
-        run: |
-          echo "=== Build output ==="
-          ls -la dist/ || { echo "dist/ missing - Vue build produced no output"; exit 1; }
-          find dist -type f | head -20
-
-      - name: Ensure zip available
-        run: |
-          if ! command -v zip >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y zip
-          fi
-
-      - name: Stamp development version
-        run: printf 'tt-rss-dev-%s\n' "${GITHUB_SHA:0:8}" > version_static.txt
-
-      - name: Create tt-rss.tar.gz
-        run: |
-          tar --exclude='.git' \
-              --exclude='.github' \
-              --exclude='node_modules' \
-              --exclude='*.log' \
-              --exclude='*.tmp' \
-              --exclude='package-lock.json' \
-              --exclude='pnpm-lock.yaml' \
-              -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
-
-      - name: Create tt-rss.zip
-        run: |
-          zip -r tt-rss.zip . \
-              -x '.git/*' \
-              -x '.github/*' \
-              -x 'node_modules/*' \
-              -x '*.log' \
-              -x '*.tmp' \
-              -x 'package-lock.json' \
-              -x 'pnpm-lock.yaml' \
-              -x '*.tar.gz'
-
-      - name: Move tt-rss-dev tag
-        run: |
-          git tag -f tt-rss-dev
-          git push origin tt-rss-dev --force
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create or update tt-rss-dev release
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          COMMIT_SHA=$(git rev-parse HEAD)
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          RELEASE_TITLE="tt-rss-dev (${COMMIT_SHA:0:8})"
-          RELEASE_NOTES="- Development build from the \`vite-migration\` branch.
-          - Commit: ${COMMIT_SHA:0:8} - ${COMMIT_MSG}"
-
-          if gh release view tt-rss-dev >/dev/null 2>&1; then
-            echo "Updating existing tt-rss-dev release"
-            gh release edit tt-rss-dev \
-              --title "$RELEASE_TITLE" \
-              --notes "$RELEASE_NOTES" \
-              --draft=false
-          else
-            echo "Creating tt-rss-dev release"
-            gh release create tt-rss-dev \
-              --title "$RELEASE_TITLE" \
-              --notes "$RELEASE_NOTES" \
-              --latest=false
-          fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Vue assets to tt-rss-dev release
-        run: |
-          gh release upload tt-rss-dev tt-rss.tar.gz tt-rss.zip --clobber
-          echo "=== Uploaded ==="
-          gh release view tt-rss-dev --json assets
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # ============================================
-  # JOB 3: Legacy Release (main only)
+  # JOB 2: Legacy Release (main only)
   # ============================================
   release:
     name: Release

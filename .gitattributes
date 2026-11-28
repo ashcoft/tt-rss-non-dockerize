@@ -48,7 +48,6 @@
 .snyk export-ignore
 .stylelintrc.json export-ignore
 CONTRIBUTING.md export-ignore
-VITE_MIGRATION.md export-ignore
 eslint.config.js export-ignore
 gulpfile.js export-ignore
 jsconfig.json export-ignore
@@ -59,17 +58,11 @@ phpunit.xml export-ignore
 pnpm-lock.yaml export-ignore
 pnpm-workspace.yaml export-ignore
 rector.php export-ignore
-tsconfig.json export-ignore
-vite.config.js export-ignore
 
 # Test suites
 tests/ export-ignore
 tests_functional/ export-ignore
 tests_integration/ export-ignore
-
-# Vue/Vite development sources (production uses the compiled output)
-src/ export-ignore
-js/index.html export-ignore
 
 # Dojo sources used to rebuild the bundled dojo layer
 lib/dojo-src/ export-ignore
