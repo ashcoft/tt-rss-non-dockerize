@@ -56,7 +56,7 @@
       </v-card-text>
     </v-card>
 
-    <v-alert v-if="updateStatus?.state === 'success'" type="success" variant="tonal" class="mb-3 update-result">
+    <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset" type="success" variant="tonal" class="mb-3 update-result">
       <div class="font-weight-medium">Update complete</div>
       <div>{{ updateStatus.message }}</div>
       <div v-if="updateStatus.backup_file" class="text-caption mt-1">
@@ -246,6 +246,15 @@ const pruneStaleStatus = (): void => {
   const current = info.value?.current_version;
 
   if (!status || !current || status.state === 'running') return;
+
+  // "Update complete" for the version that was just installed must not hide a
+  // newer release. Drop the success notice so the Update now button is shown.
+  const latest = info.value?.changeset?.id;
+  if (status.state === 'success' && latest && latest !== status.tag) {
+    updateStatus.value = null;
+    stopPolling();
+    return;
+  }
 
   const currentParts = versionParts(current);
   const statusParts = versionParts(status.tag);
