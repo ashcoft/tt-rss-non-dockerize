@@ -478,22 +478,24 @@
                 <v-list v-if="allFeedGroups.length" density="compact">
                   <template v-for="group in allFeedGroups" :key="group.key">
                     <v-list-subheader
+                      v-show="!hiddenFeedGroups.has(group.key)"
                       class="feed-group-header"
                       :style="{ paddingLeft: `${12 + group.depth * 16}px` }"
                       role="button"
                       tabindex="0"
+                      :aria-expanded="!collapsedFeedGroups.has(group.key)"
                       @click="toggleFeedGroup(group.key)"
                       @keydown.enter.prevent="toggleFeedGroup(group.key)"
                       @keydown.space.prevent="toggleFeedGroup(group.key)"
                     >
-                      <v-icon size="16" class="feed-group-toggle">
+                      <v-icon size="16" class="feed-group-toggle" aria-hidden="true">
                         {{ collapsedFeedGroups.has(group.key) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}
                       </v-icon>
                       {{ group.title }} {{ feedCountLabel(group.count) }}
                     </v-list-subheader>
                     <v-list-item
                       v-for="feed in group.feeds"
-                      v-show="!collapsedFeedGroups.has(group.key)"
+                      v-show="!hiddenFeedGroups.has(group.key) && !collapsedFeedGroups.has(group.key)"
                       :key="feed.id"
                       class="feed-row"
                       :style="{ paddingLeft: `${28 + group.depth * 16}px` }"
@@ -601,6 +603,7 @@ import { ref, computed, watch } from 'vue';
 import DOMPurify from 'dompurify';
 import { useFeedsStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
+import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -793,6 +796,10 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
 
   return groups;
 });
+
+/** Groups hidden because a collapsed ancestor already hides them. */
+const hiddenFeedGroups = computed(() =>
+  hiddenByCollapsedAncestor(allFeedGroups.value, collapsedFeedGroups.value));
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
