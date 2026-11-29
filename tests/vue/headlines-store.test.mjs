@@ -109,6 +109,38 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
+test('reset() discards a response that arrives afterwards', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  let release;
+  globalThis.fetch = () => new Promise((resolve) => {
+    release = () => resolve({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          headlines: {
+            content: [{ id: 99, title: 'Article 99', unread: false, marked: false, feed_id: 5 }],
+            first_id: 99,
+          },
+          'headlines-info': { count: 1 },
+        }),
+    });
+  });
+
+  const store = useHeadlinesStore();
+  const pending = store.loadHeadlines(5);
+  // Let the request reach fetch, then drop it while the response is outstanding.
+  await new Promise(resolve => setImmediate(resolve));
+  store.reset();
+  release();
+  await pending;
+
+  assert.equal(store.error.value, null);
+  assert.deepEqual(store.headlines.value, []);
+  assert.equal(store.loading.value, false);
+});
+
 test('reset() clears the list and the loading flags', () => {
   const store = storeWith([10, 20]);
   store.loading.value = true;

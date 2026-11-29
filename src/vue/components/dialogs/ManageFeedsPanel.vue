@@ -943,7 +943,9 @@ const confirmFeedRemoval = async () => {
     ? await feedStore.deleteFeed(feedId)
     : await feedStore.removeFeed(feedId);
   busy.value = false;
-  pendingFeedRemoval.value = null;
+
+  // A newer confirmation may have been opened while this request was running.
+  if (pendingFeedRemoval.value === pending) pendingFeedRemoval.value = null;
 
   if (!ok) {
     notify(
