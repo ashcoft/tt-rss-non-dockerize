@@ -76,6 +76,11 @@ if ($authenticated === true) {
 		// prefs.php serves this shell and asks the app to open the preferences
 		// dialog on mount.
 		window.__open_preferences = <?= !empty($open_preferences) ? 'true' : 'false' ?>;
+
+		// Version of the code that rendered this page. The Updates panel compares
+		// it with the installed tag to tell "reload still pending" from "this page
+		// already runs the new files".
+		window.__ttrss_version = "<?= htmlspecialchars((string) Config::get_version()) ?>";
 	</script>
 
 	<?php

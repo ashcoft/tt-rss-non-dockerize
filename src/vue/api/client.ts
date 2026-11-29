@@ -968,6 +968,11 @@ class ApiClient {
     return this.wrap(() => endpoints.getCoreUpdateStatus(legacyBackend), emptyCoreUpdateStatus());
   }
 
+  /** Acknowledge a finished update once this page already runs the new code. */
+  async clearCoreUpdateStatus(): Promise<ApiResponse<endpoints.CoreUpdateStatus>> {
+    return this.wrap(() => endpoints.clearCoreUpdateStatus(legacyBackend), emptyCoreUpdateStatus());
+  }
+
   // ============================================
   // Internal
   // ============================================

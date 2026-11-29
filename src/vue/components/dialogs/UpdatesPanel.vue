@@ -236,6 +236,12 @@ const compareVersions = (left: number[], right: number[]): number => {
   return 0;
 };
 
+/** Version of the code that rendered this page (see include/vue_shell.php). */
+const pageVersion = (() => {
+  const win = window as unknown as Record<string, unknown>;
+  return typeof win.__ttrss_version === 'string' ? win.__ttrss_version : '';
+})();
+
 /**
  * A failed status from an older release survives in the cache after a manual
  * update. Hide it once the running version has moved past that release so it
@@ -246,6 +252,15 @@ const pruneStaleStatus = (): void => {
   const current = info.value?.current_version;
 
   if (!status || !current || status.state === 'running') return;
+
+  // This page was rendered by the code the status reports as installed, so the
+  // reload already happened: acknowledge it once instead of asking again.
+  if (status.state === 'success' && pageVersion !== '' && status.tag === pageVersion) {
+    updateStatus.value = null;
+    stopPolling();
+    void api.clearCoreUpdateStatus();
+    return;
+  }
 
   // "Update complete" for the version that was just installed must not hide a
   // newer release. Drop the success notice so the Update now button is shown.

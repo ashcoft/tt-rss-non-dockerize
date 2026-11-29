@@ -1966,3 +1966,30 @@ test('getHeadlines defaults feedsWithErrors to zero', async () => {
 
   assert.equal(page.feedsWithErrors, 0);
 });
+
+test('clearCoreUpdateStatus acknowledges the finished update', async () => {
+  installGlobals();
+  const calls = stubFetch([
+    {
+      text: JSON.stringify({
+        state: 'idle',
+        tag: '',
+        backup: false,
+        backup_file: '',
+        progress: 0,
+        message: '',
+        log: '',
+        started_at: 0,
+        finished_at: 0,
+      }),
+    },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const status = await endpoints.clearCoreUpdateStatus(backend);
+
+  assert.ok(calls[0].body.includes('method=updatecorestatus'));
+  assert.ok(calls[0].body.includes('clear=1'));
+  assert.equal(status.state, 'idle');
+});

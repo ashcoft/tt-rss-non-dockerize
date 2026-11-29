@@ -2403,3 +2403,12 @@ export async function getCoreUpdateStatus(backend: LegacyBackend): Promise<CoreU
   const response = await backend.call('RPC', 'updatecorestatus');
   return parseCoreUpdateStatus(requireBody(response, 'RPC/updatecorestatus'));
 }
+
+/**
+ * Acknowledge a finished update from a page that already runs the installed
+ * tag, so the success notice is not shown again on the next visit.
+ */
+export async function clearCoreUpdateStatus(backend: LegacyBackend): Promise<CoreUpdateStatus> {
+  const response = await backend.call('RPC', 'updatecorestatus', { clear: 1 });
+  return parseCoreUpdateStatus(requireBody(response, 'RPC/updatecorestatus'));
+}

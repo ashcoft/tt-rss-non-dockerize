@@ -469,6 +469,18 @@ class RPC extends Handler_Protected {
 
 		$status = self::_web_update_status();
 
+		// A page running the installed code acknowledges the finished update, so
+		// the "Reload now" notice does not come back on every visit. Refuse while
+		// the status describes a different (not yet loaded) tag.
+		if (!empty($_REQUEST['clear'])
+			&& $status['state'] === 'success'
+			&& $status['tag'] !== ''
+			&& $status['tag'] === (string) Config::get_version()) {
+
+			self::_write_web_update_status(self::_empty_web_update_status());
+			$status = self::_web_update_status();
+		}
+
 		if ($status['state'] === 'success') {
 			// Drop the old opcodes so workers pick up the files the updater
 			// just installed, even when validate_timestamps is disabled.
