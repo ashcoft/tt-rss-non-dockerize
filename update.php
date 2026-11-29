@@ -331,14 +331,26 @@
 		echo "List of all available plugins:\n";
 
 		foreach ($tmppluginhost->get_plugins() as $name => $plugin) {
-			$about = $plugin->about();
+			$about = array_values((array) $plugin->about());
 
-			$status = $about[3] ? "system" : "user";
+			// Bundled plugins return [version, description, author(, is_system)];
+			// upstream's documented shape adds a title. Read both shapes
+			// defensively: the short form used to raise "Undefined array key 3"
+			// on every listed plugin.
+			if (count($about) >= 5) {
+				$description = (string) ($about[2] ?? '');
+				$author = (string) ($about[3] ?? '');
+				$status = !empty($about[4]) ? 'system' : 'user';
+			} else {
+				$description = (string) ($about[1] ?? '');
+				$author = (string) ($about[2] ?? '');
+				$status = !empty($about[3]) ? 'system' : 'user';
+			}
 
 			if (in_array($name, $enabled)) $name .= "*";
 
 			printf("%-50s %-10s v%.2f (by %s)\n%s\n\n",
-				$name, $status, $about[0], $about[2], $about[1]);
+				$name, $status, (float) ($about[0] ?? 0), $author, $description);
 		}
 
 		echo "Plugins marked by * are currently enabled for all users.\n";
