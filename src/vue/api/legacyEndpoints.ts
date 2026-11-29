@@ -411,6 +411,8 @@ export interface HeadlinesPage {
   pluginMenuItems: AdaptedPluginSelectItem[];
   /** True when the list mixes several feeds (a virtual feed). */
   isVfeed: boolean;
+  /** Feeds whose last update failed; the empty-state notice links to them. */
+  feedsWithErrors: number;
 }
 
 /**
@@ -597,10 +599,11 @@ export async function getHeadlines(
   const firstIdChanged = headlines.first_id_changed === true;
   const pluginMenuItems = adaptPluginSelectMenu(asString(toolbar.plugin_menu_items));
   const isVfeed = asBoolean(headlines.is_vfeed);
+  const feedsWithErrors = asNumber(headlines.feeds_with_errors);
 
   if (typeof content === 'string') {
     // A string body is the legacy empty/error marker.
-    return { headlines: [], count, first_id: firstId, message: stripTags(content), feedError, feedSiteUrl, firstIdChanged, pluginMenuItems, isVfeed };
+    return { headlines: [], count, first_id: firstId, message: stripTags(content), feedError, feedSiteUrl, firstIdChanged, pluginMenuItems, isVfeed, feedsWithErrors };
   }
 
   const rows = expectArray(content, 'Feeds/view.headlines.content');
@@ -614,6 +617,7 @@ export async function getHeadlines(
     firstIdChanged,
     pluginMenuItems,
     isVfeed,
+    feedsWithErrors,
   };
 }
 

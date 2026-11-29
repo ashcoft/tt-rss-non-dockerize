@@ -373,6 +373,7 @@ class ApiClient {
       firstIdChanged: false,
       pluginMenuItems: [],
       isVfeed: false,
+      feedsWithErrors: 0,
     });
   }
 

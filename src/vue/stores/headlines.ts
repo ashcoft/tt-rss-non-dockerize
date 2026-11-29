@@ -115,6 +115,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const error = ref<string | null>(null);
   /** Empty-state text from Feeds/view (not an error, e.g. "No articles found"). */
   const notice = ref<string | null>(null);
+  /** Feeds whose last update failed, reported alongside the empty-state notice. */
+  const feedsWithErrors = ref(0);
   /** The current feed's last update error, from the toolbar payload. */
   const feedError = ref<string | null>(null);
   /** The current feed's site URL, from the toolbar payload. */
@@ -269,6 +271,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
         hasMore.value = response.content.headlines.length >= pageSize;
         notice.value = response.content.message;
+        feedsWithErrors.value = response.content.feedsWithErrors;
         feedError.value = response.content.feedError;
         feedSiteUrl.value = response.content.feedSiteUrl;
         pluginMenuItems.value = response.content.pluginMenuItems;
@@ -746,6 +749,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     selectedArticle.value = null;
     error.value = null;
     notice.value = null;
+    feedsWithErrors.value = 0;
     pluginMenuItems.value = [];
     isVfeed.value = false;
     searchQuery.value = '';
@@ -764,6 +768,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     loadingMore,
     error,
     notice,
+    feedsWithErrors,
     feedError,
     feedSiteUrl,
     pluginMenuItems,

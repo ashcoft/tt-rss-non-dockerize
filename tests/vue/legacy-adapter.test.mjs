@@ -1929,3 +1929,40 @@ test('getFullText returns the extracted content', async () => {
 
   assert.equal(await endpoints.getFullText(backend, 42), '<p>Full text</p>');
 });
+
+test('getHeadlines reports the feeds-with-update-errors count next to the notice', async () => {
+  installGlobals();
+  const payload = {
+    headlines: {
+      first_id: 0,
+      content:
+        '<div class="whiteBox">No unread articles found to display.' +
+        '<p><span class="text-muted">Feeds last updated at 8:01</span></p></div>',
+      feeds_with_errors: 3,
+    },
+    'headlines-info': { count: 0 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, -3);
+
+  assert.equal(page.message, 'No unread articles found to display. Feeds last updated at 8:01');
+  assert.equal(page.feedsWithErrors, 3);
+});
+
+test('getHeadlines defaults feedsWithErrors to zero', async () => {
+  installGlobals();
+  const payload = {
+    headlines: { first_id: 0, content: '<div class="whiteBox">No articles found to display.</div>' },
+    'headlines-info': { count: 0 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, -4);
+
+  assert.equal(page.feedsWithErrors, 0);
+});

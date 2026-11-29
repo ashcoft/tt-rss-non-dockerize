@@ -437,16 +437,15 @@ class Feeds extends Handler_Protected {
 
 					$reply['content'] .= sprintf(__("Feeds last updated at %s"), $last_updated);
 
-					$num_errors = ORM::for_table('ttrss_feeds')
+					// The client renders the actionable part ("some feeds have update
+					// errors"), so the count travels as data instead of a link with an
+					// inline handler the Vue client strips.
+					$reply['feeds_with_errors'] = ORM::for_table('ttrss_feeds')
 						->where_not_equal('last_error', '')
 						->where('owner_uid', $_SESSION['uid'])
 						->where_gte('update_interval', 0)
 						->count('id');
 
-					if ($num_errors > 0) {
-						$reply['content'] .= '<br/><a class="text-muted" href="#" onclick="CommonDialogs.showFeedsWithErrors(); return false">'
-							. __('Some feeds have update errors (click for details)') . '</a>';
-					}
 					$reply['content'] .= '</span></p></div>';
 
 				}

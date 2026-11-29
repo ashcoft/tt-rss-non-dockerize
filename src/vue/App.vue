@@ -113,6 +113,11 @@
             class="mx-2"
           >
             {{ headlinesStore.notice }}
+            <div v-if="headlinesStore.feedsWithErrors > 0" class="mt-1">
+              <a href="#" @click.prevent="feedsWithErrorsOpen = true">
+                Some feeds have update errors (click for details)
+              </a>
+            </div>
           </v-alert>
 
           <v-alert
@@ -194,6 +199,12 @@
       :feed-id="feedsDialogFeedId"
     />
     <LabelsDialog v-model="labelsDialogOpen" :article-id="labelArticleId" />
+    <FeedsWithErrorsDialog
+      v-model="feedsWithErrorsOpen"
+      @select="openFeedWithError"
+      @debug="debugFeedUpdate"
+      @changed="handleFeedsChanged"
+    />
     <PreferencesDialog v-model="prefsOpen" :initial-tab="prefsTab" @notify="showMessage" />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
     <GeneratedFeedDialog
@@ -294,6 +305,7 @@ import ArticleView from './components/ArticleView.vue';
 import LoginForm from './components/LoginForm.vue';
 import ManageFeedsDialog from './components/dialogs/ManageFeedsDialog.vue';
 import LabelsDialog from './components/dialogs/LabelsDialog.vue';
+import FeedsWithErrorsDialog from './components/dialogs/FeedsWithErrorsDialog.vue';
 import PreferencesDialog from './components/dialogs/PreferencesDialog.vue';
 import HotkeyHelpDialog from './components/dialogs/HotkeyHelpDialog.vue';
 import GeneratedFeedDialog from './components/dialogs/GeneratedFeedDialog.vue';
@@ -352,6 +364,7 @@ const openFeedsDialog = (tab = 'add', feedId: number | null = null) => {
   feedsDialogOpen.value = true;
 };
 const labelsDialogOpen = ref(false);
+const feedsWithErrorsOpen = ref(false);
 // prefs.php serves this shell with __open_preferences=true so the dialog opens
 // on mount.
 const prefsOpen = ref(
@@ -1189,13 +1202,27 @@ const postOpenWindow = (params: Record<string, string | number>) => {
 };
 
 /** Feeds::updatedebugger in a new window; only regular feeds can be debugged. */
-const debugFeedUpdate = () => {
-  const feedId = feedsStore.currentFeedId;
-  if (feedsStore.currentIsCat || typeof feedId !== 'number' || feedId <= 0) {
+const debugFeedUpdate = (feedIdArg?: number) => {
+  const feedId = feedIdArg ?? feedsStore.currentFeedId;
+  const isCat = feedIdArg === undefined && feedsStore.currentIsCat;
+
+  if (isCat || typeof feedId !== 'number' || feedId <= 0) {
     showMessage("You can't debug this kind of feed.", 'warning');
     return;
   }
   postOpenWindow({ op: 'Feeds', method: 'updatedebugger', feed_id: feedId });
+};
+
+/** Open a feed picked in the update-errors dialog. */
+const openFeedWithError = async (feedId: number) => {
+  feedsWithErrorsOpen.value = false;
+  await handleFeedSelect(feedId, false);
+};
+
+/** A feed was unsubscribed from the update-errors dialog; refresh the tree and list. */
+const handleFeedsChanged = async () => {
+  await feedsStore.loadFeeds();
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
 };
 
 /** Feeds/view with debug=1 in a new window, mirroring the legacy hotkey. */

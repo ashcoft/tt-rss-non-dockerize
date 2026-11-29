@@ -438,6 +438,26 @@ test.describe('Vue front-end', () => {
     await expect(page.locator('.headline-content')).toHaveCount(0, { timeout: 10000 });
   });
 
+  test('the empty-state notice opens the feeds-with-update-errors dialog', async ({ page }) => {
+    await login(page);
+    await expandCategory(page, 'Special');
+    // The seed has no published articles, so this view renders the notice.
+    await page.locator('.feed-list').getByText('Published articles', { exact: true }).click();
+
+    const link = page.getByRole('link', { name: /Some feeds have update errors/i });
+    await expect(link).toBeVisible({ timeout: 15000 });
+    await link.click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Feeds with update errors');
+    // seed.sql marks feed 1 with this update error.
+    await expect(dialog).toContainText('HTTP 404 Not Found');
+
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   test('marks the articles below one as read', async ({ page }) => {
     await login(page);
     await expandCategory(page, 'Special');
