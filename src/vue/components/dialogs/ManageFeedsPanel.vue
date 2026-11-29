@@ -908,8 +908,12 @@ const clearEditSelection = () => {
   iconFile.value = null;
 };
 
+/** A feed and a category can share an id, so the kind has to match too. */
+const isCurrentFeed = (feedId: number): boolean =>
+  feedStore.currentFeedId === feedId && !feedStore.currentIsCat;
+
 /** Drop a removed feed's articles from whatever list is open behind the dialog. */
-const refreshAfterFeedRemoval = async (feedId: number, wasCurrent: boolean) => {
+const refreshAfterFeedRemoval = async (wasCurrent: boolean) => {
   if (wasCurrent) {
     headlinesStore.reset();
     return;
@@ -917,9 +921,10 @@ const refreshAfterFeedRemoval = async (feedId: number, wasCurrent: boolean) => {
 
   const current = feedStore.currentFeedId;
 
-  // Starred, Published, Archived, Fresh and All can still list its articles.
-  if (current !== null && current <= 0 && !feedStore.currentIsCat) {
-    await headlinesStore.loadHeadlines(current);
+  // Starred, Published, Archived, Fresh, All and categories can still list the
+  // removed feed's articles.
+  if (current !== null && (feedStore.currentIsCat || current <= 0)) {
+    await headlinesStore.loadHeadlines(current, feedStore.currentIsCat);
   }
 };
 
@@ -928,7 +933,7 @@ const confirmFeedRemoval = async () => {
   if (pending === null) return;
 
   const { action, feedId } = pending;
-  const wasCurrent = feedStore.currentFeedId === feedId;
+  const wasCurrent = isCurrentFeed(feedId);
 
   busy.value = true;
   const ok = action === 'delete'
@@ -947,7 +952,7 @@ const confirmFeedRemoval = async () => {
 
   notify(action === 'delete' ? 'Feed deleted' : 'Unsubscribed from feed');
   clearEditSelection();
-  await refreshAfterFeedRemoval(feedId, wasCurrent);
+  await refreshAfterFeedRemoval(wasCurrent);
 };
 
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -1052,7 +1057,7 @@ const remove = async () => {
   if (!selectedFeedId.value) return;
 
   const feedId = selectedFeedId.value;
-  const wasCurrent = feedStore.currentFeedId === feedId;
+  const wasCurrent = isCurrentFeed(feedId);
 
   busy.value = true;
   const ok = await feedStore.removeFeed(feedId);
@@ -1061,7 +1066,7 @@ const remove = async () => {
   if (ok) {
     notify('Feed removed');
     selectedFeedId.value = null;
-    await refreshAfterFeedRemoval(feedId, wasCurrent);
+    await refreshAfterFeedRemoval(wasCurrent);
   } else {
     notify(feedStore.error ?? 'Failed to remove feed', 'error');
   }
