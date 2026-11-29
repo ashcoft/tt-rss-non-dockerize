@@ -477,11 +477,23 @@
               <v-window-item value="all">
                 <v-list v-if="allFeedGroups.length" density="compact">
                   <template v-for="group in allFeedGroups" :key="group.key">
-                    <v-list-subheader :style="{ paddingLeft: `${12 + group.depth * 16}px` }">
+                    <v-list-subheader
+                      class="feed-group-header"
+                      :style="{ paddingLeft: `${12 + group.depth * 16}px` }"
+                      role="button"
+                      tabindex="0"
+                      @click="toggleFeedGroup(group.key)"
+                      @keydown.enter.prevent="toggleFeedGroup(group.key)"
+                      @keydown.space.prevent="toggleFeedGroup(group.key)"
+                    >
+                      <v-icon size="16" class="feed-group-toggle">
+                        {{ collapsedFeedGroups.has(group.key) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}
+                      </v-icon>
                       {{ group.title }} {{ feedCountLabel(group.count) }}
                     </v-list-subheader>
                     <v-list-item
                       v-for="feed in group.feeds"
+                      v-show="!collapsedFeedGroups.has(group.key)"
                       :key="feed.id"
                       class="feed-row"
                       :style="{ paddingLeft: `${28 + group.depth * 16}px` }"
@@ -497,7 +509,7 @@
                           alt=""
                           @error="iconFailed.add(feed.id)"
                         />
-                        <v-icon v-else size="16">mdi-rss</v-icon>
+                        <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
                       </template>
                       <template #append>
                         <v-icon
@@ -538,7 +550,7 @@
                         alt=""
                         @error="iconFailed.add(feed.id)"
                       />
-                      <v-icon v-else size="16">mdi-rss</v-icon>
+                      <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
                     </template>
                     <v-list-item-title>{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle>
@@ -567,7 +579,7 @@
                         alt=""
                         @error="iconFailed.add(feed.id)"
                       />
-                      <v-icon v-else size="16">mdi-rss</v-icon>
+                      <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
                     </template>
                     <v-list-item-title class="text-error">{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle class="text-error">{{ feed.last_error }}</v-list-item-subtitle>
@@ -679,6 +691,13 @@ const maintenanceTab = ref('all');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const iconFailed = ref(new Set<number>());
+/** Category groups collapsed in the all-feeds list; absent means expanded. */
+const collapsedFeedGroups = ref(new Set<string>());
+
+const toggleFeedGroup = (key: string) => {
+  if (collapsedFeedGroups.value.has(key)) collapsedFeedGroups.value.delete(key);
+  else collapsedFeedGroups.value.add(key);
+};
 
 const feedIconSrc = (feedId: number): string => `/public.php?op=feed_icon&id=${feedId}`;
 
@@ -1210,9 +1229,25 @@ const resetCatSort = async () => {
   cursor: pointer;
 }
 
+.feed-group-header {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.feed-group-toggle {
+  margin-right: 4px;
+}
+
 .feed-icon {
   width: 16px;
   height: 16px;
   object-fit: contain;
+  margin-right: 8px;
+}
+
+.feed-fallback-icon {
+  margin-right: 8px;
 }
 </style>
