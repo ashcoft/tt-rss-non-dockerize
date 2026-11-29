@@ -41,7 +41,7 @@
     "altcha": "^3.7.0",
     "dompurify": "^3.5.0",
     "pinia": "^4.1.0",
-    "vue": "^3.5.43",
+    "vue": "^3.5.46",
     "vuetify": "^4.3.1"
   },
   "devDependencies": {
