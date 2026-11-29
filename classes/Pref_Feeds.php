@@ -857,9 +857,10 @@ class Pref_Feeds extends Handler_Protected {
 	 */
 	function remove(): void {
 		$ids = self::_param_to_int_array($_REQUEST['ids'] ?? '');
-		// Only an explicit 1 purges; "false", "00" and other non-empty
-		// strings must not turn an unsubscribe into a delete.
-		$purge_articles = ((int) ($_REQUEST['purge'] ?? 0)) === 1;
+		// Only an explicit 1 purges. Casting would accept "1foo", and any
+		// other non-empty value must not turn an unsubscribe into a delete.
+		$purge_param = $_REQUEST['purge'] ?? 0;
+		$purge_articles = $purge_param === '1' || $purge_param === 1;
 
 		foreach ($ids as $id)
 			self::remove_feed($id, $_SESSION["uid"], $purge_articles);

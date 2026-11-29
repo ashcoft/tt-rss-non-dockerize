@@ -913,11 +913,14 @@ const isCurrentFeed = (feedId: number): boolean =>
   feedStore.currentFeedId === feedId && !feedStore.currentIsCat;
 
 /** Drop a removed feed's articles from whatever list is open behind the dialog. */
-const refreshAfterFeedRemoval = async (wasCurrent: boolean) => {
+const refreshAfterFeedRemoval = async (feedId: number, wasCurrent: boolean) => {
   if (wasCurrent) {
     headlinesStore.reset();
     return;
   }
+
+  // An article from the removed feed may still be open in the panel.
+  if (headlinesStore.selectedArticle?.feed_id === feedId) headlinesStore.clearSelection();
 
   const current = feedStore.currentFeedId;
 
@@ -951,8 +954,11 @@ const confirmFeedRemoval = async () => {
   }
 
   notify(action === 'delete' ? 'Feed deleted' : 'Unsubscribed from feed');
-  clearEditSelection();
-  await refreshAfterFeedRemoval(wasCurrent);
+
+  // The user may have picked another feed while the request was in flight.
+  if (editFeedId.value === feedId) clearEditSelection();
+
+  await refreshAfterFeedRemoval(feedId, wasCurrent);
 };
 
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -1066,7 +1072,7 @@ const remove = async () => {
   if (ok) {
     notify('Feed removed');
     selectedFeedId.value = null;
-    await refreshAfterFeedRemoval(wasCurrent);
+    await refreshAfterFeedRemoval(feedId, wasCurrent);
   } else {
     notify(feedStore.error ?? 'Failed to remove feed', 'error');
   }

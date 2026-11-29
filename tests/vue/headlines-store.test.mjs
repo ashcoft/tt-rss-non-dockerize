@@ -109,6 +109,21 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
+test('reset() clears the list and the loading flags', () => {
+  const store = storeWith([10, 20]);
+  store.loading.value = true;
+  store.loadingMore.value = true;
+  store.selectedArticle.value = headline(10);
+
+  store.reset();
+
+  assert.deepEqual(store.headlines.value, []);
+  assert.equal(store.selectedArticle.value, null);
+  // A load still in flight must not leave the view stuck as loading.
+  assert.equal(store.loading.value, false);
+  assert.equal(store.loadingMore.value, false);
+});
+
 test('cursorHeadline returns the entry under the cursor', () => {
   const store = storeWith([10, 20, 30]);
 
