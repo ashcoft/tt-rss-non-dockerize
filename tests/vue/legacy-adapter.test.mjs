@@ -1584,8 +1584,8 @@ test('preparePluginSurfaceHtml only rewrites forwardable handlers', () => {
 
 test('preparePluginSurfaceHtml keeps the data-dialog-close marker', () => {
   // Plugin dialogs ship their own Cancel button; the Vue host closes on this
-  // attribute, so sanitising must not drop it along with the inline handlers.
-  const html = '<button data-dialog-close="1" onclick="App.dialogOf(this).hide()">Cancel</button>';
+  // attribute. Sanitising (DOMPurify, in PluginSurface) must keep it.
+  const html = '<button data-dialog-close="1">Cancel</button>';
 
   assert.equal(
     endpoints.preparePluginSurfaceHtml(html),
