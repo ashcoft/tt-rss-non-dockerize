@@ -545,6 +545,24 @@ const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') =>
   messageType.value = type;
 };
 
+/** Human text for the legacy Feeds/add status codes. */
+const subscribeFailure = (code: number, fallback: string): string => {
+  switch (code) {
+    case 2:
+      return 'That is not a valid URL.';
+    case 3:
+      return 'That page does not advertise an RSS or Atom feed.';
+    case 5:
+      return 'The feed could not be downloaded.';
+    case 6:
+      return 'That address did not return a valid RSS or Atom feed.';
+    case 8:
+      return 'Your account is read-only.';
+    default:
+      return fallback;
+  }
+};
+
 const discoveredFeeds = ref<Array<{ url: string; title: string }>>([]);
 const chosenFeedUrl = ref<string | null>(null);
 /** Page that produced no feed, so the RSS Finder builder can be offered. */
@@ -585,7 +603,7 @@ const subscribe = async (url: string) => {
   // 2 invalid URL, 3 HTML page without feeds, 5 download failed, 6 invalid
   // content: the page has no usable feed, so offer the RSS Finder builder.
   rssFinderSuggested.value = [2, 3, 5, 6].includes(result.code) ? url : '';
-  notify(feedStore.error ?? 'Failed to add feed', 'error');
+  notify(subscribeFailure(result.code, feedStore.error ?? 'Failed to add feed'), 'error');
 };
 
 const addFeed = () => subscribe(newFeedUrl.value);

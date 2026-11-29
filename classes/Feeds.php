@@ -1057,7 +1057,21 @@ class Feeds extends Handler_Protected {
 				return ["code" => 4, "feeds" => $feedUrls];
 			}
 			//use feed url as new URL
+			$page_url = $url;
 			$url = key($feedUrls);
+
+			// Validate the feed the page advertises, not the page itself: parsing
+			// the HTML as a feed always fails (e.g. on an unescaped "&" in a URL),
+			// so every such subscribe used to answer code 6 even though the page
+			// links a valid feed.
+			$contents = UrlHelper::fetch(['url' => $url, 'login' => $auth_login, 'pass' => $auth_pass]);
+
+			if (empty($contents)) {
+				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' discovered on '{$page_url}' failed (User: '{$user->login}'; ID: {$user->id}).",
+					truncate_string(UrlHelper::$fetch_last_error, 500, '…'));
+
+				return ["code" => 5, "message" => truncate_string(clean(UrlHelper::$fetch_last_error), 250, '…')];
+			}
 		}
 
 		// Don't allow subscribing if the content is invalid
