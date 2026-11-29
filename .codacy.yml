@@ -3,6 +3,8 @@ exclude_paths:
   - tests_functional/**
   - vendor/**
   - node_modules/**
+  # Vendored third-party theme stylesheet; kept out of Sonar for the same reason.
+  - lib/flat-ttrss/**
 
 languages:
   - typescript
