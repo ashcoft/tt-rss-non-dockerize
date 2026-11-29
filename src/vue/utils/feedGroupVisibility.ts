@@ -20,16 +20,19 @@ export function hiddenByCollapsedAncestor(
   const ancestors: { depth: number; hidden: boolean }[] = [];
 
   for (const group of groups) {
-    while (ancestors.length > 0 && ancestors[ancestors.length - 1].depth >= group.depth) {
+    let top = ancestors.at(-1);
+
+    while (top !== undefined && top.depth >= group.depth) {
       ancestors.pop();
+      top = ancestors.at(-1);
     }
 
-    const parent = ancestors[ancestors.length - 1];
-    if (parent?.hidden === true) hidden.add(group.key);
+    const parentHidden = top?.hidden === true;
+    if (parentHidden) hidden.add(group.key);
 
     ancestors.push({
       depth: group.depth,
-      hidden: parent?.hidden === true || collapsed.has(group.key),
+      hidden: parentHidden || collapsed.has(group.key),
     });
   }
 
