@@ -15,4 +15,6 @@ parameters:
         - tests_functional
         - tests_integration
         - vendor
+        # themes/feedly/vendor is a symlink to the top-level vendor directory.
+        - themes/*/vendor
         - rector.php
