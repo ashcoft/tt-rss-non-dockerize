@@ -22,6 +22,7 @@
   "scripts": {
     "lint:css": "stylelint 'lib/flat-ttrss/**/*.css' 'plugins/**/*.css' 'themes/**/*.less'",
     "lint:js": "eslint js plugins",
+    "test:dojo": "node --test tests/dojo/*.test.mjs",
     "phpunit": "XDEBUG_MODE=coverage ./vendor/bin/phpunit",
     "phpunit:integration": "./tests_integration/run.sh"
   },
