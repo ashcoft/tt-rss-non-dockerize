@@ -108,12 +108,23 @@
 
           <!-- Edit feed -->
           <v-window-item value="edit">
+            <v-text-field
+              v-model="editFeedSearch"
+              label="Search feed"
+              placeholder="Title, 2+ letters"
+              prepend-inner-icon="mdi-magnify"
+              density="compact"
+              clearable
+              hide-details
+              class="mb-2"
+            />
             <v-select
               v-model="editFeedId"
-              :items="feedStore.feeds"
+              :items="editFeedOptions"
               label="Feed"
               item-title="title"
               item-value="id"
+              no-data-text="No feeds match your search"
               @update:model-value="loadFeedDetails"
             />
             <template v-if="editDetails">
@@ -214,12 +225,23 @@
 
           <!-- Remove / purge feed -->
           <v-window-item value="remove">
+            <v-text-field
+              v-model="removeFeedSearch"
+              label="Search feed"
+              placeholder="Title, 2+ letters"
+              prepend-inner-icon="mdi-magnify"
+              density="compact"
+              clearable
+              hide-details
+              class="mb-2"
+            />
             <v-select
               v-model="selectedFeedId"
-              :items="feedStore.feeds"
+              :items="removeFeedOptions"
               label="Feed"
               item-title="title"
               item-value="id"
+              no-data-text="No feeds match your search"
             />
             <div class="d-flex gap-2 mt-2">
               <v-btn color="warning" :disabled="!selectedFeedId" :loading="busy" @click="purge">
@@ -473,7 +495,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import DOMPurify from 'dompurify';
-import { useFeedsStore, type Category } from '../../stores';
+import { useFeedsStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import api from '../../api/client';
 import {
@@ -505,10 +527,12 @@ const newFeedNeedsAuth = ref(false);
 const newFeedAuthLogin = ref('');
 const newFeedAuthPass = ref('');
 const selectedFeedId = ref<number | null>(null);
+const removeFeedSearch = ref('');
 const newCategoryTitle = ref('');
 
 // Feed editing
 const editFeedId = ref<number | null>(null);
+const editFeedSearch = ref('');
 const editDetails = ref<FeedDetails | null>(null);
 const updateIntervals = FEED_UPDATE_INTERVALS;
 const purgeIntervals = FEED_PURGE_INTERVALS;
@@ -566,6 +590,30 @@ const feedsWithErrors = ref<FeedWithError[]>([]);
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
 
 const categoryOptions = computed(() => feedStore.categories);
+
+/** Below this many characters the feed list is shown unfiltered. */
+const FEED_SEARCH_MIN_LENGTH = 2;
+
+const filterFeeds = (feeds: Feed[], query: string, keepId: number | null): Feed[] => {
+  const needle = query.trim().toLowerCase();
+  if (needle.length < FEED_SEARCH_MIN_LENGTH) return feeds;
+
+  const matched = feeds.filter(feed => feed.title.toLowerCase().includes(needle));
+
+  // Keep the current selection visible even when it no longer matches.
+  const selected = keepId === null ? undefined : feeds.find(feed => feed.id === keepId);
+  return selected && !matched.some(feed => feed.id === selected.id)
+    ? [selected, ...matched]
+    : matched;
+};
+
+const editFeedOptions = computed(() =>
+  filterFeeds(feedStore.feeds, editFeedSearch.value, editFeedId.value)
+);
+
+const removeFeedOptions = computed(() =>
+  filterFeeds(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value)
+);
 
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
   message.value = text;
