@@ -475,41 +475,47 @@
 
             <v-window v-model="maintenanceTab" class="mt-2">
               <v-window-item value="all">
-                <v-list v-if="allFeeds.length" density="compact">
-                  <v-list-item
-                    v-for="feed in allFeeds"
-                    :key="feed.id"
-                    class="feed-row"
-                    @click="editFeed(feed.id)"
-                  >
-                    <template #prepend>
-                      <img
-                        v-if="!iconFailed.has(feed.id)"
-                        :src="feedIconSrc(feed.id)"
-                        class="feed-icon"
-                        width="16"
-                        height="16"
-                        alt=""
-                        @error="iconFailed.add(feed.id)"
-                      />
-                      <v-icon v-else size="16">mdi-rss</v-icon>
-                    </template>
-                    <template #append>
-                      <v-icon
-                        v-if="feed.error"
-                        icon="mdi-alert-circle"
-                        color="error"
-                        size="16"
-                        :title="feed.error"
-                      />
-                    </template>
-                    <v-list-item-title :class="{ 'text-error': feed.error }">
-                      {{ feed.title }}
-                    </v-list-item-title>
-                    <v-list-item-subtitle v-if="feed.error" class="text-error">
-                      {{ feed.error }}
-                    </v-list-item-subtitle>
-                  </v-list-item>
+                <v-list v-if="allFeedGroups.length" density="compact">
+                  <template v-for="group in allFeedGroups" :key="group.key">
+                    <v-list-subheader :style="{ paddingLeft: `${12 + group.depth * 16}px` }">
+                      {{ group.title }} {{ feedCountLabel(group.count) }}
+                    </v-list-subheader>
+                    <v-list-item
+                      v-for="feed in group.feeds"
+                      :key="feed.id"
+                      class="feed-row"
+                      :style="{ paddingLeft: `${28 + group.depth * 16}px` }"
+                      @click="editFeed(feed.id)"
+                    >
+                      <template #prepend>
+                        <img
+                          v-if="!iconFailed.has(feed.id)"
+                          :src="feedIconSrc(feed.id)"
+                          class="feed-icon"
+                          width="16"
+                          height="16"
+                          alt=""
+                          @error="iconFailed.add(feed.id)"
+                        />
+                        <v-icon v-else size="16">mdi-rss</v-icon>
+                      </template>
+                      <template #append>
+                        <v-icon
+                          v-if="feed.error"
+                          icon="mdi-alert-circle"
+                          color="error"
+                          size="16"
+                          :title="feed.error"
+                        />
+                      </template>
+                      <v-list-item-title :class="{ 'text-error': feed.error }">
+                        {{ feed.title }}
+                      </v-list-item-title>
+                      <v-list-item-subtitle v-if="feed.error" class="text-error">
+                        {{ feed.error }}
+                      </v-list-item-subtitle>
+                    </v-list-item>
+                  </template>
                 </v-list>
                 <p v-else class="text-caption text-grey mt-2">No feeds.</p>
               </v-window-item>
@@ -676,9 +682,98 @@ const iconFailed = ref(new Set<number>());
 
 const feedIconSrc = (feedId: number): string => `/public.php?op=feed_icon&id=${feedId}`;
 
-const allFeeds = computed(() =>
-  [...feedStore.feeds].sort((a, b) => a.title.localeCompare(b.title))
-);
+interface FeedGroup {
+  key: string;
+  title: string;
+  feeds: Feed[];
+  depth: number;
+  /** Feeds in this category and all of its subcategories. */
+  count: number;
+}
+
+const sortFeedsByTitle = (feeds: Feed[]): Feed[] =>
+  [...feeds].sort((a, b) => a.title.localeCompare(b.title));
+
+const feedCountLabel = (count: number): string =>
+  count === 1 ? '(1 feed)' : `(${count} feeds)`;
+
+/**
+ * The all-feeds list, grouped by category like the legacy preferences tree:
+ * subcategories sit under their parent and each header reports the feed count
+ * of its whole subtree.
+ */
+const allFeedGroups = computed<FeedGroup[]>(() => {
+  const byCategory = new Map<number | null, Feed[]>();
+
+  for (const feed of feedStore.feeds) {
+    const key = feed.cat_id ?? null;
+    const bucket = byCategory.get(key);
+    if (bucket) bucket.push(feed);
+    else byCategory.set(key, [feed]);
+  }
+
+  const categoryIds = new Set(feedStore.categories.map(category => category.id));
+  const children = new Map<number | null, typeof feedStore.categories>();
+
+  for (const category of feedStore.categories) {
+    const parent = category.parent_id !== null && categoryIds.has(category.parent_id)
+      ? category.parent_id
+      : null;
+    const bucket = children.get(parent);
+    if (bucket) bucket.push(category);
+    else children.set(parent, [category]);
+  }
+
+  const countSubtree = (categoryId: number): number => {
+    let total = byCategory.get(categoryId)?.length ?? 0;
+    for (const child of children.get(categoryId) ?? []) {
+      total += countSubtree(child.id);
+    }
+    return total;
+  };
+
+  const groups: FeedGroup[] = [];
+
+  const visit = (parentId: number | null, depth: number) => {
+    for (const category of children.get(parentId) ?? []) {
+      const count = countSubtree(category.id);
+      const feeds = sortFeedsByTitle(byCategory.get(category.id) ?? []);
+      if (count > 0) {
+        groups.push({
+          key: `cat-${category.id}`,
+          title: category.title,
+          feeds,
+          depth,
+          count,
+        });
+      }
+      byCategory.delete(category.id);
+      visit(category.id, depth + 1);
+    }
+  };
+
+  visit(null, 0);
+
+  const uncategorized = sortFeedsByTitle(byCategory.get(null) ?? []);
+  if (uncategorized.length) {
+    groups.push({
+      key: 'uncategorized',
+      title: 'Uncategorized',
+      feeds: uncategorized,
+      depth: 0,
+      count: uncategorized.length,
+    });
+    byCategory.delete(null);
+  }
+
+  // Defensive: keep feeds whose category is missing from the category list.
+  const orphans = sortFeedsByTitle([...byCategory.values()].flat());
+  if (orphans.length) {
+    groups.push({ key: 'other', title: 'Other', feeds: orphans, depth: 0, count: orphans.length });
+  }
+
+  return groups;
+});
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
