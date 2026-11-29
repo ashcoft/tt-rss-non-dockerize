@@ -142,6 +142,8 @@ export interface AdaptedLabel {
 
 interface LegacyCounters {
   feeds: Map<number, number>;
+  /** Total counters for starred/published/archived, before unread filtering. */
+  feedsAux: Map<number, number>;
   categories: Map<number, number>;
   runtime: AdaptedRuntimeInfo | null;
 }
@@ -185,6 +187,7 @@ async function loadCounters(backend: LegacyBackend): Promise<LegacyCounters> {
   const counters = expectArray(body.counters, 'RPC/getAllCounters.counters');
 
   const feeds = new Map<number, number>();
+  const feedsAux = new Map<number, number>();
   const categories = new Map<number, number>();
 
   for (const entry of counters) {
@@ -196,10 +199,11 @@ async function loadCounters(backend: LegacyBackend): Promise<LegacyCounters> {
       categories.set(id, unread);
     } else {
       feeds.set(id, unread);
+      feedsAux.set(id, asNumber(record.auxcounter, 0));
     }
   }
 
-  return { feeds, categories, runtime: adaptRuntimeInfo(body['runtime-info']) };
+  return { feeds, feedsAux, categories, runtime: adaptRuntimeInfo(body['runtime-info']) };
 }
 
 export interface AdaptedRuntimeInfo {
@@ -233,9 +237,26 @@ function specialCounters(counters: LegacyCounters): Record<number, number> {
   return special;
 }
 
+/**
+ * Total counters for the starred/published/archived virtual feeds. The legacy
+ * tree shows these instead of the unread counter when nothing is unread, so
+ * the three feeds still carry a count.
+ */
+function specialAuxCounters(counters: LegacyCounters): Record<number, number> {
+  const special: Record<number, number> = {};
+
+  for (const id of [FEED_STARRED, FEED_PUBLISHED, FEED_ARCHIVED]) {
+    special[id] = counters.feedsAux.get(id) ?? 0;
+  }
+
+  return special;
+}
+
 export interface AdaptedCounters {
   /** Unread counters keyed by virtual feed id (negative ids and 0). */
   special: Record<number, number>;
+  /** Total counters for starred/published/archived virtual feeds. */
+  specialAux: Record<number, number>;
   feeds: Record<number, number>;
   categories: Record<number, number>;
   /** Daemon/log health piggybacked on the counters poll. */
@@ -248,6 +269,7 @@ export async function getCounters(backend: LegacyBackend): Promise<AdaptedCounte
 
   return {
     special: specialCounters(counters),
+    specialAux: specialAuxCounters(counters),
     feeds: Object.fromEntries(counters.feeds),
     categories: Object.fromEntries(counters.categories),
     runtime: counters.runtime,
@@ -376,6 +398,7 @@ export async function getFeedTree(
   feeds: AdaptedFeed[];
   categories: AdaptedCategory[];
   special: Record<number, number>;
+  specialAux: Record<number, number>;
   /** Daemon/log health piggybacked on the counters request. */
   runtime: AdaptedRuntimeInfo | null;
 }> {
@@ -392,7 +415,13 @@ export async function getFeedTree(
 
   collectTree(rootItems, null, counters, feeds, categories);
 
-  return { feeds, categories, special: specialCounters(counters), runtime: counters.runtime };
+  return {
+    feeds,
+    categories,
+    special: specialCounters(counters),
+    specialAux: specialAuxCounters(counters),
+    runtime: counters.runtime,
+  };
 }
 
 export interface HeadlinesPage {

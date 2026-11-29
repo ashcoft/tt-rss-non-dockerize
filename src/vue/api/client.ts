@@ -225,6 +225,7 @@ class ApiClient {
       feeds: endpoints.AdaptedFeed[];
       categories: endpoints.AdaptedCategory[];
       special: Record<number, number>;
+      specialAux: Record<number, number>;
       runtime: endpoints.AdaptedRuntimeInfo | null;
     }>
   > {
@@ -232,6 +233,7 @@ class ApiClient {
       feeds: [],
       categories: [],
       special: {},
+      specialAux: {},
       runtime: null,
     });
   }
@@ -239,6 +241,7 @@ class ApiClient {
   async getCounters(): Promise<ApiResponse<endpoints.AdaptedCounters>> {
     return this.wrap(() => endpoints.getCounters(legacyBackend), {
       special: {},
+      specialAux: {},
       feeds: {},
       categories: {},
       runtime: null,

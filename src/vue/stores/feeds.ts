@@ -80,6 +80,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   const iconsUrl = ref('/public.php');
   /** Unread counters for the virtual ("special") feeds, keyed by feed id. */
   const specialCounters = ref<Record<number, number>>({});
+  /** Total counts for starred/published/archived when nothing is unread. */
+  const specialAuxCounters = ref<Record<number, number>>({});
   /** Legacy _DEFAULT_VIEW_MODE from init-params. */
   const defaultViewMode = ref('adaptive');
   /** Legacy _DEFAULT_VIEW_ORDER_BY from init-params. */
@@ -160,6 +162,7 @@ export const useFeedsStore = defineStore('feeds', () => {
         feeds.value = response.content.feeds;
         categories.value = response.content.categories;
         specialCounters.value = response.content.special ?? {};
+        specialAuxCounters.value = response.content.specialAux ?? {};
 
         const runtime = response.content.runtime;
         if (runtime) {
@@ -231,6 +234,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
 
       specialCounters.value = response.content.special;
+      specialAuxCounters.value = response.content.specialAux;
 
       for (const feed of feeds.value) {
         const unread = response.content.feeds[feed.id];
@@ -272,6 +276,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     currentFeedId.value = null;
     currentIsCat.value = false;
     specialCounters.value = {};
+    specialAuxCounters.value = {};
     error.value = null;
   }
 
@@ -765,6 +770,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     availableThemes,
     iconsUrl,
     specialCounters,
+    specialAuxCounters,
     defaultViewMode,
     defaultViewOrderBy,
     hotkeyPrefixes,

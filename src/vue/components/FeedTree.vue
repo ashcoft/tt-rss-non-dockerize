@@ -23,7 +23,9 @@
             <v-icon>{{ special.icon }}</v-icon>
           </template>
           <template #append>
-            <span v-if="special.unread > 0" class="counter">{{ special.unread }}</span>
+            <span v-if="special.unread > 0 || special.aux > 0" class="counter">
+              {{ special.unread > 0 ? special.unread : special.aux }}
+            </span>
           </template>
         </v-list-item>
       </v-list-group>
@@ -322,6 +324,8 @@ interface Props {
   iconsUrl?: string;
   /** Unread counters for the virtual feeds, keyed by feed id. */
   specialCounters?: Record<number, number>;
+  /** Total counts for starred/published/archived when they have no unread. */
+  specialAuxCounters?: Record<number, number>;
   /** HIDE_READ_SHOWS_SPECIAL: keep virtual feeds visible while hiding read ones. */
   hideReadShowsSpecial?: boolean;
   /** FEEDS_SORT_BY_UNREAD: order feeds by their unread count. */
@@ -336,6 +340,7 @@ const props = withDefaults(defineProps<Props>(), {
   activeFeedId: null,
   iconsUrl: '/public.php',
   specialCounters: () => ({}),
+  specialAuxCounters: () => ({}),
   hideReadShowsSpecial: true,
   sortByUnread: false,
   loadingFeedId: null
@@ -435,6 +440,7 @@ const specialFeeds = computed(() => {
   return SPECIAL_FEEDS.map(feed => ({
     ...feed,
     unread: props.specialCounters[feed.id] ?? 0,
+    aux: props.specialAuxCounters[feed.id] ?? 0,
   })).filter(feed => {
     if (!props.hideRead || props.hideReadShowsSpecial) return true;
     return feed.unread > 0 || feed.id === props.activeFeedId;

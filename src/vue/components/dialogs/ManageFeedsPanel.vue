@@ -483,10 +483,24 @@
                     @click="editFeed(feed.id)"
                   >
                     <template #prepend>
+                      <img
+                        v-if="!iconFailed.has(feed.id)"
+                        :src="feedIconSrc(feed.id)"
+                        class="feed-icon"
+                        width="16"
+                        height="16"
+                        alt=""
+                        @error="iconFailed.add(feed.id)"
+                      />
+                      <v-icon v-else size="16">mdi-rss</v-icon>
+                    </template>
+                    <template #append>
                       <v-icon
-                        :color="feed.error ? 'error' : undefined"
-                        :icon="feed.error ? 'mdi-alert-circle' : 'mdi-rss'"
-                        size="18"
+                        v-if="feed.error"
+                        icon="mdi-alert-circle"
+                        color="error"
+                        size="16"
+                        :title="feed.error"
                       />
                     </template>
                     <v-list-item-title :class="{ 'text-error': feed.error }">
@@ -508,6 +522,18 @@
                     class="feed-row"
                     @click="editFeed(feed.id)"
                   >
+                    <template #prepend>
+                      <img
+                        v-if="!iconFailed.has(feed.id)"
+                        :src="feedIconSrc(feed.id)"
+                        class="feed-icon"
+                        width="16"
+                        height="16"
+                        alt=""
+                        @error="iconFailed.add(feed.id)"
+                      />
+                      <v-icon v-else size="16">mdi-rss</v-icon>
+                    </template>
                     <v-list-item-title>{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle>
                       last article {{ feed.last_article }} · {{ feed.feed_url }}
@@ -525,6 +551,18 @@
                     class="feed-row"
                     @click="editFeed(feed.id)"
                   >
+                    <template #prepend>
+                      <img
+                        v-if="!iconFailed.has(feed.id)"
+                        :src="feedIconSrc(feed.id)"
+                        class="feed-icon"
+                        width="16"
+                        height="16"
+                        alt=""
+                        @error="iconFailed.add(feed.id)"
+                      />
+                      <v-icon v-else size="16">mdi-rss</v-icon>
+                    </template>
                     <v-list-item-title class="text-error">{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle class="text-error">{{ feed.last_error }}</v-list-item-subtitle>
                   </v-list-item>
@@ -634,6 +672,9 @@ const shareFeedId = ref<number | null>(null);
 const maintenanceTab = ref('all');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
+const iconFailed = ref(new Set<number>());
+
+const feedIconSrc = (feedId: number): string => `/public.php?op=feed_icon&id=${feedId}`;
 
 const allFeeds = computed(() =>
   [...feedStore.feeds].sort((a, b) => a.title.localeCompare(b.title))
@@ -1072,5 +1113,11 @@ const resetCatSort = async () => {
 <style scoped>
 .feed-row {
   cursor: pointer;
+}
+
+.feed-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 </style>
