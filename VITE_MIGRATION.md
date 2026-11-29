@@ -274,14 +274,13 @@ Other parity work in the same pass:
   a sticky position while its content is visible, matching the legacy
   intersection observers.
 
-`include/vue_shell.php` now defines the small `window.PluginHost` registry
+`include/vue_shell.php` defines the small `window.PluginHost` registry
 (register/run/run_until/unregister and the hook constants) before plugin JS
-runs. That lets plugin-provided Select-menu handlers be dispatched. It also
-defines inert `window.Plugins` and `window.require` globals: plugin scripts
-written for the removed Dojo/AMD loader can then assign their namespaces and
-call `require([...], cb)` without throwing. Plugins whose JS builds Dojo
-widgets still cannot run those widgets; their server-side handlers and form
-submissions remain the supported path.
+runs. That lets plugin-provided Select-menu handlers be dispatched. The Dojo
+globals that used to be emulated for plugin scripts (`require`, `dojo.*`,
+`dijit.Dialog`) are gone, so plugin JS that builds Dojo widgets or calls
+`require([...], cb)` no longer runs; hook-only plugin JS and the server-side
+handlers/form submissions remain the supported path.
 
 The login form uses the server's built-in proof-of-work challenge. The Altcha
 widget was removed: it creates a blob worker, and common Content-Security-Policy

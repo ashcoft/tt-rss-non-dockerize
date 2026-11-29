@@ -3,9 +3,8 @@
  * Vue shell for Tiny Tiny RSS.
  *
  * Rendered by index.php when a production build is present. It replaces the
- * Dojo/dijit markup that used to live inline in index.php: the widget tree,
- * the AMD loader bootstrap and the Dojo-specific plugin hooks are gone, and the
- * Vue bundle owns the DOM from #vue-app down.
+ * Dojo/dijit markup that used to live inline there; the Vue bundle owns the DOM
+ * from #vue-app down.
  *
  * What PHP still provides here is everything the client cannot compute:
  *   - the session CSRF token the adapter sends with every backend.php call
@@ -84,10 +83,10 @@ if ($authenticated === true) {
 	</script>
 
 	<?php
-	// Plugin JS still registers callbacks against the legacy PluginHost
-	// global. Provide the same tiny registry before those scripts run so
-	// plugin-provided Select-menu and hotkey handlers can be dispatched by
-	// the Vue app. The hook numbers mirror js/PluginHost.js.
+	// Plugin JS registers callbacks against the PluginHost global. Provide
+	// the registry before those scripts run so plugin-provided Select-menu
+	// and hotkey handlers can be dispatched by the Vue app. The hook numbers
+	// mirror the removed Dojo client's PluginHost.
 	?>
 	<script type="text/javascript">
 		window.PluginHost = window.PluginHost || {
@@ -136,20 +135,6 @@ if ($authenticated === true) {
 			}
 		};
 	</script>
-
-	<?php
-	// Plugin JS was written for the removed Dojo/AMD globals. Provide inert
-	// namespaces so top-level assignments and `require([...], cb)` calls do not
-	// throw; the Vue app hosts plugin UI through PluginHandler instead.
-	?>
-	<script type="text/javascript">
-		// `var` also creates a global binding, not only a window property, so
-		// legacy plugin scripts can resolve these identifiers even in strict mode.
-		var Plugins = window.Plugins = window.Plugins || {};
-		var require = window.require = window.require || function () {};
-	</script>
-
-	<?= javascript_tag('js/legacy-plugin-globals.js') ?>
 
 	<?php
 	if ($authenticated === true) {
@@ -224,9 +209,10 @@ if ($authenticated !== true) {
 <div id="vue-app"></div>
 
 <?php
-// Plugin JS that used to run under Dojo. It is still emitted for the plugins
-// that ship it, guarded so a failure cannot break the app. Skipped when
-// unauthenticated: these hooks assume a loaded user.
+// Plugin JS is still emitted for the plugins that ship it, guarded so a
+// failure cannot break the app. Plugins written against the Dojo/Dijit globals
+// (require(), dojo.*, dijit.Dialog) no longer run: those namespaces are gone.
+// Skipped when unauthenticated: these hooks assume a loaded user.
 if ($authenticated === true) {
 	foreach (PluginHost::getInstance()->get_plugins() as $n => $p) {
 		$script = $p->get_js();

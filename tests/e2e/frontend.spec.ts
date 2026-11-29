@@ -613,7 +613,7 @@ test.describe('Vue front-end', () => {
     await page.goto('/prefs.php');
     await expect(page.locator('.toolbar .toolbar-feed-title')).toBeVisible({ timeout: 15000 });
 
-    // The legacy Dojo preferences page is gone; the dialog opens on mount.
+    // The preferences page is a Vue dialog that opens on mount.
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('tab', { name: 'Plugins' })).toBeVisible();

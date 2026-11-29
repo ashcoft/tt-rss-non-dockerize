@@ -15,10 +15,9 @@
 
         if (!init_plugins()) return;
 
-        // The Vue app is the only front-end now: the Dojo shell that used to
-        // live here is gone, along with lib/dojo, lib/dijit and the js/*.js AMD
-        // modules. serve_vue_shell() renders the shell, which the built bundle
-        // takes over from #vue-app down. A production build is required; run
+        // The Vue app is the only front-end. serve_vue_shell() renders the
+        // shell, which the built bundle takes over from #vue-app down. A
+        // production build is required; run
         // `pnpm run build` (VueAssets::is_built() checks dist/.vite/manifest.json).
         // false: the Vue app renders the login UI itself.
         UserHelper::login_sequence(false);

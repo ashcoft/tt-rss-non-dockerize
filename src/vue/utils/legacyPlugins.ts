@@ -1,10 +1,10 @@
 /**
  * Live implementations of the legacy plugin globals.
  *
- * Plugins written for the Dojo client call `App.escapeHtml()`, read
- * `Headlines.headlines[id]`, use `Notify`/`xhr.json`, and build `dijit`
- * dialogs. The shell defines inert placeholders before the plugin scripts run;
- * this module points them at the running app so those plugins work again.
+ * Plugin JS reads `App.escapeHtml()`, `Headlines.headlines[id]` and
+ * `Notify`/`xhr.json`; the shell defines inert placeholders before those
+ * scripts run, and this module points them at the running app. The Dojo and
+ * Dijit globals (`require`, `dojo.*`, `dijit.Dialog`) are not provided.
  */
 import legacyBackend from '../api/legacy';
 import type { LegacyParams } from '../api/legacy';

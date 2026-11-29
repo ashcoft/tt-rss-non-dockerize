@@ -1,15 +1,13 @@
 /**
  * Vite Configuration for Tiny Tiny RSS
  * 
- * This configuration enables Vite to work alongside the existing Dojo build system.
+ * This configuration builds the Vue 3 + Vuetify app:
  * It provides:
- * - Vue dependency optimization (legacy Dojo retains its AMD loader)
+ * - Vue dependency optimization
  * - Dev server with HMR for faster development
  * - Proxy to PHP backend for API calls
  * - Asset handling for CSS, fonts, and images
- * - Vue 3 + Vuetify support for new UI components
- * 
- * The old build system remains functional as a fallback.
+ * - Vue 3 + Vuetify support for the UI
  */
 
 import { defineConfig } from 'vite';
@@ -99,7 +97,7 @@ export default defineConfig(({ command }) => ({
     extensions: ['.js', '.ts', '.vue', '.json', '.html', '.htm'],
   },
   
-  // Only optimize the Vue module graph. Vite does not convert Dojo AMD to ESM.
+  // Only optimize the Vue module graph.
   optimizeDeps: {
     entries: ['src/vue/main.ts'],
     include: ['vue', 'pinia', 'vuetify'],
