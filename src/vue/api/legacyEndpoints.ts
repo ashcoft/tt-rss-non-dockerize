@@ -472,14 +472,20 @@ function adaptPluginButtons(html: string): AdaptedPluginButton[] {
   return buttons;
 }
 
-/** Decode the handful of entities the backend emits inside `<option>`. */
+/**
+ * Decode the handful of entities the backend emits inside `<option>`.
+ *
+ * The ampersand is unescaped last: doing it first turns `&amp;lt;` into `&lt;`
+ * and then `<`, which unescapes the same input twice and lets markup through
+ * (CodeQL js/double-escaping).
+ */
 function decodeOptionText(text: string): string {
   return text
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&#x27;/gi, "'");
+    .replace(/&#0?39;|&#x27;/gi, "'")
+    .replace(/&amp;/g, '&');
 }
 
 /**
@@ -496,7 +502,10 @@ function adaptPluginSelectMenu(html: string): AdaptedPluginSelectItem[] {
     const attrs = match[1];
     const valueMatch = /\bvalue\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs);
     const value = valueMatch ? (valueMatch[2] ?? valueMatch[3] ?? '') : '';
-    const title = decodeOptionText(match[2].replace(/<[^>]*>/g, '').trim());
+    // The label is rendered through Vue text interpolation, which escapes it;
+    // stripping tags with a regex here would only pretend to sanitize (CodeQL
+    // js/incomplete-multi-character-sanitization).
+    const title = decodeOptionText(match[2].trim());
 
     if (value === '') {
       items.push({ value: '', title, separator: true });
@@ -1718,7 +1727,9 @@ export function preparePluginSurfaceHtml(html: string): string {
 
   return html
     .replace(PLUGIN_HANDLER_ATTR, 'data-plugin="$2" data-method="$3"')
-    .replace(/\son[a-z]+=("[^"]*"|'[^']*')/gi, '');
+    // Quoted and unquoted values both have to go; the result is sanitized by
+    // DOMPurify in the hosts, so this is rewriting, not sanitization.
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 }
 
 // ============================================

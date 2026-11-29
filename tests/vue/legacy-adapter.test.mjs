@@ -1562,6 +1562,12 @@ test('preparePluginSurfaceHtml forwards no-argument handlers as data attributes'
   );
 });
 
+test('preparePluginSurfaceHtml strips unquoted handlers too', () => {
+  const html = '<img src=x onerror=alert(1)><div onclick = "alert(2)">x</div>';
+
+  assert.equal(endpoints.preparePluginSurfaceHtml(html), '<img src=x><div>x</div>');
+});
+
 test('preparePluginSurfaceHtml strips handlers that need arguments and other inline events', () => {
   const html = [
     '<i onclick="Plugins.Note.edit(7)">note</i>',
@@ -1712,6 +1718,54 @@ test('getPluginPrefsTabs maps the plugin tab fragments', async () => {
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0].plugin, 'Psql_Trgm');
   assert.equal(tabs[0].title, 'Similar articles');
+});
+
+test('plugin Select-menu labels are kept as text, not stripped as markup', async () => {
+  installGlobals();
+  const payload = {
+    headlines: {
+      first_id: 1,
+      toolbar: { plugin_menu_items: "<option value='x'><b>Bold</b></option>" },
+      content: [],
+    },
+    'headlines-info': { count: 0 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, 7);
+
+  // Vue renders the title as text, so the markup must survive verbatim rather
+  // than be half-stripped by a regex.
+  assert.deepEqual(page.pluginMenuItems, [
+    { value: 'x', title: '<b>Bold</b>', separator: false },
+  ]);
+});
+
+test('plugin Select-menu text is unescaped once, not twice', async () => {
+  installGlobals();
+  const payload = {
+    headlines: {
+      first_id: 1,
+      toolbar: {
+        // Double-escaped markup: decoding &amp; first would turn this into
+        // <b>, i.e. unescape the same input twice (CodeQL js/double-escaping).
+        plugin_menu_items: "<option value='x'>&amp;lt;b&amp;gt;</option>",
+      },
+      content: [],
+    },
+    'headlines-info': { count: 0 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, 7);
+
+  assert.deepEqual(page.pluginMenuItems, [
+    { value: 'x', title: '&lt;b&gt;', separator: false },
+  ]);
 });
 
 test('getHeadlines maps plugin Select-menu items, left buttons and row metadata', async () => {
