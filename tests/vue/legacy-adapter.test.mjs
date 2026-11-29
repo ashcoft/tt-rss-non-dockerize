@@ -1550,6 +1550,17 @@ test('preparePluginSurfaceHtml strips handlers that need arguments and other inl
   assert.equal(prepared, '<i>note</i><img src="x.png">');
 });
 
+test('preparePluginSurfaceHtml keeps the data-dialog-close marker', () => {
+  // Plugin dialogs ship their own Cancel button; the Vue host closes on this
+  // attribute, so sanitising must not drop it along with the inline handlers.
+  const html = '<button data-dialog-close="1" onclick="App.dialogOf(this).hide()">Cancel</button>';
+
+  assert.equal(
+    endpoints.preparePluginSurfaceHtml(html),
+    '<button data-dialog-close="1">Cancel</button>'
+  );
+});
+
 test('getUsers maps the user list and access-level names', async () => {
   installGlobals();
   const payload = {

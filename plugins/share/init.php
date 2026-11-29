@@ -270,11 +270,11 @@ class Share extends Plugin {
 		}
 
 		?>
-		<footer class='text-center'>
-			<?= \Controls\button_tag(__('Unshare article'), '', ['class' => 'alt-danger', 'onclick' => "App.dialogOf(this).unshare()"]) ?>
-			<?= \Controls\button_tag(__('Generate new URL'), '', ['onclick' => "App.dialogOf(this).newurl()"]) ?>
-			<?= \Controls\submit_tag(__("Close this window")) ?>
-		</footer>
+		<?php
+		// The Vue ShareDialog renders its own Generate/Unshare/Close actions
+		// and only reads the URL out of this fragment, so the buttons that
+		// called App.dialogOf() are gone.
+		?>
 		<?php
 	}
 
