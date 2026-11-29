@@ -16,6 +16,8 @@ export interface Feed {
   cat_id: number | null;
   feed_url: string;
   site_url: string;
+  /** The feed's last update error, or "". */
+  error: string;
 }
 
 export interface Category {

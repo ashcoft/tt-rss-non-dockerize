@@ -463,27 +463,75 @@
           <!-- Maintenance -->
           <v-window-item value="maintenance">
             <div class="d-flex flex-wrap ga-2 mb-3">
-              <v-btn size="small" variant="tonal" @click="loadInactive">Inactive feeds</v-btn>
-              <v-btn size="small" variant="tonal" @click="loadErrors">Feeds with errors</v-btn>
               <v-btn size="small" variant="tonal" @click="resetFeedSort">Reset feed order</v-btn>
               <v-btn size="small" variant="tonal" @click="resetCatSort">Reset category order</v-btn>
             </div>
 
-            <v-list v-if="inactiveFeeds.length" density="compact">
-              <v-list-item v-for="feed in inactiveFeeds" :key="feed.id">
-                <v-list-item-title>{{ feed.title }}</v-list-item-title>
-                <v-list-item-subtitle>
-                  last article {{ feed.last_article }} · {{ feed.feed_url }}
-                </v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
+            <v-tabs v-model="maintenanceTab" density="compact">
+              <v-tab value="all">All feeds</v-tab>
+              <v-tab value="inactive">Inactive feeds</v-tab>
+              <v-tab value="errors">Feeds with errors</v-tab>
+            </v-tabs>
 
-            <v-list v-if="feedsWithErrors.length" density="compact">
-              <v-list-item v-for="feed in feedsWithErrors" :key="feed.id">
-                <v-list-item-title>{{ feed.title }}</v-list-item-title>
-                <v-list-item-subtitle>{{ feed.last_error }}</v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
+            <v-window v-model="maintenanceTab" class="mt-2">
+              <v-window-item value="all">
+                <v-list v-if="allFeeds.length" density="compact">
+                  <v-list-item
+                    v-for="feed in allFeeds"
+                    :key="feed.id"
+                    class="feed-row"
+                    @click="editFeed(feed.id)"
+                  >
+                    <template #prepend>
+                      <v-icon
+                        :color="feed.error ? 'error' : undefined"
+                        :icon="feed.error ? 'mdi-alert-circle' : 'mdi-rss'"
+                        size="18"
+                      />
+                    </template>
+                    <v-list-item-title :class="{ 'text-error': feed.error }">
+                      {{ feed.title }}
+                    </v-list-item-title>
+                    <v-list-item-subtitle v-if="feed.error" class="text-error">
+                      {{ feed.error }}
+                    </v-list-item-subtitle>
+                  </v-list-item>
+                </v-list>
+                <p v-else class="text-caption text-grey mt-2">No feeds.</p>
+              </v-window-item>
+
+              <v-window-item value="inactive">
+                <v-list v-if="inactiveFeeds.length" density="compact">
+                  <v-list-item
+                    v-for="feed in inactiveFeeds"
+                    :key="feed.id"
+                    class="feed-row"
+                    @click="editFeed(feed.id)"
+                  >
+                    <v-list-item-title>{{ feed.title }}</v-list-item-title>
+                    <v-list-item-subtitle>
+                      last article {{ feed.last_article }} · {{ feed.feed_url }}
+                    </v-list-item-subtitle>
+                  </v-list-item>
+                </v-list>
+                <p v-else class="text-caption text-grey mt-2">No inactive feeds.</p>
+              </v-window-item>
+
+              <v-window-item value="errors">
+                <v-list v-if="feedsWithErrors.length" density="compact">
+                  <v-list-item
+                    v-for="feed in feedsWithErrors"
+                    :key="feed.id"
+                    class="feed-row"
+                    @click="editFeed(feed.id)"
+                  >
+                    <v-list-item-title class="text-error">{{ feed.title }}</v-list-item-title>
+                    <v-list-item-subtitle class="text-error">{{ feed.last_error }}</v-list-item-subtitle>
+                  </v-list-item>
+                </v-list>
+                <p v-else class="text-caption text-grey mt-2">No feeds with errors.</p>
+              </v-window-item>
+            </v-window>
           </v-window-item>
         </v-window>
 
@@ -583,8 +631,13 @@ const feedUrl = ref<{ title: string; link: string } | null>(null);
 const shareFeedId = ref<number | null>(null);
 
 // Maintenance
+const maintenanceTab = ref('all');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
+
+const allFeeds = computed(() =>
+  [...feedStore.feeds].sort((a, b) => a.title.localeCompare(b.title))
+);
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
@@ -753,6 +806,13 @@ const loadFeedDetails = async (feedId: number | null) => {
     // browser re-fetch it after an upload or reset.
     iconPreviewUrl.value = `/public.php?op=feed_icon&id=${feedId}&ts=${Date.now()}`;
   }
+};
+
+const editFeed = async (feedId: number) => {
+  tab.value = 'edit';
+  editFeedId.value = feedId;
+  editFeedSearch.value = '';
+  await loadFeedDetails(feedId);
 };
 
 watch(
@@ -976,6 +1036,18 @@ const loadErrors = async () => {
   else notify(response.error ?? 'Failed to load feeds with errors', 'error');
 };
 
+watch(maintenanceTab, (value) => {
+  if (value === 'inactive') void loadInactive();
+  else if (value === 'errors') void loadErrors();
+});
+
+// Refresh the open maintenance list when returning from the editor.
+watch(tab, (value) => {
+  if (value !== 'maintenance') return;
+  if (maintenanceTab.value === 'inactive') void loadInactive();
+  else if (maintenanceTab.value === 'errors') void loadErrors();
+});
+
 const resetFeedSort = async () => {
   const response = await api.resetFeedOrder();
   if (response.status === 0) {
@@ -996,3 +1068,9 @@ const resetCatSort = async () => {
   }
 };
 </script>
+
+<style scoped>
+.feed-row {
+  cursor: pointer;
+}
+</style>
