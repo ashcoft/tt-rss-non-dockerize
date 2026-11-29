@@ -64,8 +64,12 @@ const sanitizedPluginHtml = computed(() =>
   pluginDialog.value ? DOMPurify.sanitize(pluginDialog.value.html) : ''
 );
 
-/** A plugin dialog's own Cancel button closes the Vue dialog hosting it. */
-function onPluginDialogClick(event: MouseEvent): void {
+/**
+ * A plugin dialog's own Cancel button closes the Vue dialog hosting it. The
+ * keydown handler gives the container the keyboard equivalent the a11y rules
+ * want; the button itself is already keyboard-activatable.
+ */
+function onPluginDialogClick(event: Event): void {
   if ((event.target as HTMLElement | null)?.closest('[data-dialog-close]')) {
     event.preventDefault();
     pluginDialog.value = null;
@@ -411,7 +415,9 @@ const sanitizedContent = computed(() => {
           <div
             class="plugin-dialog-body"
             v-html="sanitizedPluginHtml"
+            tabindex="-1"
             @click="onPluginDialogClick"
+            @keydown.enter="onPluginDialogClick"
           ></div>
         </v-card-text>
         <v-card-actions>
