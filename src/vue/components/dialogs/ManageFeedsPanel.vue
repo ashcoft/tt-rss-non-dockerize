@@ -232,7 +232,7 @@
                   color="warning"
                   variant="tonal"
                   :loading="busy"
-                  @click="pendingFeedRemoval = 'unsubscribe'"
+                  @click="startFeedRemoval('unsubscribe')"
                 >
                   Unsubscribe
                 </v-btn>
@@ -240,7 +240,7 @@
                   color="error"
                   variant="tonal"
                   :loading="busy"
-                  @click="pendingFeedRemoval = 'delete'"
+                  @click="startFeedRemoval('delete')"
                 >
                   Delete
                 </v-btn>
@@ -250,11 +250,11 @@
                 <div class="d-flex gap-2">
                   <v-btn
                     size="small"
-                    :color="pendingFeedRemoval === 'delete' ? 'error' : 'warning'"
+                    :color="pendingFeedRemoval.action === 'delete' ? 'error' : 'warning'"
                     :loading="busy"
                     @click="confirmFeedRemoval"
                   >
-                    {{ pendingFeedRemoval === 'delete' ? 'Delete feed and articles' : 'Unsubscribe' }}
+                    {{ pendingFeedRemoval.action === 'delete' ? 'Delete feed and articles' : 'Unsubscribe' }}
                   </v-btn>
                   <v-btn size="small" variant="text" @click="pendingFeedRemoval = null">Cancel</v-btn>
                 </div>
@@ -641,7 +641,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import DOMPurify from 'dompurify';
-import { useFeedsStore, type Category, type Feed } from '../../stores';
+import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
 import api from '../../api/client';
@@ -662,6 +662,7 @@ const props = defineProps<{
 }>();
 
 const feedStore = useFeedsStore();
+const headlinesStore = useHeadlinesStore();
 const tab = ref(props.initialTab ?? 'add');
 const busy = ref(false);
 const message = ref('');
@@ -681,8 +682,16 @@ const newCategoryTitle = ref('');
 const editFeedId = ref<number | null>(null);
 const editFeedSearch = ref('');
 const editDetails = ref<FeedDetails | null>(null);
+type FeedRemoval = 'unsubscribe' | 'delete';
+
+interface PendingFeedRemoval {
+  action: FeedRemoval;
+  feedId: number;
+  title: string;
+}
+
 /** Which removal the edit tab is confirming; null means the buttons are idle. */
-const pendingFeedRemoval = ref<'unsubscribe' | 'delete' | null>(null);
+const pendingFeedRemoval = ref<PendingFeedRemoval | null>(null);
 const updateIntervals = FEED_UPDATE_INTERVALS;
 const purgeIntervals = FEED_PURGE_INTERVALS;
 
@@ -872,10 +881,20 @@ const removeFeedOptions = computed(() =>
   filterFeeds(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value)
 );
 
-const pendingFeedRemovalCopy = computed(() => {
-  const title = editDetails.value?.title || 'this feed';
+/** Pin the feed the confirmation is about; the form may load another one. */
+const startFeedRemoval = (action: FeedRemoval) => {
+  const details = editDetails.value;
+  if (details === null) return;
+  pendingFeedRemoval.value = { action, feedId: details.id, title: details.title };
+};
 
-  return pendingFeedRemoval.value === 'delete'
+const pendingFeedRemovalCopy = computed(() => {
+  const pending = pendingFeedRemoval.value;
+  if (pending === null) return '';
+
+  const title = pending.title || 'this feed';
+
+  return pending.action === 'delete'
     ? `Delete “${title}” and its articles? Starred articles go too, and this cannot be undone.`
     : `Unsubscribe from “${title}”? Starred articles are kept in Archived.`;
 });
@@ -889,11 +908,27 @@ const clearEditSelection = () => {
   iconFile.value = null;
 };
 
-const confirmFeedRemoval = async () => {
-  const feedId = editDetails.value?.id;
-  const action = pendingFeedRemoval.value;
+/** Drop a removed feed's articles from whatever list is open behind the dialog. */
+const refreshAfterFeedRemoval = async (feedId: number, wasCurrent: boolean) => {
+  if (wasCurrent) {
+    headlinesStore.reset();
+    return;
+  }
 
-  if (feedId === undefined || action === null) return;
+  const current = feedStore.currentFeedId;
+
+  // Starred, Published, Archived, Fresh and All can still list its articles.
+  if (current !== null && current <= 0 && !feedStore.currentIsCat) {
+    await headlinesStore.loadHeadlines(current);
+  }
+};
+
+const confirmFeedRemoval = async () => {
+  const pending = pendingFeedRemoval.value;
+  if (pending === null) return;
+
+  const { action, feedId } = pending;
+  const wasCurrent = feedStore.currentFeedId === feedId;
 
   busy.value = true;
   const ok = action === 'delete'
@@ -912,6 +947,7 @@ const confirmFeedRemoval = async () => {
 
   notify(action === 'delete' ? 'Feed deleted' : 'Unsubscribed from feed');
   clearEditSelection();
+  await refreshAfterFeedRemoval(feedId, wasCurrent);
 };
 
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -1014,12 +1050,18 @@ const purge = async () => {
 
 const remove = async () => {
   if (!selectedFeedId.value) return;
+
+  const feedId = selectedFeedId.value;
+  const wasCurrent = feedStore.currentFeedId === feedId;
+
   busy.value = true;
-  const ok = await feedStore.removeFeed(selectedFeedId.value);
+  const ok = await feedStore.removeFeed(feedId);
   busy.value = false;
+
   if (ok) {
     notify('Feed removed');
     selectedFeedId.value = null;
+    await refreshAfterFeedRemoval(feedId, wasCurrent);
   } else {
     notify(feedStore.error ?? 'Failed to remove feed', 'error');
   }
@@ -1044,9 +1086,13 @@ const loadFeedDetails = async (feedId: number | null) => {
   pendingFeedRemoval.value = null;
   if (feedId === null) return;
   busy.value = true;
-  editDetails.value = await feedStore.loadFeedDetails(feedId);
+  const details = await feedStore.loadFeedDetails(feedId);
   busy.value = false;
-  if (!editDetails.value) {
+  // A later selection may have replaced this request while it was in flight;
+  // its answer must not overwrite the form (or the pending confirmation).
+  if (editFeedId.value !== feedId) return;
+  editDetails.value = details;
+  if (!details) {
     notify(feedStore.error ?? 'Failed to load feed', 'error');
   } else {
     // public.php?op=feed_icon streams the stored icon; a timestamp makes the

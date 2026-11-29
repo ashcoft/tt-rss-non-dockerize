@@ -857,7 +857,9 @@ class Pref_Feeds extends Handler_Protected {
 	 */
 	function remove(): void {
 		$ids = self::_param_to_int_array($_REQUEST['ids'] ?? '');
-		$purge_articles = (bool) ($_REQUEST['purge'] ?? false);
+		// Only an explicit 1 purges; "false", "00" and other non-empty
+		// strings must not turn an unsubscribe into a delete.
+		$purge_articles = ((int) ($_REQUEST['purge'] ?? 0)) === 1;
 
 		foreach ($ids as $id)
 			self::remove_feed($id, $_SESSION["uid"], $purge_articles);
@@ -973,8 +975,8 @@ class Pref_Feeds extends Handler_Protected {
 				/* Deleting the feed also drops the starred articles that
 				   unsubscribing would keep in Archived. */
 
-				$sth = $pdo->prepare("DELETE FROM ttrss_user_entries
-					WHERE feed_id = ? AND owner_uid = ?");
+				$sth = $pdo->prepare('DELETE FROM ttrss_user_entries
+					WHERE feed_id = ? AND owner_uid = ?');
 
 				$sth->execute([$id, $owner_uid]);
 			} else {
