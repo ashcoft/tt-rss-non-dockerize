@@ -1143,6 +1143,30 @@ test('addFeed returns the feeds a page advertises instead of failing', async () 
   ]);
 });
 
+test('addFeed passes the legacy subscribe options to Feeds/add', async () => {
+  installGlobals();
+  const calls = stubFetch([{ text: JSON.stringify({ result: { code: 1, feed_id: 8 } }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await endpoints.addFeed(backend, 'https://example.com/', {
+    categoryId: 3,
+    updateInterval: 60,
+    needsAuth: true,
+    authLogin: 'user',
+    authPass: 'secret',
+  });
+
+  const body = calls[0].body;
+  assert.ok(body.includes('method=add'));
+  assert.ok(body.includes('feed=https%3A%2F%2Fexample.com%2F'));
+  assert.ok(body.includes('cat=3'));
+  assert.ok(body.includes('update_interval=60'));
+  assert.ok(body.includes('need_auth=1'));
+  assert.ok(body.includes('login=user'));
+  assert.ok(body.includes('pass=secret'));
+});
+
 test('a handler that prints nothing on success still resolves', async () => {
   installGlobals();
   stubFetch([{ text: '' }]);

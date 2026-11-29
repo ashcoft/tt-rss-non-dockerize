@@ -247,10 +247,10 @@ class ApiClient {
 
   async addFeed(
     feedUrl: string,
-    categoryId = 0
+    options: endpoints.AddFeedOptions = {}
   ): Promise<ApiResponse<{ code: number; feeds: endpoints.DiscoveredFeed[] }>> {
     return this.wrap(async () => {
-      const result = await endpoints.addFeed(legacyBackend, feedUrl, categoryId);
+      const result = await endpoints.addFeed(legacyBackend, feedUrl, options);
       return { code: result.code, feeds: result.feeds ?? [] };
     }, { code: -1, feeds: [] });
   }

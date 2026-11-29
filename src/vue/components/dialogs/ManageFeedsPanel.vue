@@ -16,13 +16,9 @@
           <v-window-item value="add">
             <v-text-field
               v-model="newFeedUrl"
-              label="Feed URL"
-              placeholder="https://example.com/feed.xml"
+              label="URL"
+              placeholder="https://example.com/"
               prepend-inner-icon="mdi-rss"
-            />
-            <v-text-field
-              v-model="newFeedTitle"
-              label="Custom title (optional)"
             />
             <v-select
               v-model="newFeedCategory"
@@ -32,6 +28,28 @@
               item-value="id"
               clearable
             />
+            <v-select
+              v-model="newFeedUpdateInterval"
+              :items="updateIntervals"
+              label="Update interval"
+              item-title="title"
+              item-value="value"
+            />
+            <v-checkbox
+              v-model="newFeedNeedsAuth"
+              label="This feed requires authentication"
+              hide-details
+              density="compact"
+            />
+            <template v-if="newFeedNeedsAuth">
+              <v-text-field v-model="newFeedAuthLogin" label="Login" autocomplete="new-password" />
+              <v-text-field
+                v-model="newFeedAuthPass"
+                label="Password"
+                type="password"
+                autocomplete="new-password"
+              />
+            </template>
             <v-btn
               color="primary"
               :loading="busy"
@@ -48,11 +66,11 @@
               density="compact"
               class="mt-4"
             >
-              No RSS feed was found there.
+              No feed was found there.
               <a :href="rssFinderLink(rssFinderSuggested)" target="_blank" rel="noopener noreferrer">
                 Build one on rss.dony.me
               </a>
-              and paste the feed URL it gives you above.
+              and paste the URL it gives you above.
             </v-alert>
 
             <p class="text-caption text-medium-emphasis mt-3">
@@ -481,8 +499,11 @@ const message = ref('');
 const messageType = ref<'success' | 'error' | 'info'>('success');
 
 const newFeedUrl = ref('');
-const newFeedTitle = ref('');
 const newFeedCategory = ref<number | null>(null);
+const newFeedUpdateInterval = ref(0);
+const newFeedNeedsAuth = ref(false);
+const newFeedAuthLogin = ref('');
+const newFeedAuthPass = ref('');
 const selectedFeedId = ref<number | null>(null);
 const newCategoryTitle = ref('');
 
@@ -555,15 +576,15 @@ const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') =>
 const subscribeFailure = (code: number, fallback: string): string => {
   switch (code) {
     case 2:
-      return 'That is not a valid URL.';
+      return 'Specified URL seems to be invalid.';
     case 3:
-      return 'That page does not advertise an RSS or Atom feed.';
+      return "Specified URL doesn't seem to contain any feeds.";
     case 5:
-      return 'The feed could not be downloaded.';
+      return "Couldn't download the specified URL.";
     case 6:
-      return 'That address did not return a valid RSS or Atom feed.';
+      return 'Invalid content.';
     case 8:
-      return 'Your account is read-only.';
+      return 'You are not allowed to perform this operation.';
     default:
       return fallback;
   }
@@ -580,20 +601,35 @@ const rssFinderLink = (pageUrl: string) =>
 
 const clearSubscribeForm = () => {
   newFeedUrl.value = '';
-  newFeedTitle.value = '';
+  newFeedUpdateInterval.value = 0;
+  newFeedNeedsAuth.value = false;
+  newFeedAuthLogin.value = '';
+  newFeedAuthPass.value = '';
   discoveredFeeds.value = [];
   chosenFeedUrl.value = null;
   rssFinderSuggested.value = '';
 };
 
+const subscribeOptions = () => ({
+  categoryId: newFeedCategory.value ?? 0,
+  updateInterval: newFeedUpdateInterval.value,
+  needsAuth: newFeedNeedsAuth.value,
+  authLogin: newFeedAuthLogin.value,
+  authPass: newFeedAuthPass.value,
+});
+
 const subscribe = async (url: string) => {
   busy.value = true;
-  const result = await feedStore.addFeed(url, newFeedCategory.value ?? 0);
+  const result = await feedStore.addFeed(url, subscribeOptions());
   busy.value = false;
 
   if (result.ok) {
-    notify('Feed added');
-    clearSubscribeForm();
+    if (result.code === 0) {
+      notify('You are already subscribed to this feed.', 'info');
+    } else {
+      notify(`Subscribed to ${url}`);
+      clearSubscribeForm();
+    }
     return;
   }
 

@@ -288,17 +288,17 @@ export const useFeedsStore = defineStore('feeds', () => {
    */
   async function addFeed(
     feedUrl: string,
-    categoryId?: number
+    options: import('../api/legacyEndpoints').AddFeedOptions = {}
   ): Promise<{ ok: boolean; feeds: Array<{ url: string; title: string }>; code: number; message: string }> {
     try {
       // Feeds/add does not accept a custom title; the feed keeps its own title.
-      const response = await api.addFeed(feedUrl, categoryId ?? 0);
+      const response = await api.addFeed(feedUrl, options);
       if (response.status === 0) {
         if (response.content.feeds.length > 0) {
           return { ok: false, feeds: response.content.feeds, code: response.content.code, message: '' };
         }
         await loadFeeds();
-        return { ok: true, feeds: [], code: 0, message: '' };
+        return { ok: true, feeds: [], code: response.content.code, message: '' };
       }
       error.value = response.error ?? 'Failed to add feed';
       return { ok: false, feeds: [], code: -1, message: error.value };

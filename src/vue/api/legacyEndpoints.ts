@@ -753,18 +753,46 @@ export interface AddFeedResult {
   feeds?: DiscoveredFeed[];
 }
 
+/** Options `Feeds/add` accepts, mirroring the legacy subscribe dialog. */
+export interface AddFeedOptions {
+  categoryId?: number;
+  updateInterval?: number;
+  needsAuth?: boolean;
+  authLogin?: string;
+  authPass?: string;
+}
+
 /**
  * Feeds::add reports success through a nested result code rather than an HTTP
  * status. Codes 0 (already subscribed) and 1 (added) are successes; a single
  * feed advertised by an HTML page is subscribed automatically by the backend.
  * Code 4 means the page advertises several feeds, so the caller has to choose.
+ *
+ * The URL may be a feed or an HTML page: the backend discovers the feed(s) the
+ * page advertises, exactly like the legacy subscribe dialog.
  */
 export async function addFeed(
   backend: LegacyBackend,
   feedUrl: string,
-  categoryId = 0
+  options: AddFeedOptions = {}
 ): Promise<AddFeedResult> {
-  const response = await backend.call('Feeds', 'add', { feed: feedUrl, cat: categoryId });
+  const params: LegacyParams = {
+    feed: feedUrl,
+    cat: options.categoryId ?? 0,
+  };
+
+  if (options.updateInterval !== undefined) {
+    params.update_interval = options.updateInterval;
+  }
+
+  if (options.needsAuth) {
+    // Feeds/add reads need_auth as a flag and only then reads login/pass.
+    params.need_auth = '1';
+    params.login = options.authLogin ?? '';
+    params.pass = options.authPass ?? '';
+  }
+
+  const response = await backend.call('Feeds', 'add', params);
   const body = requireBody(response, 'Feeds/add');
   const result = expectObject(body.result, 'Feeds/add.result');
   const code = asNumber(result.code, Number.NaN);
