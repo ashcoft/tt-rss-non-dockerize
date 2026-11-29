@@ -63,7 +63,7 @@ function stage(int $progress, string $message): void {
         log_line($message);
 }
 
-function run_command(string $command, string $cwd, string &$output = ''): int {
+function run_command(string $command, string $cwd, ?string &$output = null): int {
         $output = '';
 
         if (!function_exists('proc_open')) {

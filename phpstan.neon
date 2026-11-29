@@ -20,3 +20,7 @@ parameters:
         - themes/feedly/lib
         - themes/feedly/vendor
         - rector.php
+    ignoreErrors:
+        # Both helpers use a nullable by-reference output for optional callers;
+        # they always write a string, so PHPStan's nullability hint is harmless.
+        - '#^Function (run_command|schema_is_current)\(\) never assigns null to &\$output so it can be removed from the by-ref type\.$#'
