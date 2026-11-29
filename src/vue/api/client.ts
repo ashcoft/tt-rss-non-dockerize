@@ -258,9 +258,13 @@ class ApiClient {
     }, { code: -1, feeds: [] });
   }
 
-  async deleteFeed(feedId: number): Promise<ApiResponse<boolean>> {
+  /**
+   * Remove a feed. Unsubscribing keeps starred articles in Archived;
+   * `purgeArticles` deletes the feed's articles as well.
+   */
+  async removeFeed(feedId: number, purgeArticles = false): Promise<ApiResponse<boolean>> {
     return this.wrap(async () => {
-      await endpoints.removeFeed(legacyBackend, feedId);
+      await endpoints.removeFeed(legacyBackend, feedId, purgeArticles);
       return true;
     }, false);
   }

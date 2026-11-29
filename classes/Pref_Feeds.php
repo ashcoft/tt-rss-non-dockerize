@@ -851,11 +851,16 @@ class Pref_Feeds extends Handler_Protected {
 		}
 	}
 
+	/**
+	 * Remove feeds. Passing `purge=1` also discards the articles that
+	 * unsubscribing keeps: starred ones are otherwise moved to Archived.
+	 */
 	function remove(): void {
 		$ids = self::_param_to_int_array($_REQUEST['ids'] ?? '');
+		$purge_articles = (bool) ($_REQUEST['purge'] ?? false);
 
 		foreach ($ids as $id)
-			self::remove_feed($id, $_SESSION["uid"]);
+			self::remove_feed($id, $_SESSION["uid"], $purge_articles);
 	}
 
 	function removeCat(): void {
@@ -954,7 +959,7 @@ class Pref_Feeds extends Handler_Protected {
 			->find_array());
 	}
 
-	static function remove_feed(int $id, int $owner_uid): void {
+	static function remove_feed(int $id, int $owner_uid, bool $purge_articles = false): void {
 
 		if (PluginHost::getInstance()->run_hooks_until(PluginHost::HOOK_UNSUBSCRIBE_FEED, true, $id, $owner_uid))
 			return;
@@ -964,13 +969,23 @@ class Pref_Feeds extends Handler_Protected {
 		if ($id > 0) {
 			$pdo->beginTransaction();
 
-			/* save starred articles in Archived feed */
+			if ($purge_articles) {
+				/* Deleting the feed also drops the starred articles that
+				   unsubscribing would keep in Archived. */
 
-			$sth = $pdo->prepare("UPDATE ttrss_user_entries SET
-					feed_id = NULL, orig_feed_id = NULL
-				WHERE feed_id = ? AND marked = true AND owner_uid = ?");
+				$sth = $pdo->prepare("DELETE FROM ttrss_user_entries
+					WHERE feed_id = ? AND owner_uid = ?");
 
-			$sth->execute([$id, $owner_uid]);
+				$sth->execute([$id, $owner_uid]);
+			} else {
+				/* save starred articles in Archived feed */
+
+				$sth = $pdo->prepare("UPDATE ttrss_user_entries SET
+						feed_id = NULL, orig_feed_id = NULL
+					WHERE feed_id = ? AND marked = true AND owner_uid = ?");
+
+				$sth->execute([$id, $owner_uid]);
+			}
 
 			/* Remove access key for the feed */
 

@@ -219,6 +219,46 @@
               </v-expansion-panels>
 
               <v-btn color="primary" :loading="busy" @click="saveFeedChanges">Save</v-btn>
+
+              <v-divider class="my-4" />
+
+              <p class="text-subtitle-2 mb-1">Remove this feed</p>
+              <p class="text-caption text-grey mb-2">
+                Unsubscribe stops following the feed and keeps starred articles in Archived.
+                Delete also removes the feed's articles.
+              </p>
+              <div v-if="pendingFeedRemoval === null" class="d-flex gap-2">
+                <v-btn
+                  color="warning"
+                  variant="tonal"
+                  :loading="busy"
+                  @click="pendingFeedRemoval = 'unsubscribe'"
+                >
+                  Unsubscribe
+                </v-btn>
+                <v-btn
+                  color="error"
+                  variant="tonal"
+                  :loading="busy"
+                  @click="pendingFeedRemoval = 'delete'"
+                >
+                  Delete
+                </v-btn>
+              </div>
+              <v-alert v-else type="warning" variant="tonal" density="compact">
+                <p class="mb-2">{{ pendingFeedRemovalCopy }}</p>
+                <div class="d-flex gap-2">
+                  <v-btn
+                    size="small"
+                    :color="pendingFeedRemoval === 'delete' ? 'error' : 'warning'"
+                    :loading="busy"
+                    @click="confirmFeedRemoval"
+                  >
+                    {{ pendingFeedRemoval === 'delete' ? 'Delete feed and articles' : 'Unsubscribe' }}
+                  </v-btn>
+                  <v-btn size="small" variant="text" @click="pendingFeedRemoval = null">Cancel</v-btn>
+                </div>
+              </v-alert>
             </template>
             <p v-else class="text-caption text-grey mt-2">Select a feed to edit.</p>
           </v-window-item>
@@ -248,7 +288,7 @@
                 Purge articles
               </v-btn>
               <v-btn color="error" :disabled="!selectedFeedId" :loading="busy" @click="remove">
-                Unsubscribe & delete
+                Unsubscribe
               </v-btn>
             </div>
           </v-window-item>
@@ -641,6 +681,8 @@ const newCategoryTitle = ref('');
 const editFeedId = ref<number | null>(null);
 const editFeedSearch = ref('');
 const editDetails = ref<FeedDetails | null>(null);
+/** Which removal the edit tab is confirming; null means the buttons are idle. */
+const pendingFeedRemoval = ref<'unsubscribe' | 'delete' | null>(null);
 const updateIntervals = FEED_UPDATE_INTERVALS;
 const purgeIntervals = FEED_PURGE_INTERVALS;
 
@@ -830,6 +872,48 @@ const removeFeedOptions = computed(() =>
   filterFeeds(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value)
 );
 
+const pendingFeedRemovalCopy = computed(() => {
+  const title = editDetails.value?.title || 'this feed';
+
+  return pendingFeedRemoval.value === 'delete'
+    ? `Delete “${title}” and its articles? Starred articles go too, and this cannot be undone.`
+    : `Unsubscribe from “${title}”? Starred articles are kept in Archived.`;
+});
+
+/** Forget the edit-tab selection after the feed it pointed at is gone. */
+const clearEditSelection = () => {
+  editFeedId.value = null;
+  editFeedSearch.value = '';
+  editDetails.value = null;
+  iconPreviewUrl.value = '';
+  iconFile.value = null;
+};
+
+const confirmFeedRemoval = async () => {
+  const feedId = editDetails.value?.id;
+  const action = pendingFeedRemoval.value;
+
+  if (feedId === undefined || action === null) return;
+
+  busy.value = true;
+  const ok = action === 'delete'
+    ? await feedStore.deleteFeed(feedId)
+    : await feedStore.removeFeed(feedId);
+  busy.value = false;
+  pendingFeedRemoval.value = null;
+
+  if (!ok) {
+    notify(
+      feedStore.error ?? (action === 'delete' ? 'Failed to delete feed' : 'Failed to unsubscribe'),
+      'error'
+    );
+    return;
+  }
+
+  notify(action === 'delete' ? 'Feed deleted' : 'Unsubscribed from feed');
+  clearEditSelection();
+};
+
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
   message.value = text;
   messageType.value = type;
@@ -957,6 +1041,7 @@ const loadFeedDetails = async (feedId: number | null) => {
   editDetails.value = null;
   iconPreviewUrl.value = '';
   iconFile.value = null;
+  pendingFeedRemoval.value = null;
   if (feedId === null) return;
   busy.value = true;
   editDetails.value = await feedStore.loadFeedDetails(feedId);
