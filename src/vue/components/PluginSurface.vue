@@ -11,7 +11,12 @@
     <v-card>
       <v-card-title>{{ dialogTitle }}</v-card-title>
       <v-card-text>
-        <div v-if="dialogIsHtml" class="plugin-dialog-body" v-html="dialogHtml" />
+        <div
+          v-if="dialogIsHtml"
+          class="plugin-dialog-body"
+          v-html="dialogHtml"
+          @plugin-dialog-close="dialogOpen = false"
+        />
         <p v-else>{{ dialogText }}</p>
       </v-card-text>
       <v-card-actions>

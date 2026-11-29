@@ -412,6 +412,7 @@ const sanitizedContent = computed(() => {
             class="plugin-dialog-body"
             v-html="sanitizedPluginHtml"
             @click="onPluginDialogClick"
+            @plugin-dialog-close="pluginDialog = null"
           ></div>
         </v-card-text>
         <v-card-actions>
