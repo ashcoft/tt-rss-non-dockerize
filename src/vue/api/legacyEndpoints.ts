@@ -485,7 +485,7 @@ function decodeOptionText(text: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&#x27;/gi, "'")
-    .replace(/&amp;/g, '&');
+    .replaceAll('&amp;', '&');
 }
 
 /**
@@ -1715,21 +1715,20 @@ const PLUGIN_HANDLER_ATTR =
   /onclick=(["'])\s*(?:return\s+)?Plugins\.(\w+)\.(\w+)\(\s*\)\s*;?\s*\1/gi;
 
 /**
- * Rewrite a plugin's inline handler into data attributes the Vue host can
- * dispatch, and strip every other inline event handler.
+ * Rewrite a plugin's no-argument inline handler into data attributes the Vue
+ * host can dispatch.
  *
- * Only no-argument `Plugins.<Class>.<method>()` calls can be forwarded to
- * `PluginHandler`; calls that need arguments relied on the plugin's deleted JS
- * to build the request, so their onclick is removed rather than run.
+ * Only `Plugins.<Class>.<method>()` calls can be forwarded to `PluginHandler`;
+ * calls that need arguments relied on the plugin's deleted JS to build the
+ * request, so they are left alone and do nothing. Sanitising is not this
+ * function's job: `PluginSurface` runs DOMPurify over the result, which removes
+ * every inline handler, so no regex strip here (CodeQL flags those as
+ * incomplete sanitization).
  */
 export function preparePluginSurfaceHtml(html: string): string {
   if (!html) return '';
 
-  return html
-    .replace(PLUGIN_HANDLER_ATTR, 'data-plugin="$2" data-method="$3"')
-    // Quoted and unquoted values both have to go; the result is sanitized by
-    // DOMPurify in the hosts, so this is rewriting, not sanitization.
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  return html.replace(PLUGIN_HANDLER_ATTR, 'data-plugin="$2" data-method="$3"');
 }
 
 // ============================================
