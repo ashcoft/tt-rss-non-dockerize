@@ -501,6 +501,12 @@ const showMessage = (text: string, color: 'success' | 'error' | 'info' | 'warnin
   snackbar.value = true;
 };
 
+/** The API layer explains why af_readability is unavailable; show that reason. */
+const fullTextErrorMessage = (err: unknown): string =>
+  err instanceof Error && err.message !== ''
+    ? err.message
+    : 'Could not fetch the full article text.';
+
 const clearErrors = () => {
   headlinesStore.error = null;
   feedsStore.error = null;
@@ -902,8 +908,8 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
     case 'toggle_full_text':
       try {
         await headlinesStore.toggleFullText(headline.id);
-      } catch {
-        showMessage('Please enable af_readability first.', 'warning');
+      } catch (err) {
+        showMessage(fullTextErrorMessage(err), 'warning');
       }
       break;
     case 'delete':
@@ -1279,8 +1285,8 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
       }
       try {
         await headlinesStore.toggleFullText(id);
-      } catch {
-        showMessage('Please enable af_readability first.', 'warning');
+      } catch (err) {
+        showMessage(fullTextErrorMessage(err), 'warning');
       }
       break;
     }
@@ -1466,8 +1472,8 @@ const handleHotkey = (action: string): void => {
       if (!cursor) {
         showMessage('Select an article first.', 'info');
       } else {
-        headlinesStore.toggleFullText(cursor.id).catch(() => {
-          showMessage('Please enable af_readability first.', 'warning');
+        headlinesStore.toggleFullText(cursor.id).catch((err) => {
+          showMessage(fullTextErrorMessage(err), 'warning');
         });
       }
       break;

@@ -11,5 +11,9 @@ class Af_Zz_VidMute extends Plugin {
 
 	}
 
+	function api_version() {
+		return 2;
+	}
+
 
 }

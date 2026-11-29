@@ -10,5 +10,9 @@ class Hotkeys_Force_Top extends Plugin {
 
         }
 
+        function api_version() {
+                return 2;
+        }
+
 
 }

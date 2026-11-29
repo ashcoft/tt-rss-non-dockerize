@@ -22,8 +22,15 @@ class PluginHandler extends Handler_Protected {
 				print Errors::to_json(Errors::E_UNKNOWN_METHOD);
 			}
 		} else {
-			user_error("Rejected {$plugin_name}->{$method}(): unknown plugin.", E_USER_WARNING);
-			print Errors::to_json(Errors::E_UNKNOWN_PLUGIN);
+			$reason = PluginHost::getInstance()->get_skip_reason($plugin_name);
+
+			if (!empty($_SESSION["safe_mode"]))
+				$reason = 'is not loaded because this session is in safe mode; log in again without "Safe mode"';
+
+			user_error("Rejected {$plugin_name}->{$method}(): unknown plugin" .
+				($reason !== '' ? " ($reason)" : ""), E_USER_WARNING);
+
+			print Errors::to_json(Errors::E_UNKNOWN_PLUGIN, $reason !== '' ? ["info" => $reason] : []);
 		}
 	}
 }

@@ -162,3 +162,14 @@ feed hooks get `[feed, is_cat]`.
   Dockerfile, the compose file and the config defaults when either changes.
 - `docker-compose.yml` is the reference deployment: PostgreSQL plus the app and
   an `updater` service running `update_daemon2.php`.
+
+## Bundled plugins
+
+`PluginHost::API_VERSION` is 2 while `Plugin::api_version()` defaults to
+`API_VERSION_COMPAT` (1), so a bundled plugin that forgets to declare
+`api_version()` is skipped with an `E_USER_WARNING` and is invisible to
+`PluginHandler` (the readability button then reports the plugin as unavailable).
+`tests_functional/PluginApiVersionTest.php` guards this. `PluginHost` also
+records why a plugin was skipped (`get_skip_reason()`) and `PluginHandler`
+returns it in the `E_UNKNOWN_PLUGIN` params, which the Vue adapter surfaces
+verbatim.

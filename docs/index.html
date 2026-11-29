@@ -293,6 +293,7 @@ WantedBy=multi-user.target</code></pre>
     <tr><td>Feeds never update</td><td>No cron entry and no <code>update_daemon2.php</code> process, or the PHP user cannot write to <code>cache/</code> and <code>lock/</code>.</td></tr>
     <tr><td>“Unable to connect to database”</td><td>Check the <code>TTRSS_DB_*</code> values reach PHP. With a hand-written FPM pool, <code>clear_env</code> must be <code>no</code>.</td></tr>
     <tr><td>Favicon/preview images broken</td><td>PHP lacks <code>gd</code> (or <code>exif</code>), or <code>feed-icons/</code> is not writable.</td></tr>
+    <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is not loaded; the message names the reason. An outdated copy reporting API version 1 is skipped — update it from <code>tt-rss/tt-rss-plugin-af-readability</code>. “Not installed” means it is missing from <code>plugins/</code> and <code>plugins.local/</code>; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
     <tr><td>Logins loop behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the public URL and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
   </tbody>
 </table>

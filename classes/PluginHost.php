@@ -40,6 +40,9 @@ class PluginHost {
 
 	private ?Scheduler $scheduler = null;
 
+	/** @var array<string, string> plugin name -> why it was not registered */
+	private array $skipped = [];
+
 	const API_VERSION = 2;
 	const PUBLIC_METHOD_DELIMITER = "--";
 
@@ -233,7 +236,10 @@ class PluginHost {
 	}
 
 	private function register_plugin(string $name, Plugin $plugin): void {
-		$this->plugins[$name] = $plugin;
+		// Lookups go through get_plugin(), which lowercases the requested name;
+		// normalise here so an enabled-plugins entry with different casing still
+		// resolves.
+		$this->plugins[strtolower($name)] = $plugin;
 	}
 
 	/** needed for compatibility with API 1 */
@@ -271,6 +277,19 @@ class PluginHost {
 
 	function get_plugin(string $name): ?Plugin {
 		return $this->plugins[strtolower($name)] ?? null;
+	}
+
+	/** Record why a plugin that was asked for could not be registered. */
+	private function skip(string $name, string $reason): void {
+		$this->skipped[strtolower(trim($name))] = $reason;
+	}
+
+	/**
+	 * Why a plugin is not available, or an empty string when it was never asked
+	 * for (i.e. it is not enabled for this user).
+	 */
+	function get_skip_reason(string $name): string {
+		return $this->skipped[strtolower($name)] ?? '';
 	}
 
 	/**
@@ -472,11 +491,12 @@ class PluginHost {
 				$file = "$plugin_root_dir/$class_file/init.php";
 
 				if (!file_exists($file)) {
+					$this->skip($class, 'is not installed');
 					continue;
 				}
 			}
 
-			if (!isset($this->plugins[$class])) {
+			if (!isset($this->plugins[strtolower($class)])) {
 				// WIP hack
 				// we can't catch incompatible method signatures via Throwable
 				// this also enables global tt-rss safe mode in case there are more plugins like this
@@ -489,6 +509,7 @@ class PluginHost {
 					}
 
 					$_SESSION["safe_mode"] = 1;
+					$this->skip($class, 'caused a PHP fatal error earlier in this session');
 					continue;
 				}
 
@@ -499,6 +520,7 @@ class PluginHost {
 
 				} catch (Error $err) {
 					user_error($err, E_USER_WARNING);
+					$this->skip($class, 'failed to load: ' . $err->getMessage());
 					continue;
 				}
 
@@ -508,6 +530,7 @@ class PluginHost {
 
 					if ($plugin_api < self::API_VERSION) {
 						user_error("Plugin $class is not compatible with current API version (need: " . self::API_VERSION . ", got: $plugin_api)", E_USER_WARNING);
+						$this->skip($class, sprintf('reports API version %d, this server requires %d — update the plugin', $plugin_api, self::API_VERSION));
 						continue;
 					}
 
@@ -525,7 +548,9 @@ class PluginHost {
 								}
 								break;
 							case $this::KIND_USER:
-								if (!$this->is_system($plugin)) {
+								if ($this->is_system($plugin)) {
+									$this->skip($class, 'is marked as a system plugin; list it in TTRSS_PLUGINS to load it');
+								} else {
 									if (!$skip_init) $plugin->init($this);
 									$this->register_plugin($class, $plugin);
 								}
@@ -537,9 +562,13 @@ class PluginHost {
 							}
 					} catch (Exception $ex) {
 						user_error($ex, E_USER_WARNING);
+						$this->skip($class, 'init() failed: ' . $ex->getMessage());
 					} catch (Error $err) {
 						user_error($err, E_USER_WARNING);
+						$this->skip($class, 'init() failed: ' . $err->getMessage());
 					}
+				} else {
+					$this->skip($class, 'does not define a Plugin subclass');
 				}
 			}
 		}

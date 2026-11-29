@@ -1869,3 +1869,63 @@ test('getCoreUpdateStatus maps progress and the failure log', async () => {
   assert.equal(status.log, 'migration output');
   assert.equal(status.checked_at, undefined);
 });
+
+test('getFullText reports why af_readability is unavailable', async () => {
+  installGlobals();
+  stubFetch([
+    {
+      text: JSON.stringify({
+        error: {
+          code: 'E_UNKNOWN_PLUGIN',
+          params: { info: 'reports API version 1, this server requires 2 — update the plugin' },
+        },
+      }),
+    },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await assert.rejects(
+    () => endpoints.getFullText(backend, 42),
+    (error) =>
+      error instanceof LegacyProtocolError &&
+      error.message.includes('af_readability') &&
+      error.message.includes('API version 1')
+  );
+});
+
+test('getFullText falls back to the enable hint when the backend gives no reason', async () => {
+  installGlobals();
+  stubFetch([
+    { text: JSON.stringify({ error: { code: 'E_UNKNOWN_PLUGIN', params: [] } }) },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await assert.rejects(
+    () => endpoints.getFullText(backend, 42),
+    (error) =>
+      error instanceof LegacyProtocolError && error.message.includes('is not enabled')
+  );
+});
+
+test('getFullText rejects an empty extraction instead of blanking the article', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ content: '' }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await assert.rejects(
+    () => endpoints.getFullText(backend, 42),
+    (error) => error instanceof LegacyProtocolError && error.message.includes('no content')
+  );
+});
+
+test('getFullText returns the extracted content', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ content: '<p>Full text</p>' }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  assert.equal(await endpoints.getFullText(backend, 42), '<p>Full text</p>');
+});

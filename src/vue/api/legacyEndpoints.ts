@@ -1218,10 +1218,27 @@ export async function invokePluginHandler(
  * disabled the backend answers E_UNKNOWN_PLUGIN and the transport throws.
  */
 export async function getFullText(backend: LegacyBackend, articleId: number): Promise<string> {
-  const response = await backend.call('PluginHandler', 'embed', {
-    plugin: 'af_readability',
-    id: articleId,
-  });
+  let response;
+
+  try {
+    response = await backend.call('PluginHandler', 'embed', {
+      plugin: 'af_readability',
+      id: articleId,
+    });
+  } catch (error) {
+    // The backend explains why the plugin is missing (not installed, not
+    // enabled, outdated API version, safe mode); keep that instead of a generic
+    // "enable the plugin" hint.
+    if (error instanceof LegacyApiError && error.code === 'E_UNKNOWN_PLUGIN') {
+      const info = asString((error.params as Record<string, unknown>).info);
+      throw new LegacyProtocolError(
+        info !== ''
+          ? `af_readability is not available: it ${info}.`
+          : 'af_readability is not enabled. Install it in plugins/ or plugins.local/ and enable it in Preferences → Plugins.'
+      );
+    }
+    throw error;
+  }
 
   let body = response.body;
   if (!body) {
@@ -1232,7 +1249,15 @@ export async function getFullText(backend: LegacyBackend, articleId: number): Pr
     }
   }
 
-  return asString(body.content);
+  const content = asString(body.content);
+
+  if (content === '') {
+    throw new LegacyProtocolError(
+      'af_readability returned no content for this article. The page may be unreadable or blocked.'
+    );
+  }
+
+  return content;
 }
 
 /** Article tags are stored comma-separated; `tags_str` is what the handler reads. */
