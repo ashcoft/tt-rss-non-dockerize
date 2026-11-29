@@ -1267,6 +1267,25 @@ test('uploadFeedIcon surfaces a too-large result code', async () => {
   assert.equal(result.rc, endpoints.ICON_FILE_TOO_LARGE);
 });
 
+test('removeFeed unsubscribes by default and purges only when asked', async () => {
+  installGlobals();
+  const calls = stubFetch([{ text: '' }, { text: '' }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await endpoints.removeFeed(backend, 7);
+
+  assert.ok(calls[0].body.includes('method=remove'));
+  assert.ok(calls[0].body.includes('ids=7'));
+  // Unsubscribing keeps starred articles in Archived: no purge.
+  assert.ok(calls[0].body.includes('purge=0'));
+
+  await endpoints.removeFeed(backend, 8, true);
+
+  assert.ok(calls[1].body.includes('ids=8'));
+  assert.ok(calls[1].body.includes('purge=1'));
+});
+
 test('removeFeedIcon calls removeIcon for the feed', async () => {
   installGlobals();
   const calls = stubFetch([{ text: '' }]);

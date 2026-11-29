@@ -847,9 +847,19 @@ export async function addFeed(
   return { code, message: asString(result.message, undefined as unknown as string) };
 }
 
-/** Delete a feed: `Pref_Feeds/remove` takes a comma-delimited `ids` list. */
-export async function removeFeed(backend: LegacyBackend, feedId: number): Promise<void> {
-  await backend.call('Pref_Feeds', 'remove', { ids: feedId });
+/**
+ * Remove a feed: `Pref_Feeds/remove` takes a comma-delimited `ids` list.
+ *
+ * Without `purgeArticles` this is an unsubscribe: the backend moves starred
+ * articles to Archived before deleting the feed. With it, the articles are
+ * deleted as well, including the starred ones.
+ */
+export async function removeFeed(
+  backend: LegacyBackend,
+  feedId: number,
+  purgeArticles = false
+): Promise<void> {
+  await backend.call('Pref_Feeds', 'remove', { ids: feedId, purge: purgeArticles ? 1 : 0 });
 }
 
 export async function removeCategory(backend: LegacyBackend, categoryId: number): Promise<void> {

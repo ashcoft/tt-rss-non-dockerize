@@ -317,9 +317,13 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
-  async function removeFeed(feedId: number): Promise<boolean> {
+  /**
+   * Remove a feed. Without `purgeArticles` this is an unsubscribe: the backend
+   * keeps starred articles in Archived. With it, the feed's articles go too.
+   */
+  async function removeFeed(feedId: number, purgeArticles = false): Promise<boolean> {
     try {
-      const response = await api.deleteFeed(feedId);
+      const response = await api.removeFeed(feedId, purgeArticles);
       if (response.status === 0) {
         feeds.value = feeds.value.filter(f => f.id !== feedId);
         if (currentFeedId.value === feedId && !currentIsCat.value) {
@@ -333,6 +337,11 @@ export const useFeedsStore = defineStore('feeds', () => {
       error.value = err instanceof Error ? err.message : 'Failed to delete feed';
       return false;
     }
+  }
+
+  /** Delete a feed together with its articles, including the starred ones. */
+  async function deleteFeed(feedId: number): Promise<boolean> {
+    return removeFeed(feedId, true);
   }
 
   /** Load a single feed's editable settings. */
@@ -794,6 +803,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     loadFeedDetails,
     saveFeed,
     removeFeed,
+    deleteFeed,
     purgeFeed,
     createCategory,
     deleteCategory,
