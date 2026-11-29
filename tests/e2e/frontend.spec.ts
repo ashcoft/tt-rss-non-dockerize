@@ -458,7 +458,9 @@ test.describe('Vue front-end', () => {
     await dialog.getByRole('listitem').first().click();
     const editor = page.getByRole('dialog').filter({ hasText: 'Hacker News' });
     await expect(editor).toBeVisible();
-    await expect(editor.getByLabel('Feed URL')).toHaveValue(/hnrss\.org/);
+    // The editor shows the site URL; the feed URL is not editable.
+    await expect(editor.getByLabel('Site URL')).toHaveValue(/news\.ycombinator\.com/);
+    await expect(editor.getByLabel('Feed URL')).toHaveCount(0);
     await editor.getByRole('button', { name: 'Close' }).click();
   });
 

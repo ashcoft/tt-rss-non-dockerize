@@ -5,6 +5,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
+import { LegacyApiError } from '../api/legacy';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import { syncLegacyCounters, syncLegacyInitParams } from '../utils/legacyPlugins';
 
@@ -277,29 +278,35 @@ export const useFeedsStore = defineStore('feeds', () => {
   // ============================================
 
   /**
-   * Subscribe to a feed URL. The backend follows a page's `link rel=alternate`
-   * and subscribes by itself when exactly one feed is advertised; when several
-   * are, nothing is added and `feeds` lists them for the caller to choose from.
+   * Subscribe to a URL. The backend follows a page's `link rel=alternate` and
+   * subscribes by itself when exactly one feed is advertised; when several are,
+   * nothing is added and `feeds` lists them for the caller to choose from.
+   *
+   * `code` is the legacy Feeds/add status (0/1 success, 3 HTML page without
+   * feeds, 5 download failed, 6 invalid content, 2 invalid URL), so callers can
+   * tell "no feed found here" from a real failure and offer RSS Finder.
    */
   async function addFeed(
     feedUrl: string,
     categoryId?: number
-  ): Promise<{ ok: boolean; feeds: Array<{ url: string; title: string }> }> {
+  ): Promise<{ ok: boolean; feeds: Array<{ url: string; title: string }>; code: number; message: string }> {
     try {
       // Feeds/add does not accept a custom title; the feed keeps its own title.
       const response = await api.addFeed(feedUrl, categoryId ?? 0);
       if (response.status === 0) {
         if (response.content.feeds.length > 0) {
-          return { ok: false, feeds: response.content.feeds };
+          return { ok: false, feeds: response.content.feeds, code: response.content.code, message: '' };
         }
         await loadFeeds();
-        return { ok: true, feeds: [] };
+        return { ok: true, feeds: [], code: 0, message: '' };
       }
       error.value = response.error ?? 'Failed to add feed';
-      return { ok: false, feeds: [] };
+      return { ok: false, feeds: [], code: -1, message: error.value };
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to add feed';
-      return { ok: false, feeds: [] };
+      const code = err instanceof LegacyApiError ? Number((err.params as Record<string, unknown>).code ?? -1) : -1;
+      const message = err instanceof Error ? err.message : 'Failed to add feed';
+      error.value = message;
+      return { ok: false, feeds: [], code, message };
     }
   }
 

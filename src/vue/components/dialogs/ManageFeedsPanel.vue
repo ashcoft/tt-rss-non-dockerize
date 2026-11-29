@@ -41,6 +41,27 @@
               Subscribe
             </v-btn>
 
+            <v-alert
+              v-if="rssFinderSuggested"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="mt-4"
+            >
+              No RSS feed was found there.
+              <a :href="rssFinderLink(rssFinderSuggested)" target="_blank" rel="noopener noreferrer">
+                Build one on rss.dony.me
+              </a>
+              and paste the feed URL it gives you above.
+            </v-alert>
+
+            <p class="text-caption text-medium-emphasis mt-3">
+              No feed on the page?
+              <a :href="rssFinderLink(newFeedUrl)" target="_blank" rel="noopener noreferrer">
+                Generate one on rss.dony.me
+              </a>.
+            </p>
+
             <!-- The page advertises more than one feed; the backend adds
                  nothing until one is chosen. -->
             <template v-if="discoveredFeeds.length > 1">
@@ -79,8 +100,20 @@
             />
             <template v-if="editDetails">
               <v-text-field v-model="editDetails.title" label="Title" />
-              <v-text-field v-model="editDetails.feed_url" label="Feed URL" />
               <v-text-field v-model="editDetails.site_url" label="Site URL" />
+              <v-alert
+                v-if="!editDetails.feed_url"
+                type="warning"
+                variant="tonal"
+                density="compact"
+                class="mb-3"
+              >
+                This feed has no RSS URL.
+                <a :href="rssFinderLink(editDetails.site_url)" target="_blank" rel="noopener noreferrer">
+                  Build one on rss.dony.me
+                </a>
+                and paste the result into Add Feed.
+              </v-alert>
               <div class="d-flex align-center ga-3 mb-3">
                 <v-avatar size="40" rounded>
                   <v-img v-if="iconPreviewUrl" :src="iconPreviewUrl" alt="Feed icon" />
@@ -514,12 +547,19 @@ const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') =>
 
 const discoveredFeeds = ref<Array<{ url: string; title: string }>>([]);
 const chosenFeedUrl = ref<string | null>(null);
+/** Page that produced no feed, so the RSS Finder builder can be offered. */
+const rssFinderSuggested = ref('');
+
+/** Feed builder for pages without an RSS autodiscovery link. */
+const rssFinderLink = (pageUrl: string) =>
+  `https://rss.dony.me/en/setup?url=${encodeURIComponent(pageUrl.trim())}`;
 
 const clearSubscribeForm = () => {
   newFeedUrl.value = '';
   newFeedTitle.value = '';
   discoveredFeeds.value = [];
   chosenFeedUrl.value = null;
+  rssFinderSuggested.value = '';
 };
 
 const subscribe = async (url: string) => {
@@ -542,6 +582,9 @@ const subscribe = async (url: string) => {
     return;
   }
 
+  // 2 invalid URL, 3 HTML page without feeds, 5 download failed, 6 invalid
+  // content: the page has no usable feed, so offer the RSS Finder builder.
+  rssFinderSuggested.value = [2, 3, 5, 6].includes(result.code) ? url : '';
   notify(feedStore.error ?? 'Failed to add feed', 'error');
 };
 
