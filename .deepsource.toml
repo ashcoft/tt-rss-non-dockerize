@@ -18,9 +18,9 @@ exclude_patterns = [
   "**/build/**"
 ]
 
-# JavaScript / Vue (fork's Vite toolchain). Style/legacy rules that clash with
-# the inherited upstream tt-rss sources are explicitly disabled in
-# eslint.config.js, which DeepSource respects.
+# JavaScript (legacy Dojo client). Style/legacy rules that clash with the
+# inherited upstream tt-rss sources are explicitly disabled in eslint.config.js,
+# which DeepSource respects.
 [[analyzers]]
 name = "javascript"
 enabled = true

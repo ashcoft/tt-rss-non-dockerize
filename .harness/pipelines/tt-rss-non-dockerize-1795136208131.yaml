@@ -30,14 +30,15 @@ pipeline:
                     timeout: ""
                     type: Run
               - step:
-                  identifier: build
-                  name: build
+                  identifier: lintjs
+                  name: lint javascript
                   spec:
-                    # Builds the Vue bundle in dist/ with Vite.
+                    # main ships the prebuilt Dojo client, so there is nothing to
+                    # bundle here; the Vue/Vite build lives on the vite-dev branch.
                     # PHP dependencies are vendored in the repo and validated by
                     # the GitHub Actions php-code-quality workflow, so there is
                     # no composer step here.
-                    command: pnpm run build
+                    command: pnpm run lint:js
                     timeout: ""
                     type: Run
           platform:

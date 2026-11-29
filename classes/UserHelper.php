@@ -145,13 +145,10 @@ class UserHelper {
 	/**
 	 * Ensure a session is established.
 	 *
-	 * @param bool $render_login_form When true (legacy Dojo shell) an
-	 *   unauthenticated request renders the PHP login form and exits. When false
-	 *   the method returns with an empty $_SESSION['uid'] and lets the caller
-	 *   decide, which is what the Vue shell needs: it renders its own login
-	 *   component and authenticates through public.php?op=login.
+	 * An unauthenticated request renders the PHP login form and exits; every
+	 * caller wants that, so there is no opt-out.
 	 */
-	public static function login_sequence(bool $render_login_form = true): void {
+	public static function login_sequence(): void {
 		$pdo = Db::pdo();
 
 		if (Config::get(Config::SINGLE_USER_MODE)) {
@@ -176,12 +173,8 @@ class UserHelper {
 				if (empty($_SESSION["uid"])) {
 					UserHelper::logout();
 
-					if ($render_login_form === true) {
-						Handler_Public::_render_login_form();
-						exit;
-					}
-
-					return;
+					Handler_Public::_render_login_form();
+					exit;
 				}
 
 			} else {

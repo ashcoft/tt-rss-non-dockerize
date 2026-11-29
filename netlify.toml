@@ -1,0 +1,5 @@
+# The `feeddony` preview builds the Vue app, which lives on `vite-dev`. On a
+# tree without a `build` script there is nothing to publish, so cancel the
+# deploy preview instead of failing the check (main keeps only the Dojo client).
+[context.deploy-preview]
+  ignore = "grep -q '\"build\"[[:space:]]*:' package.json && exit 1 || exit 0"
