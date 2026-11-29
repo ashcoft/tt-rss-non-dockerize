@@ -148,6 +148,11 @@ feed hooks get `[feed, is_cat]`.
 
 ## Distribution surfaces
 
+- `main` is the Vue app. The pre-migration Dojo client is kept on the `legacy`
+  branch. `scripts/release.sh` runs semantic-release on `main` (numeric tags
+  continuing the stable series), builds the Vue bundle and attaches
+  `tt-rss.tar.gz` / `tt-rss.zip` to the GitHub release.
+
 - `.github/workflows/docker-publish.yml` builds the `Dockerfile` on every push
   to `main` and pushes a multi-arch image to
   `ghcr.io/ashcoft/tt-rss-non-dockerize`. The image bundles nginx, PHP-FPM and

@@ -2446,7 +2446,7 @@ function parseCoreUpdateStatus(body: Record<string, unknown>): CoreUpdateStatus 
   };
 }
 
-/** Start a detached core update (admins only; vite-dev releases only). */
+/** Start a detached core update (admins only; published releases only). */
 export async function updateCore(
   backend: LegacyBackend,
   backup: boolean

@@ -152,7 +152,7 @@
     </v-alert>
 
     <p class="text-caption text-medium-emphasis mt-4">
-      Core updates can run from this panel for vite-dev releases. The web-server
+      Core updates can run from this panel for published releases. The web-server
       user must own the application files and PHP CLI must be available.
       Command-line and deployment-pipeline updates are still supported.
     </p>

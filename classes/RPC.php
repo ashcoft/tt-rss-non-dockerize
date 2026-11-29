@@ -2,8 +2,6 @@
 class RPC extends Handler_Protected {
 
 	private const RELEASES_LATEST_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases/latest';
-	private const RELEASES_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
-	private const DEV_RELEASE_PREFIX = 'vite-dev-';
 	private const RELEASE_CHECK_TTL = 3600;
 
 	/*function csrf_ignore(string $method): bool {
@@ -352,7 +350,7 @@ class RPC extends Handler_Protected {
 		print json_encode($rv);
 	}
 
-	/** Start a detached core update to the current vite-dev release. */
+	/** Start a detached core update to the latest published release. */
 	function updatecore(): void {
 		if ($_SESSION['access_level'] < UserHelper::ACCESS_LEVEL_ADMIN) {
 			print json_encode(self::_web_update_failure('Admin access is required.'));
@@ -372,11 +370,6 @@ class RPC extends Handler_Protected {
 		}
 
 		$tag = (string) $release['tag_name'];
-
-		if (!str_starts_with($tag, self::DEV_RELEASE_PREFIX)) {
-			print json_encode(self::_web_update_failure('In-app updates are only available for vite-dev releases.'));
-			return;
-		}
 
 		if (self::_is_newer_release($tag, (string) Config::get_version()) !== true) {
 			print json_encode(self::_web_update_failure('This server is already running the latest release.'));
@@ -577,18 +570,13 @@ class RPC extends Handler_Protected {
 	}
 
 	/**
-	 * Latest published release for the running channel, cached for an hour so
-	 * several admins polling do not hit the unauthenticated GitHub API limit.
-	 *
-	 * The vite-dev line deliberately stays out of GitHub's "latest" slot (the
-	 * release script keeps the stable main release there), so it is resolved
-	 * from the release list instead of /releases/latest.
+	 * Latest published release, cached for an hour so several admins polling do
+	 * not hit the unauthenticated GitHub API limit.
 	 *
 	 * @return array{tag_name: string, html_url: string, published_at: string}|null
 	 */
 	private static function _get_latest_release(bool $force = false): ?array {
-		$channel = self::_version_channel((string) Config::get_version());
-		$cache_file = 'latest_release_' . $channel . '.json';
+		$cache_file = 'latest_release_stable.json';
 
 		$cache = new Cache_Local();
 		$cache->set_dir('version');
@@ -604,9 +592,7 @@ class RPC extends Handler_Protected {
 		}
 
 		if (is_array($release) === false) {
-			$release = $channel === 'vite-dev'
-				? self::_fetch_latest_dev_release()
-				: self::_fetch_latest_stable_release();
+			$release = self::_fetch_latest_stable_release();
 
 			if (is_array($release) === true)
 				$cache->put($cache_file, json_encode($release));
@@ -632,51 +618,6 @@ class RPC extends Handler_Protected {
 	}
 
 	/**
-	 * @return array{tag_name: string, html_url: string, published_at: string}|null
-	 */
-	private static function _fetch_latest_dev_release(): ?array {
-		$content = UrlHelper::fetch([
-			'url' => self::RELEASES_URL . '?per_page=100',
-			'useragent' => Config::get_user_agent(),
-			'http_accept' => 'application/vnd.github+json',
-			'timeout' => 10,
-		]);
-
-		$releases = $content !== false ? json_decode($content, true) : null;
-
-		if (!is_array($releases))
-			return null;
-
-		$best = null;
-		$best_version = null;
-
-		foreach ($releases as $release) {
-			if (!is_array($release))
-				continue;
-
-			$tag = $release['tag_name'] ?? null;
-
-			if (!is_string($tag) || !str_starts_with($tag, self::DEV_RELEASE_PREFIX))
-				continue;
-
-			if (($release['draft'] ?? false) === true)
-				continue;
-
-			$version = self::_version_number($tag);
-
-			if ($version === null)
-				continue;
-
-			if ($best_version === null || version_compare($version, $best_version, '>')) {
-				$best = $release;
-				$best_version = $version;
-			}
-		}
-
-		return is_array($best) ? self::_normalize_release($best) : null;
-	}
-
-	/**
 	 * @param array<string, mixed> $release
 	 * @return array{tag_name: string, html_url: string, published_at: string}|null
 	 */
@@ -693,20 +634,7 @@ class RPC extends Handler_Protected {
 		];
 	}
 
-	/** Channel of a version string; dev builds are not comparable. */
-	private static function _version_channel(string $version): string {
-		$version = trim($version);
-
-		if (str_starts_with($version, self::DEV_RELEASE_PREFIX))
-			return 'vite-dev';
-
-		if (preg_match('/^\d+(\.\d+)*$/', ltrim($version, 'vV')) === 1)
-			return 'stable';
-
-		return 'dev';
-	}
-
-	/** Numeric part of a tag such as vite-dev-0.0.30 or v1.6.1. */
+	/** Numeric part of a release tag such as 1.6.5 or vite-dev-0.0.30. */
 	private static function _version_number(string $version): ?string {
 		if (preg_match('/(?:^|-)v?(\d+(?:\.\d+)*)$/i', trim($version), $matches) === 1)
 			return $matches[1];
@@ -715,13 +643,10 @@ class RPC extends Handler_Protected {
 	}
 
 	/**
-	 * Only releases on the same channel are comparable; a dev build is never
-	 * reported as behind a stable release (or vice versa).
+	 * Compare numeric versions. A build without a numeric version (a git checkout
+	 * hash) is never reported as behind a release.
 	 */
 	private static function _is_newer_release(string $latest, string $current): bool {
-		if (self::_version_channel($latest) !== self::_version_channel($current))
-			return false;
-
 		$latest_version = self::_version_number($latest);
 		$current_version = self::_version_number($current);
 

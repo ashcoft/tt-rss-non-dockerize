@@ -2,8 +2,8 @@ name: Publish container image
 
 on:
   push:
-    branches: [main, vite-dev]
-    tags: ['v*']
+    branches: [main, legacy]
+    tags: ['v*', '[0-9]*']
   workflow_dispatch:
 
 permissions:

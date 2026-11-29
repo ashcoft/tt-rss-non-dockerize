@@ -453,6 +453,13 @@ const handleAction = (command: string, payload?: string | number | object) => {
   display: none;
 }
 
+/* The plain select otherwise keeps Vuetify's default 16px, which makes
+   "Adaptive" larger than the neighbouring Select / sort / catchup buttons. */
+.view-mode :deep(.v-field__input),
+.view-mode :deep(.v-select__selection-text) {
+  font-size: 0.8125rem;
+}
+
 .view-mode :deep(.v-field) {
   background: transparent;
 }

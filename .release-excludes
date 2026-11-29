@@ -16,7 +16,6 @@
 .gitignore
 .npmrc
 .releaserc.json
-.releaserc.vite-dev.json
 .release-excludes
 .snyk
 .sonarcloud.properties

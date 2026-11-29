@@ -1795,14 +1795,14 @@ test('getFullText reads the af_readability content payload', async () => {
 test('checkForUpdates maps the current version, release and plugin names', async () => {
   installGlobals();
   const payload = {
-    current_version: 'vite-dev-0.0.5',
+    current_version: '1.6.5',
     latest_release: {
-      tag_name: 'vite-dev-0.0.6',
-      html_url: 'https://example.com/releases/0.0.6',
+      tag_name: '1.6.6',
+      html_url: 'https://example.com/releases/1.6.6',
       published_at: '2026-11-24T10:00:00Z',
     },
     changeset: {
-      id: 'vite-dev-0.0.6',
+      id: '1.6.6',
       timestamp: 1795517600,
       compare_url: 'https://example.com/compare',
     },
@@ -1815,9 +1815,9 @@ test('checkForUpdates maps the current version, release and plugin names', async
 
   const info = await endpoints.checkForUpdates(backend);
 
-  assert.equal(info.current_version, 'vite-dev-0.0.5');
-  assert.equal(info.latest_release?.tag_name, 'vite-dev-0.0.6');
-  assert.equal(info.changeset?.id, 'vite-dev-0.0.6');
+  assert.equal(info.current_version, '1.6.5');
+  assert.equal(info.latest_release?.tag_name, '1.6.6');
+  assert.equal(info.changeset?.id, '1.6.6');
   assert.deepEqual(info.plugins, ['af_readability']);
   assert.equal(info.checked_at, 1795517700);
   assert.ok(calls[0].body.includes('method=checkforupdates'));
@@ -1827,7 +1827,7 @@ test('checkForUpdates maps the current version, release and plugin names', async
 test('checkForUpdates sends force=1 when the user asks to check again', async () => {
   installGlobals();
   const calls = stubFetch([
-    { text: JSON.stringify({ current_version: 'vite-dev-0.0.6', plugins: [] }) },
+    { text: JSON.stringify({ current_version: '1.6.6', plugins: [] }) },
   ]);
   const backend = new LegacyBackend();
   backend.setCsrfToken('t');
@@ -1844,7 +1844,7 @@ test('updateCore sends the backup choice and maps the running status', async () 
     {
       text: JSON.stringify({
         state: 'running',
-        tag: 'vite-dev-0.0.38',
+        tag: '1.6.6',
         backup: true,
         backup_file: '',
         progress: 25,
@@ -1861,7 +1861,7 @@ test('updateCore sends the backup choice and maps the running status', async () 
   const status = await endpoints.updateCore(backend, true);
 
   assert.equal(status.state, 'running');
-  assert.equal(status.tag, 'vite-dev-0.0.38');
+  assert.equal(status.tag, '1.6.6');
   assert.equal(status.progress, 25);
   assert.equal(status.backup, true);
   assert.ok(calls[0].body.includes('method=updatecore'));
@@ -1874,7 +1874,7 @@ test('getCoreUpdateStatus maps progress and the failure log', async () => {
     {
       text: JSON.stringify({
         state: 'failed',
-        tag: 'vite-dev-0.0.38',
+        tag: '1.6.6',
         progress: 85,
         message: 'Database migration failed.',
         log: 'migration output',

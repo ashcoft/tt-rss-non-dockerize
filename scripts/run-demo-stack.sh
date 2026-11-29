@@ -16,7 +16,7 @@
 #   TTRSS_SELF_URL_PATH  public URL used for cookies and the CSRF/scheme check
 #                        (default http://localhost:$PHP_PORT)
 #   TTRSS_IMAGE          image for --docker
-#                        (default ghcr.io/ashcoft/tt-rss-non-dockerize:vite-dev)
+#                        (default ghcr.io/ashcoft/tt-rss-non-dockerize:latest)
 #   SEED_DEMO=0          skip the demo seed
 #
 set -euo pipefail
@@ -33,7 +33,7 @@ DB_USER="${TTRSS_DB_USER:-ttrss_test}"
 DB_PASS="${TTRSS_DB_PASS:-ttrss_test}"
 SEED_DEMO="${SEED_DEMO:-1}"
 
-TTRSS_IMAGE="${TTRSS_IMAGE:-ghcr.io/ashcoft/tt-rss-non-dockerize:vite-dev}"
+TTRSS_IMAGE="${TTRSS_IMAGE:-ghcr.io/ashcoft/tt-rss-non-dockerize:latest}"
 NETWORK="ttrss-demo"
 DB_CONTAINER="ttrss-demo-db"
 APP_CONTAINER="ttrss-demo-app"

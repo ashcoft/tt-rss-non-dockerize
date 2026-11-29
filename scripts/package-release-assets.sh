@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build tt-rss.tar.gz and tt-rss.zip for a vite-dev release.
+# Build tt-rss.tar.gz and tt-rss.zip for a release.
 #
 # Usage: package-release-assets.sh <tag>
 #
@@ -21,9 +21,8 @@ fi
 printf '%s\n' "$tag" > version_static.txt
 rm -f tt-rss.tar.gz tt-rss.zip
 
-# Unlike the main release, which is built from a clean CI checkout, this runs
-# in a working tree that may hold local credentials and user data. Exclude
-# those so they cannot leak into a published asset.
+# This can run in a working tree that holds local credentials and user data.
+# Exclude those so they cannot leak into a published asset.
 local_excludes=(
   './.env' './.env.*'
   './config.php'
@@ -33,9 +32,8 @@ local_excludes=(
   './.phpunit*cache' './.phpstan-tmp/*' './.rector-tmp/*' './.tools/*'
 )
 
-# The dev packages include dist/ (the built Vue app), unlike the legacy
-# main release which ships without it. `.release-excludes` keeps CI, editor,
-# test and build tooling out of both archives.
+# The packages include dist/ (the built Vue app). `.release-excludes` keeps
+# CI, editor, test and build tooling out of both archives.
 tar_args=(
   --exclude-from=.release-excludes
 )

@@ -191,7 +191,7 @@ function fail_update(string $message): void {
         exit(1);
 }
 
-if (!preg_match('/^vite-dev-\d+\.\d+\.\d+$/', $tag)) {
+if (!preg_match('/^v?\d+\.\d+\.\d+$/', $tag)) {
         fail_update('Unsupported release tag.');
 }
 

@@ -1,213 +1,31 @@
 name: Release
+
 on:
   push:
     branches:
       - main
-      - vite-migration
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-main
   cancel-in-progress: false
 
-env:
-  NODE_OPTIONS: "--max-old-space-size=4096"
+permissions:
+  contents: write
 
 jobs:
-  # ============================================
-  # JOB 1: Build Legacy (Dojo) Package
-  # Produces tt-rss.tar.gz / tt-rss.zip (main release asset)
-  # ============================================
-  build-legacy:
-    name: Build Legacy (Dojo) Package
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    if: github.ref_name == 'main' && github.repository_owner == 'ashcoft'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Ensure zip available
-        run: |
-          if ! command -v zip >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y zip
-          fi
-
-      - name: Create tt-rss.tar.gz
-        run: |
-          tar --exclude-from=.release-excludes \
-              --exclude='.git' \
-              --exclude='.github' \
-              --exclude='node_modules' \
-              --exclude='*.log' \
-              --exclude='*.tmp' \
-              --exclude='*.ts' \
-              --exclude='*.less' \
-              --exclude='package-lock.json' \
-              --exclude='pnpm-lock.yaml' \
-              --exclude='dist' \
-              -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
-
-      - name: Create tt-rss.zip
-        run: |
-          zip -r tt-rss.zip . \
-              -x@.release-excludes \
-              -x '.git/*' \
-              -x '.github/*' \
-              -x 'node_modules/*' \
-              -x '*.log' \
-              -x '*.tmp' \
-              -x '*.ts' \
-              -x '*.less' \
-              -x 'package-lock.json' \
-              -x 'pnpm-lock.yaml' \
-              -x 'dist/*' \
-              -x '*.tar.gz'
-
-      - name: Upload tt-rss artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tt-rss-assets
-          path: |
-            tt-rss.tar.gz
-            tt-rss.zip
-          retention-days: 1
-          compression-level: 6
-          overwrite: true
-
-  # ============================================
-  # JOB 2: Build & Release Vue App (vite-migration only)
-  # Publishes compiled Vue assets to the rolling tt-rss-dev tag.
-  # ============================================
-  release-vue:
-    name: Build & Release Vue App
-    runs-on: ubuntu-latest
-    if: github.ref_name == 'vite-migration' && github.repository_owner == 'ashcoft'
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4.0.0
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: 'pnpm'
-
-      - name: Install Dependencies
-        run: pnpm install --ignore-scripts
-
-      - name: Build Vue app
-        run: pnpm run build
-
-      - name: Verify build output
-        run: |
-          echo "=== Build output ==="
-          ls -la dist/ || { echo "dist/ missing - Vue build produced no output"; exit 1; }
-          find dist -type f | head -20
-
-      - name: Ensure zip available
-        run: |
-          if ! command -v zip >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y zip
-          fi
-
-      - name: Stamp development version
-        run: printf 'tt-rss-dev-%s\n' "${GITHUB_SHA:0:8}" > version_static.txt
-
-      - name: Create tt-rss.tar.gz
-        run: |
-          tar --exclude-from=.release-excludes \
-              --exclude='.git' \
-              --exclude='.github' \
-              --exclude='node_modules' \
-              --exclude='*.log' \
-              --exclude='*.tmp' \
-              --exclude='package-lock.json' \
-              --exclude='pnpm-lock.yaml' \
-              -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
-
-      - name: Create tt-rss.zip
-        run: |
-          zip -r tt-rss.zip . \
-              -x@.release-excludes \
-              -x '.git/*' \
-              -x '.github/*' \
-              -x 'node_modules/*' \
-              -x '*.log' \
-              -x '*.tmp' \
-              -x 'package-lock.json' \
-              -x 'pnpm-lock.yaml' \
-              -x '*.tar.gz'
-
-      - name: Move tt-rss-dev tag
-        run: |
-          git tag -f tt-rss-dev
-          git push origin tt-rss-dev --force
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create or update tt-rss-dev release
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          COMMIT_SHA=$(git rev-parse HEAD)
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          RELEASE_TITLE="tt-rss-dev (${COMMIT_SHA:0:8})"
-          RELEASE_NOTES="- Development build from the \`vite-migration\` branch.
-          - Commit: ${COMMIT_SHA:0:8} - ${COMMIT_MSG}"
-
-          if gh release view tt-rss-dev >/dev/null 2>&1; then
-            echo "Updating existing tt-rss-dev release"
-            gh release edit tt-rss-dev \
-              --title "$RELEASE_TITLE" \
-              --notes "$RELEASE_NOTES" \
-              --draft=false
-          else
-            echo "Creating tt-rss-dev release"
-            gh release create tt-rss-dev \
-              --title "$RELEASE_TITLE" \
-              --notes "$RELEASE_NOTES" \
-              --latest=false
-          fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Vue assets to tt-rss-dev release
-        run: |
-          gh release upload tt-rss-dev tt-rss.tar.gz tt-rss.zip --clobber
-          echo "=== Uploaded ==="
-          gh release view tt-rss-dev --json assets
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # ============================================
-  # JOB 3: Legacy Release (main only)
-  # ============================================
   release:
-    name: Release
+    name: Semantic Release
     runs-on: ubuntu-latest
-    needs: [build-legacy]
-    if: github.ref_name == 'main' && github.repository_owner == 'ashcoft'
-    permissions:
-      contents: write
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Tags are needed to stamp version_static.txt with the release tag.
           fetch-depth: 0
+
+      # The release script expects a branch; checkout is detached on push.
+      - name: Check out the main branch
+        run: git checkout -B main
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4.0.0
@@ -220,76 +38,15 @@ jobs:
           node-version: '24'
           cache: 'pnpm'
 
-      - name: Install Dependencies
-        run: pnpm install --ignore-scripts
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Download tt-rss artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: tt-rss-assets
-          path: .
-
-      - name: Verify artifacts
-        run: |
-          ls -la tt-rss.* || echo "No tt-rss artifacts found"
-
-      - name: Semantic Release
-        run: pnpm exec semantic-release
+      - name: Release
+        run: bash scripts/release.sh
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-
-      - name: Stamp release version and upload artifacts
-        run: |
-          TAG=$(git describe --tags --abbrev=0)
-          echo "Uploading release assets for: $TAG"
-
-          # Release packages ship without .git, so bake the tag into the archive.
-          # Config::get_version() reads version_static.txt when git metadata is unavailable.
-          printf '%s\n' "$TAG" > version_static.txt
-
-          if ! command -v zip >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y zip
-          fi
-
-          rm -f tt-rss.tar.gz tt-rss.zip
-
-          # Write archives outside the tree being scanned: creating them in "."
-          # makes tar exit with "file changed as we read it".
-          tar --exclude-from=.release-excludes \
-              --exclude='.git' \
-              --exclude='.github' \
-              --exclude='node_modules' \
-              --exclude='*.log' \
-              --exclude='*.tmp' \
-              --exclude='*.ts' \
-              --exclude='*.less' \
-              --exclude='package-lock.json' \
-              --exclude='pnpm-lock.yaml' \
-              --exclude='dist' \
-              -czf /tmp/tt-rss.tar.gz . && mv /tmp/tt-rss.tar.gz .
-
-          zip -r /tmp/tt-rss.zip . \
-              -x@.release-excludes \
-              -x '.git/*' \
-              -x '.github/*' \
-              -x 'node_modules/*' \
-              -x '*.log' \
-              -x '*.tmp' \
-              -x '*.ts' \
-              -x '*.less' \
-              -x 'package-lock.json' \
-              -x 'pnpm-lock.yaml' \
-              -x 'dist/*' \
-              -x '*.tar.gz' \
-              -x '*.zip' && mv /tmp/tt-rss.zip .
-
-          gh release upload "$TAG" tt-rss.tar.gz --clobber
-          gh release upload "$TAG" tt-rss.zip --clobber
-          echo "=== Uploaded ==="
-          gh release view "$TAG" --json assets
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
