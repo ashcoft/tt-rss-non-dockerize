@@ -75,44 +75,7 @@ body.flat.ttrss_main {
 		background : @color-panel-bg;
 		box-shadow : inset -1px 0 2px -1px @border-light;
 
-		#feedTree {
-			.dijitTreeRow {
-
-				.counterNode {
-					&.aux, &.marked, &.published {
-						background: @color-panel-bg;
-						color: @default-text;
-						border-color: @default-bg;
-					}
-
-					&.marked {
-						border-color : @color-accent-marked;
-					}
-
-					&.published {
-						border-color : @color-accent-published;
-					}
-				}
-
-				.dijitTreeRowSelected {
-					background : @default-bg;
-					border-color : @default-bg transparent;
-					color : @fg-light;
-				}
-
-				.dijitTreeRowSelected .dijitTreeLabel {
-					text-shadow : none;
-				}
-
-				i.icon.icon-inbox {
-					color : darken(@default-text, 20%);
-				}
-
-				.loadingNode {
-					filter : invert(1);
-				}
-			}
-		}
+		#feedTree {		}
 	}
 
 	#headlines-frame {
@@ -144,12 +107,7 @@ body.flat.ttrss_main {
 				img {
 					filter : invert(1);
 				}
-			}
-
-			.dijitCheckBox {
-				filter : invert(1);
-			}
-		}
+			}		}
 
 		.hl.Selected.marked,
 		.cdm.expandable.Selected.marked,
@@ -206,67 +164,14 @@ body.flat.ttrss_main {
 		}
 
 		.left {
-			i.material-icons,
-			.dijitCheckBox {
+			i.material-icons{
 				opacity: 0.7;
 			}
 		}
 
-	}
-
-	.dijitToolbar {
-		.dijitSelect {
-			.dijitButtonContents, .dijitButtonNode {
-				transition: background-color 0.3s linear;
-			}
-		}
-
-		.dijitSelect:not(.dijitHover) {
-			.dijitButtonContents, .dijitButtonNode {
-				background-color: @color-panel-bg;
-			}
-		}
-	}
-
-	.dijitSplitterHover {
-		background-color: rgba(255, 255, 255, 0.25);
-	}
-
-	.dijitCheckBox:not(.dijitChecked):before {
+	}	.text-muted {
 		color : @fg-text-muted;
-		background: @color-panel-bg;
-	}
-
-	.text-muted {
-		color : @fg-text-muted;
-	}
-
-	.dijitAccordionInnerContainerSelected .dijitAccordionTitle {
-		color : white;
-	}
-
-	.dijitDialog .dijitDialogPaneContent {
-		background : @color-panel-bg;
-	}
-
-	.dijitTab:not(.dijitTabChecked) {
-		background : @color-panel-bg;
-	}
-
-	.dijitTab.dijitTabChecked.dijitTabHover {
-		color : @fg-light;
-	}
-
-	label.dijitButton {
-		border: 1px solid @border-light;
-	}
-
-	label.dijitButton:hover {
-		border-color : lighten(@border-default, 5%);
-		background-color: @default-bg;
-	}
-
-	textarea {
+	}	textarea {
 		color : @fg-light;
 	}
 
@@ -277,13 +182,7 @@ body.flat.ttrss_main {
 	.panel {
 		background-color : @color-panel-bg;
 		border-color : @border-light;
-	}
-
-	.dijitDialog .panel {
-		background-color : @default-bg;
-	}
-
-	#headlines-frame blockquote,
+	}	#headlines-frame blockquote,
 	#content-insert blockquote {
 		color : @default-text;
 		border-color : @color-accent;
@@ -344,19 +243,4 @@ body.flat.ttrss_main {
 		border-color : darken(@color-alert-danger, 20%);
 	}
 
-	#filterNewRuleDlg {
-		.dijitValidationTextAreaError {
-			background : #503030;
-		}
-		.dijitValidationTextArea:not(.dijitValidationTextAreaError) {
-			background : #305030;
-		}
-	}
-
-	.dijitDialog {
-		#feed_add_spinner {
-			filter : invert(1);
-		}
-	}
-
-}
+	#filterNewRuleDlg {	}}

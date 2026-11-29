@@ -15,17 +15,7 @@ body.ttrss_prefs {
 
 	.text-muted {
 		color : @fg-text-muted;
-	}
-
-	.dijitContentPane {
-		> h1:first-of-type,
-		> h2:first-of-type,
-		> h3:first-of-type {
-			margin-top: 0;
-		}
-	}
-
-	#footer, #header {
+	}	#footer, #header {
 		padding : 8px;
 		font-size : 13px;
 	}
@@ -48,55 +38,14 @@ body.ttrss_prefs {
 	#header img {
 		vertical-align : middle;
 		cursor : pointer;
-	}
-
-	.dijitTree#filterTree .dijitTreeIcon,
-	.dijitTree#labelTree .dijitTreeIcon,
-	.dijitTree#filterTree .dijitTreeIcon {
-		display : none;
-	}
-
-	.dijitTree .dijitTreeRow.dijitTreeRowSelected {
-		.dijitTreeExpando {
-			color : white;
-		}
-	}
-
-	.dijitAccordionTitle i.material-icons {
-		top : -1px;
-		position : relative;
-	}
-
-	.dijitAccordionTitleSelected i.material-icons {
-		color : white;
-	}
-
-	#feedsTab {
+	}	#feedsTab {
 		background : @color-panel-bg;
 	}
 
-	#feedTree {
-		.dijitTreeRow {
-			display : flex;
-		}
-
-		.feedParam {
+	#feedTree {		.feedParam {
 			order : 3;
 			margin-right : 4px;
-		}
-
-		.dijitTreeContent {
-			display : inline-flex;
-			margin-left : 4px;
-			flex-grow : 2;
-		}
-	}
-
-	.dijitDialog #pref-profiles-list .dijitInlineEditBoxDisplayMode {
-		padding : 0;
-	}
-
-	#pref_feeds_errors_btn {
+		}	}	#pref_feeds_errors_btn {
 		color : red;
 	}
 
@@ -297,14 +246,7 @@ body.ttrss_prefs {
 
 body.ttrss_prefs,
 body.ttrss_main {
-	#filterNewRuleDlg {
-		.dijitValidationTextAreaError  {
-			background : #ffc0c0;
-		}
-		.dijitValidationTextArea:not(.dijitValidationTextAreaError) {
-			background : #c0ffc0;
-		}
-	}
+	#filterNewRuleDlg {	}
 }
 
 body.ttrss_prefs,

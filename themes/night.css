@@ -1808,11 +1808,6 @@ body.ttrss_prefs select[multiple="multiple"] option {
 body.ttrss_prefs .text-muted {
   color: #999999;
 }
-body.ttrss_prefs .dijitContentPane > h1:first-of-type,
-body.ttrss_prefs .dijitContentPane > h2:first-of-type,
-body.ttrss_prefs .dijitContentPane > h3:first-of-type {
-  margin-top: 0;
-}
 body.ttrss_prefs #footer,
 body.ttrss_prefs #header {
   padding: 8px;
@@ -1834,38 +1829,12 @@ body.ttrss_prefs #header img {
   vertical-align: middle;
   cursor: pointer;
 }
-body.ttrss_prefs .dijitTree#filterTree .dijitTreeIcon,
-body.ttrss_prefs .dijitTree#labelTree .dijitTreeIcon,
-body.ttrss_prefs .dijitTree#filterTree .dijitTreeIcon {
-  display: none;
-}
-body.ttrss_prefs .dijitTree .dijitTreeRow.dijitTreeRowSelected .dijitTreeExpando {
-  color: white;
-}
-body.ttrss_prefs .dijitAccordionTitle i.material-icons {
-  top: -1px;
-  position: relative;
-}
-body.ttrss_prefs .dijitAccordionTitleSelected i.material-icons {
-  color: white;
-}
 body.ttrss_prefs #feedsTab {
   background: #222;
-}
-body.ttrss_prefs #feedTree .dijitTreeRow {
-  display: flex;
 }
 body.ttrss_prefs #feedTree .feedParam {
   order: 3;
   margin-right: 4px;
-}
-body.ttrss_prefs #feedTree .dijitTreeContent {
-  display: inline-flex;
-  margin-left: 4px;
-  flex-grow: 2;
-}
-body.ttrss_prefs .dijitDialog #pref-profiles-list .dijitInlineEditBoxDisplayMode {
-  padding: 0;
 }
 body.ttrss_prefs #pref_feeds_errors_btn {
   color: red;
@@ -2026,14 +1995,6 @@ body.ttrss_prefs ul.actions_summary {
   list-style-type: none;
   text-align: right;
 }
-body.ttrss_prefs #filterNewRuleDlg .dijitValidationTextAreaError,
-body.ttrss_main #filterNewRuleDlg .dijitValidationTextAreaError {
-  background: #ffc0c0;
-}
-body.ttrss_prefs #filterNewRuleDlg .dijitValidationTextArea:not(.dijitValidationTextAreaError),
-body.ttrss_main #filterNewRuleDlg .dijitValidationTextArea:not(.dijitValidationTextAreaError) {
-  background: #c0ffc0;
-}
 body.ttrss_prefs fieldset,
 body.ttrss_utility fieldset {
   border-width: 0;
@@ -2072,19 +2033,19 @@ body.ttrss_prefs[hide-filter-rules="true"] ul.actions_summary li:after {
 body.ttrss_prefs[hide-filter-rules="true"] ul.actions_summary li:last-child:after {
   content: " ";
 }
-.flat {
-  /* #feedTree {
-		.dijitTreeContent .dijitInline {
-			vertical-align : baseline;
-		}
-	} */
+.flat label.bookmarklet-button {
+  border: 1px solid #ccc;
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  position: relative;
+  top: 1px;
+}
+.flat label.bookmarklet-button:hover {
+  background-color: #222;
 }
 .flat li {
   padding: 2px;
-}
-.flat .dijitButton i.material-icons {
-  position: relative;
-  top: -1px;
 }
 .flat .tabLabel > i.material-icons {
   position: relative;
@@ -2102,131 +2063,6 @@ body.ttrss_prefs[hide-filter-rules="true"] ul.actions_summary li:last-child:afte
 .flat #filterTree .filterRules li.inverse,
 .flat #filterDlg_Matches span.filterRule.inverse {
   color: red;
-}
-.flat .dijitToolbar {
-  font-size: 13px;
-  font-family: system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  padding: 0;
-}
-.flat .dijitToolbar .dijitTextBox .dijitInputContainer .dijitInputInner {
-  line-height: 10px;
-}
-.flat .dijitToolbar .dijitTextBox .dijitInputContainer .dijitPlaceHolder {
-  line-height: 15px;
-  margin-left: 0;
-}
-.flat .dijitToolbar label {
-  position: relative;
-  top: 2px;
-}
-.flat .dijitAccordionContainer {
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.1);
-}
-.flat .dijitCheckBox.dijitCheckBoxChecked {
-  background-color: #69C671;
-  border-color: #45b74f;
-}
-.flat .dijitMenu .dijitMenuItem .dijitMenuItemLabel {
-  padding: 4px 8px;
-  font-size: 13px;
-  font-family: system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
-}
-.flat .dijitMenu .dijitMenuItem.dijitDisabled:not(.dijitMenuItemSelected) .dijitMenuItemLabel {
-  color: #d29745;
-}
-.flat .dijitMenu .dijitMenuItem td {
-  padding: 0;
-}
-.flat .dijitCheckBox {
-  margin: 1px;
-}
-.flat .dijitCheckBox.dijitCheckBoxChecked:before {
-  font-family: flat-icon;
-  content: "\f00c";
-  color: white;
-}
-.flat .dijitTab,
-.flat .dijitAccordionTitle {
-  font-family: system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
-}
-.flat .dijitTab i.material-icons,
-.flat .dijitAccordionInnerContainer:not(.dijitSelected) i.material-icons {
-  color: #b87d2c;
-}
-.flat .dijitTree {
-  /* .dijitTreeRow .dijitTreeExpando {
-			position : relative;
-			top : -2px;
-		} */
-}
-.flat .dijitTree .dijitTreeRowFlex {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-}
-.flat .dijitTree .dijitTreeRowFlex .dijitTreeIcon {
-  font-size: inherit;
-  height: auto;
-}
-.flat .dijitTree .dijitTreeRowFlex .dijitTreeExpando {
-  height: auto;
-  line-height: 0;
-}
-.flat .dijitTree .dijitFolderClosed,
-.flat .dijitTree .dijitFolderOpened {
-  display: none;
-}
-.flat .dijitTree .dijitTreeRowSelected .filterRules li {
-  color: white;
-}
-.flat .dijitTree .dijitTreeRowSelected .dijitTreeExpando {
-  color: #b87d2c;
-}
-.flat .dijitTree .dijitTreeNode .dijitTreeRow.dijitTreeRowSelected {
-  color: white;
-}
-.flat .dijitTree .dijitTreeRow.filterDisabled {
-  opacity: 0.5;
-}
-.flat .dijitTree .dijitTreeRow.filterDisabled .filterRules {
-  filter: saturate(0%);
-}
-.flat .dijitTree .filterRules {
-  font-size: 12px;
-  line-height: normal;
-  white-space: normal;
-  margin-left: 28px;
-}
-.flat .dijitTree .filterRules li {
-  color: green;
-}
-.flat .dijitTree .dijitTreeContainer {
-  max-width: 100%;
-}
-.flat .dijitTree .dijitTreeRow {
-  overflow: hidden;
-  -moz-user-select: none;
-  user-select: none;
-  text-overflow: ellipsis;
-}
-.flat label.dijitButton {
-  border: 1px solid #ccc;
-  padding: 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  position: relative;
-  top: 1px;
-}
-.flat label.dijitButton:hover {
-  background-color: #222;
-}
-.flat .dijitTree .dijitTreeNode .dijitTreeRow {
-  padding: 4px 0;
-  border-width: 1px;
-  color: #ccc;
-}
-.flat .dijitDialog {
-  width: 600px;
 }
 @font-face {
   font-family: 'Material Icons';
@@ -2457,33 +2293,6 @@ body.flat.ttrss_main #feeds-holder {
   background: #222;
   box-shadow: inset -1px 0 2px -1px #666;
 }
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .counterNode.aux,
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .counterNode.marked,
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .counterNode.published {
-  background: #222;
-  color: #ccc;
-  border-color: #333;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .counterNode.marked {
-  border-color: #b87d2c;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .counterNode.published {
-  border-color: #db8c6f;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .dijitTreeRowSelected {
-  background: #333;
-  border-color: #333 transparent;
-  color: #e6e6e6;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .dijitTreeRowSelected .dijitTreeLabel {
-  text-shadow: none;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow i.icon.icon-inbox {
-  color: #999999;
-}
-body.flat.ttrss_main #feeds-holder #feedTree .dijitTreeRow .loadingNode {
-  filter: invert(1);
-}
 body.flat.ttrss_main #headlines-frame {
   /* .cdm.expanded {
 			background: @default-bg;
@@ -2509,11 +2318,6 @@ body.flat.ttrss_main #headlines-frame .cdm.expandable.Selected > * {
 body.flat.ttrss_main #headlines-frame .hl.active > * img,
 body.flat.ttrss_main #headlines-frame .hl.Selected > * img,
 body.flat.ttrss_main #headlines-frame .cdm.expandable.Selected > * img {
-  filter: invert(1);
-}
-body.flat.ttrss_main #headlines-frame .hl.active .dijitCheckBox,
-body.flat.ttrss_main #headlines-frame .hl.Selected .dijitCheckBox,
-body.flat.ttrss_main #headlines-frame .cdm.expandable.Selected .dijitCheckBox {
   filter: invert(1);
 }
 body.flat.ttrss_main #headlines-frame .hl.Selected.marked i.marked-pic,
@@ -2562,46 +2366,11 @@ body.flat.ttrss_main #headlines-frame .cdm .footer {
 body.flat.ttrss_main #headlines-frame .cdm-image-preview {
   filter: brightness(0.85);
 }
-body.flat.ttrss_main #headlines-frame .left i.material-icons,
-body.flat.ttrss_main #headlines-frame .left .dijitCheckBox {
+body.flat.ttrss_main #headlines-frame .left i.material-icons {
   opacity: 0.7;
-}
-body.flat.ttrss_main .dijitToolbar .dijitSelect .dijitButtonContents,
-body.flat.ttrss_main .dijitToolbar .dijitSelect .dijitButtonNode {
-  transition: background-color 0.3s linear;
-}
-body.flat.ttrss_main .dijitToolbar .dijitSelect:not(.dijitHover) .dijitButtonContents,
-body.flat.ttrss_main .dijitToolbar .dijitSelect:not(.dijitHover) .dijitButtonNode {
-  background-color: #222;
-}
-body.flat.ttrss_main .dijitSplitterHover {
-  background-color: rgba(255, 255, 255, 0.25);
-}
-body.flat.ttrss_main .dijitCheckBox:not(.dijitChecked):before {
-  color: #999999;
-  background: #222;
 }
 body.flat.ttrss_main .text-muted {
   color: #999999;
-}
-body.flat.ttrss_main .dijitAccordionInnerContainerSelected .dijitAccordionTitle {
-  color: white;
-}
-body.flat.ttrss_main .dijitDialog .dijitDialogPaneContent {
-  background: #222;
-}
-body.flat.ttrss_main .dijitTab:not(.dijitTabChecked) {
-  background: #222;
-}
-body.flat.ttrss_main .dijitTab.dijitTabChecked.dijitTabHover {
-  color: #e6e6e6;
-}
-body.flat.ttrss_main label.dijitButton {
-  border: 1px solid #666;
-}
-body.flat.ttrss_main label.dijitButton:hover {
-  border-color: #2f2f2f;
-  background-color: #333;
 }
 body.flat.ttrss_main textarea {
   color: #e6e6e6;
@@ -2612,9 +2381,6 @@ body.flat.ttrss_main code {
 body.flat.ttrss_main .panel {
   background-color: #222;
   border-color: #666;
-}
-body.flat.ttrss_main .dijitDialog .panel {
-  background-color: #333;
 }
 body.flat.ttrss_main #headlines-frame blockquote,
 body.flat.ttrss_main #content-insert blockquote {
@@ -2665,13 +2431,4 @@ body.flat.ttrss_main .alert.alert-info {
 body.flat.ttrss_main .alert.alert-danger {
   color: #b94a48;
   border-color: #702c2b;
-}
-body.flat.ttrss_main #filterNewRuleDlg .dijitValidationTextAreaError {
-  background: #503030;
-}
-body.flat.ttrss_main #filterNewRuleDlg .dijitValidationTextArea:not(.dijitValidationTextAreaError) {
-  background: #305030;
-}
-body.flat.ttrss_main .dijitDialog #feed_add_spinner {
-  filter: invert(1);
 }
