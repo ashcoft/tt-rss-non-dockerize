@@ -959,7 +959,7 @@ class Pref_Feeds extends Handler_Protected {
 			->find_array());
 	}
 
-	static function remove_feed(int $id, int $owner_uid, bool $purge_articles = false): void {
+	public static function remove_feed(int $id, int $owner_uid, bool $purge_articles = false): void {
 
 		if (PluginHost::getInstance()->run_hooks_until(PluginHost::HOOK_UNSUBSCRIBE_FEED, true, $id, $owner_uid))
 			return;
