@@ -26,6 +26,32 @@ interface Bridge {
 
 type AnyRecord = Record<string, unknown>;
 
+/**
+ * The subset of `App.dialogOf(node)` plugin markup relied on. The Dojo client
+ * returned the enclosing `dijit.Dialog`; here the handle talks to whichever Vue
+ * dialog hosts the markup.
+ */
+export interface LegacyDialogHandle {
+  /** Ask the hosting dialog to close. */
+  hide: () => void;
+  /** Enable or disable the field named by the checkbox's `data-control-for`. */
+  toggleField: (checkbox: unknown) => void;
+}
+
+interface NodeLike {
+  closest?: (selector: string) => NodeLike | null;
+  querySelector?: (selector: string) => NodeLike | null;
+  dispatchEvent?: (event: unknown) => boolean;
+  getAttribute?: (name: string) => string | null;
+  checked?: boolean;
+  disabled?: boolean;
+}
+
+/** Event the Vue dialogs listen for to close themselves. */
+export const PLUGIN_DIALOG_CLOSE_EVENT = 'plugin-dialog-close';
+
+const DIALOG_SELECTOR = '[role="dialog"], .v-overlay__content, dialog';
+
 let bridge: Bridge | null = null;
 let initParams: AnyRecord = {};
 const unreadByFeed = new Map<number, number>();
@@ -50,6 +76,35 @@ function legacyNamespace(name: 'Headlines' | 'Feeds' | 'Article' | 'Notify' | 'x
   return scope[name] as AnyRecord;
 }
 
+/**
+ * Stand-in for the Dojo `App.dialogOf(node)`.
+ *
+ * Plugin markup calls it from inline handlers (`App.dialogOf(this).hide()`) and
+ * plugin JS calls it directly. There is no Dijit dialog any more, so the handle
+ * asks the enclosing Vue dialog to close through a bubbling event, and toggles
+ * the field a batch checkbox controls.
+ */
+export function dialogOf(node: unknown): LegacyDialogHandle {
+  const element = (node ?? null) as NodeLike | null;
+  const dialog = element?.closest?.(DIALOG_SELECTOR) ?? null;
+
+  return {
+    hide: () => {
+      const source = element ?? dialog;
+      source?.dispatchEvent?.(new CustomEvent(PLUGIN_DIALOG_CLOSE_EVENT, { bubbles: true }));
+    },
+    toggleField: (checkbox: unknown) => {
+      const box = (checkbox ?? null) as NodeLike | null;
+      const name = box?.getAttribute?.('data-control-for');
+      if (!box || !name) return;
+
+      const scope = dialog ?? null;
+      const field = scope?.querySelector?.(`[name="${name}"]`) ?? null;
+      if (field) field.disabled = !box.checked;
+    },
+  };
+}
+
 /** Point the placeholders at the running app. Safe to call more than once. */
 export function installLegacyPluginBridge(next: Bridge): void {
   bridge = next;
@@ -69,6 +124,7 @@ export function installLegacyPluginBridge(next: Bridge): void {
     ...params,
   });
   app.updateTitle = () => {};
+  app.dialogOf = dialogOf;
 
   const headlines = legacyNamespace('Headlines');
   headlines.headlines = headlines.headlines ?? {};
