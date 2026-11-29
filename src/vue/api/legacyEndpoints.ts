@@ -1720,10 +1720,13 @@ const PLUGIN_HANDLER_ATTR =
  *
  * Only `Plugins.<Class>.<method>()` calls can be forwarded to `PluginHandler`;
  * calls that need arguments relied on the plugin's deleted JS to build the
- * request, so they are left alone and do nothing. Sanitising is not this
- * function's job: `PluginSurface` runs DOMPurify over the result, which removes
- * every inline handler, so no regex strip here (CodeQL flags those as
- * incomplete sanitization).
+ * request, so they are left alone and do nothing.
+ *
+ * @remarks SECURITY: this function rewrites, it does not sanitize. Every caller
+ * must pass the result through DOMPurify before rendering, which is what removes
+ * the remaining inline handlers. The only caller is `PluginSurface`, which
+ * sanitizes immediately; a regex strip here would be an incomplete sanitizer
+ * (CodeQL js/incomplete-multi-character-sanitization).
  */
 export function preparePluginSurfaceHtml(html: string): string {
   if (!html) return '';
