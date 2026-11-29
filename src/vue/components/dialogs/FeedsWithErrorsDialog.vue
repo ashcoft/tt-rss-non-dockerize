@@ -34,32 +34,45 @@
         </v-alert>
 
         <v-list v-else density="compact" class="error-feeds-list">
-          <v-list-item v-for="feed in feeds" :key="feed.id">
-            <v-list-item-title>{{ feed.title || feed.feed_url }}</v-list-item-title>
+          <v-list-item
+            v-for="feed in feeds"
+            :key="feed.id"
+            title="Click to edit feed"
+            class="error-feed-row"
+            @click="emit('edit', feed.id)"
+          >
+            <v-list-item-title class="feed-title">{{ feed.title || feed.feed_url }}</v-list-item-title>
             <v-list-item-subtitle class="error-message">{{ feed.last_error }}</v-list-item-subtitle>
             <v-list-item-subtitle>{{ feed.feed_url }}</v-list-item-subtitle>
 
             <template #append>
               <v-btn
+                icon="mdi-pencil-outline"
+                size="small"
+                variant="text"
+                title="Edit feed"
+                @click.stop="emit('edit', feed.id)"
+              />
+              <v-btn
                 icon="mdi-open-in-app"
                 size="small"
                 variant="text"
                 title="Open feed"
-                @click="emit('select', feed.id)"
+                @click.stop="emit('select', feed.id)"
               />
               <v-btn
                 icon="mdi-bug-outline"
                 size="small"
                 variant="text"
                 title="Debug feed update"
-                @click="emit('debug', feed.id)"
+                @click.stop="emit('debug', feed.id)"
               />
               <v-btn
                 icon="mdi-delete-outline"
                 size="small"
                 variant="text"
                 title="Unsubscribe"
-                @click="confirmRemove(feed)"
+                @click.stop="confirmRemove(feed)"
               />
             </template>
           </v-list-item>
@@ -99,6 +112,7 @@ defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
   (e: 'select', feedId: number): void;
+  (e: 'edit', feedId: number): void;
   (e: 'debug', feedId: number): void;
   (e: 'changed'): void;
 }>();
@@ -168,5 +182,14 @@ const removePending = async () => {
   color: rgb(var(--v-theme-error));
   opacity: 1;
   white-space: normal;
+}
+
+/* Rows are clickable: the legacy dialog opened the feed editor from the title. */
+.error-feed-row {
+  cursor: pointer;
+}
+
+.error-feed-row:hover .feed-title {
+  text-decoration: underline;
 }
 </style>

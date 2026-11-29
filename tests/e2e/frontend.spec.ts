@@ -454,8 +454,12 @@ test.describe('Vue front-end', () => {
     // seed.sql marks feed 1 with this update error.
     await expect(dialog).toContainText('HTTP 404 Not Found');
 
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await expect(dialog).toBeHidden();
+    // Rows open the feed editor, like the legacy dialog's title link did.
+    await dialog.getByRole('listitem').first().click();
+    const editor = page.getByRole('dialog').filter({ hasText: 'Hacker News' });
+    await expect(editor).toBeVisible();
+    await expect(editor.getByLabel('Feed URL')).toHaveValue(/hnrss\.org/);
+    await editor.getByRole('button', { name: 'Close' }).click();
   });
 
   test('marks the articles below one as read', async ({ page }) => {

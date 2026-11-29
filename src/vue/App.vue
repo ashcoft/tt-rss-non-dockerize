@@ -202,6 +202,7 @@
     <FeedsWithErrorsDialog
       v-model="feedsWithErrorsOpen"
       @select="openFeedWithError"
+      @edit="editFeedWithError"
       @debug="debugFeedUpdate"
       @changed="handleFeedsChanged"
     />
@@ -1217,6 +1218,12 @@ const debugFeedUpdate = (feedIdArg?: number) => {
 const openFeedWithError = async (feedId: number) => {
   feedsWithErrorsOpen.value = false;
   await handleFeedSelect(feedId, false);
+};
+
+/** Edit a feed picked in the update-errors dialog (legacy: the title was a link). */
+const editFeedWithError = (feedId: number) => {
+  feedsWithErrorsOpen.value = false;
+  openFeedsDialog('edit', feedId);
 };
 
 /** A feed was unsubscribed from the update-errors dialog; refresh the tree and list. */
