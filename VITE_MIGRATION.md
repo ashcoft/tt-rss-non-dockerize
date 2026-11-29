@@ -257,8 +257,9 @@ Other parity work in the same pass:
   version, the latest release and the local-plugin update list. The main page
   shows a dismissible banner when either is available, the toolbar's plugin
   icon opens Preferences → Plugins, and the admin Preferences dialog has an
-  Updates tab with "Check again" and "Update local plugins". Core releases are
-  still installed by the deployment pipeline/CLI; the UI only reports them.
+  Updates tab with "Check again", "Update local plugins" and an in-app core
+  update with optional backup. Command-line and deployment-pipeline updates
+  remain supported.
 - **Remaining hotkeys.** `next_article_or_scroll`, page/line scrolling,
   `toggle_expand`, `article_span_grid` and `cat_toggle_collapse` now do work
   instead of being no-ops; `toggle_full_text` fetches the full article through
