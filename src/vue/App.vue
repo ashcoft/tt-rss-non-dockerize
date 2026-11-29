@@ -47,7 +47,7 @@
         />
       </aside>
       <div
-        v-if="!feedsStore.wideScreen && !feedsStore.combinedMode"
+        v-if="!treeIsDrawer"
         class="sidebar-splitter"
         id="feeds-holder_splitter"
         title="Resize feed tree"
@@ -377,11 +377,17 @@ const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
 const ARTICLE_HEIGHT_KEY = 'ttrss.articleHeight';
 const sidebarWidth = ref(Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || 0);
 const articleHeight = ref(Number(localStorage.getItem(ARTICLE_HEIGHT_KEY)) || 0);
+
+/**
+ * Wide-screen mode hides the tree behind a drawer. Combined mode always keeps it
+ * in flow, so it wins when both preferences are on.
+ */
+const treeIsDrawer = computed(() => feedsStore.wideScreen && !feedsStore.combinedMode);
+
 const sidebarStyle = computed(() => {
-  // In widescreen/combined mode the tree is a fixed drawer, so let the drawer
-  // CSS choose its width; reusing the in-flow splitter width makes it jump
-  // when the mode is toggled.
-  if (feedsStore.wideScreen || feedsStore.combinedMode) return {};
+  // A drawer chooses its own width; reusing the in-flow splitter width makes it
+  // jump when the mode is toggled.
+  if (treeIsDrawer.value) return {};
   return sidebarWidth.value > 0
     ? { flexBasis: `${sidebarWidth.value}px`, width: `${sidebarWidth.value}px` }
     : {};
@@ -390,7 +396,7 @@ const sidebarStyle = computed(() => {
 // Switching between the in-flow tree and the drawer must not leave the drawer
 // open behind the content.
 watch(
-  () => [feedsStore.wideScreen, feedsStore.combinedMode] as const,
+  treeIsDrawer,
   () => { sidebarOpen.value = false; },
   { flush: 'sync' }
 );
@@ -399,9 +405,9 @@ const articleStyle = computed(() =>
 );
 
 const startSidebarResize = (event: PointerEvent) => {
-  // The tree is a drawer in widescreen/combined mode, so there is no splitter
-  // to drag even if a stale overlay or theme rule leaves one visible.
-  if (feedsStore.wideScreen || feedsStore.combinedMode) return;
+  // A drawer has no splitter to drag, even if a stale overlay or theme rule
+  // leaves one visible.
+  if (treeIsDrawer.value) return;
 
   event.preventDefault();
   const startX = event.clientX;
@@ -1830,15 +1836,16 @@ body.flat.ttrss_index #main {
   background: rgb(var(--v-theme-surface));
 }
 
-/* WIDESCREEN_MODE and combined mode both read as a single column, so the tree
-   starts hidden and the header toggle opens it as a drawer; the feed list is
-   never lost. */
+/* WIDESCREEN_MODE reads as a single column, so the tree starts hidden and the
+   header toggle opens it as a drawer; the feed list is never lost. Combined
+   mode always keeps the in-flow tree, so it overrides the drawer layout and the
+   feed list stays visible next to the combined list. */
 @media (min-width: 901px) {
-  :is(.wide-screen, .combined-mode) .sidebar:not(.open) {
+  .wide-screen:not(.combined-mode) .sidebar:not(.open) {
     display: none !important;
   }
 
-  :is(.wide-screen, .combined-mode) .sidebar.open {
+  .wide-screen:not(.combined-mode) .sidebar.open {
     display: block;
     position: fixed;
     top: var(--app-header-height, 44px);
@@ -1850,15 +1857,15 @@ body.flat.ttrss_index #main {
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.2);
   }
 
-  :is(.wide-screen, .combined-mode) .nav-toggle {
+  .wide-screen:not(.combined-mode) .nav-toggle {
     display: inline-flex;
   }
 
-  :is(.wide-screen, .combined-mode) .sidebar-splitter {
+  .wide-screen:not(.combined-mode) .sidebar-splitter {
     display: none !important;
   }
 
-  :is(.wide-screen, .combined-mode) .sidebar-scrim {
+  .wide-screen:not(.combined-mode) .sidebar-scrim {
     display: block;
     position: fixed;
     inset: var(--app-header-height, 44px) 0 0 0;

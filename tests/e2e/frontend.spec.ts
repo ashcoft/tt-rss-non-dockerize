@@ -400,6 +400,11 @@ test.describe('Vue front-end', () => {
     await expect(page.locator('.headline-content')).toHaveCount(count);
     await expect(page.locator('.headline-feed-label').first()).toBeVisible();
 
+    // Combined mode keeps the feed tree in flow next to the list: neither the
+    // tree nor its splitter may collapse into a closed drawer.
+    await expect(page.locator('#feeds-holder')).toBeVisible();
+    await expect(page.locator('#feeds-holder_splitter')).toBeVisible();
+
     // Turn it back off: it is a persisted preference, so leaving it on would
     // change the layout for later tests.
     await page.locator('.toolbar-right button').last().click();
@@ -764,6 +769,18 @@ test.describe('Vue front-end', () => {
 
     if ((await app.getAttribute('class') ?? '').includes('wide-screen')) {
       await toggleWidescreen();
+    }
+
+    // Combined mode keeps the tree in flow, so it overrides the widescreen
+    // drawer; clear it in case an earlier run left the preference on.
+    if ((await app.getAttribute('class') ?? '').includes('combined-mode')) {
+      await page.locator('.toolbar-right button').last().click();
+      await page
+        .locator('.v-overlay-container .v-list-item')
+        .filter({ hasText: 'Toggle combined mode' })
+        .first()
+        .click();
+      await page.waitForTimeout(500);
     }
 
     await toggleWidescreen();
