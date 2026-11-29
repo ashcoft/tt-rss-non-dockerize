@@ -29,7 +29,11 @@ class LoginChallenge {
                 return max(self::MIN_BITS, min(self::MAX_BITS, $bits));
         }
 
-        /** Issue a new challenge and return it to the browser. */
+        /**
+         * Issue a new challenge and return it to the browser.
+         *
+         * @return array{challenge: string, difficulty: int, algorithm: string, expires_in: int}
+         */
         static function issue(): array {
                 self::ensure_session();
                 $now = time();

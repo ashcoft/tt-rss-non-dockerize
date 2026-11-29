@@ -35,6 +35,7 @@ class AltchaChallenge {
                 return $key;
         }
 
+        /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
         static function create(): array {
                 $salt = bin2hex(random_bytes(16));
                 $number = random_int(1000, self::MAX_NUMBER);

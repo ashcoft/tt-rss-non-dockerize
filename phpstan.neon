@@ -15,6 +15,8 @@ parameters:
         - tests_functional
         - tests_integration
         - vendor
-        # themes/feedly/vendor is a symlink to the top-level vendor directory.
-        - themes/*/vendor
+        # The Feedly theme links the top-level lib/vendor directories, so
+        # PHPStan would otherwise analyse the same legacy code twice.
+        - themes/feedly/lib
+        - themes/feedly/vendor
         - rector.php
