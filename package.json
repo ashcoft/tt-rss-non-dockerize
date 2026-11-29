@@ -39,7 +39,7 @@
     "@openrouter/sdk": "^1.5.107",
     "@types/dompurify": "^3.0.5",
     "altcha": "^3.7.0",
-    "dompurify": "^3.4.16",
+    "dompurify": "^3.5.0",
     "pinia": "^4.1.0",
     "vue": "^3.5.43",
     "vuetify": "^4.3.1"
