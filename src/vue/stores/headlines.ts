@@ -745,6 +745,11 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   function reset() {
+    // Discard any load still in flight; its finally blocks see the newer
+    // sequence and leave the flags alone, so clear them here.
+    loadSequence++;
+    loading.value = false;
+    loadingMore.value = false;
     headlines.value = [];
     selectedArticle.value = null;
     error.value = null;

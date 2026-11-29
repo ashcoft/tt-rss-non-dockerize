@@ -1267,6 +1267,29 @@ test('uploadFeedIcon surfaces a too-large result code', async () => {
   assert.equal(result.rc, endpoints.ICON_FILE_TOO_LARGE);
 });
 
+test('removeFeed unsubscribes by default and purges only when asked', async () => {
+  installGlobals();
+  const calls = stubFetch([{ text: '' }, { text: '' }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await endpoints.removeFeed(backend, 7);
+
+  // Parsed rather than substring-matched: "purge=00" would also satisfy
+  // includes('purge=0') while PHP reads it as a truthy string.
+  const unsubscribe = new URLSearchParams(calls[0].body);
+  assert.equal(unsubscribe.get('method'), 'remove');
+  assert.equal(unsubscribe.get('ids'), '7');
+  // Unsubscribing keeps starred articles in Archived: no purge.
+  assert.equal(unsubscribe.get('purge'), '0');
+
+  await endpoints.removeFeed(backend, 8, true);
+
+  const purge = new URLSearchParams(calls[1].body);
+  assert.equal(purge.get('ids'), '8');
+  assert.equal(purge.get('purge'), '1');
+});
+
 test('removeFeedIcon calls removeIcon for the feed', async () => {
   installGlobals();
   const calls = stubFetch([{ text: '' }]);
