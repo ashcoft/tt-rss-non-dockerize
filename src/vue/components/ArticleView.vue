@@ -413,12 +413,12 @@ const sanitizedContent = computed(() => {
         <v-card-title>{{ pluginDialog?.title || 'Plugin' }}</v-card-title>
         <v-card-text>
           <div
-            class="plugin-dialog-body"
-            v-html="sanitizedPluginHtml"
             tabindex="-1"
             @click="onPluginDialogClick"
             @keydown.enter="onPluginDialogClick"
-          ></div>
+          >
+            <div class="plugin-dialog-body" v-html="sanitizedPluginHtml"></div>
+          </div>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
