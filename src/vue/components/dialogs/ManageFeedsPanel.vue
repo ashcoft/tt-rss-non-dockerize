@@ -100,7 +100,12 @@
             />
             <template v-if="editDetails">
               <v-text-field v-model="editDetails.title" label="Title" />
-              <v-text-field v-model="editDetails.site_url" label="Site URL" />
+              <v-text-field
+                v-model="editDetails.feed_url"
+                label="Feed URL"
+                placeholder="https://example.com/feed.xml"
+                prepend-inner-icon="mdi-rss"
+              />
               <v-alert
                 v-if="!editDetails.feed_url"
                 type="warning"
@@ -112,8 +117,9 @@
                 <a :href="rssFinderLink(editDetails.site_url)" target="_blank" rel="noopener noreferrer">
                   Build one on rss.dony.me
                 </a>
-                and paste the result into Add Feed.
+                and paste the result into the Feed URL field above.
               </v-alert>
+              <v-text-field v-model="editDetails.site_url" label="Site URL" />
               <div class="d-flex align-center ga-3 mb-3">
                 <v-avatar size="40" rounded>
                   <v-img v-if="iconPreviewUrl" :src="iconPreviewUrl" alt="Feed icon" />
