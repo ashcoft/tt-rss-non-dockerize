@@ -56,7 +56,7 @@
         aria-label="Resize feed tree"
         :aria-valuemin="sidebarBounds.min"
         :aria-valuemax="sidebarBounds.max"
-        :aria-valuenow="sidebarWidth || undefined"
+        :aria-valuenow="sidebarWidth || measuredSidebarWidth || undefined"
         tabindex="0"
         title="Drag or use the arrow keys to resize the feed tree; double-click resets"
         @pointerdown="startSidebarResize"
@@ -183,7 +183,7 @@
           aria-label="Resize article pane"
           :aria-valuemin="articleBounds.min"
           :aria-valuemax="articleBounds.max"
-          :aria-valuenow="articleHeight || undefined"
+          :aria-valuenow="articleHeight || measuredArticleHeight || undefined"
           tabindex="0"
           title="Drag or use the arrow keys to resize the article pane; double-click resets"
           @pointerdown="startArticleResize"
@@ -415,21 +415,38 @@ const ARTICLE_MIN_HEIGHT = 150;
 const sidebarWidth = ref(Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || 0);
 const articleHeight = ref(Number(localStorage.getItem(ARTICLE_HEIGHT_KEY)) || 0);
 
+// The bounds depend on the viewport, and window.innerWidth is not reactive, so
+// the size is tracked in refs that the resize listener refreshes.
+const windowWidth = ref(window.innerWidth);
+const windowHeight = ref(window.innerHeight);
+
+/** Size measured from the DOM, for the ARIA value before anything is stored. */
+const measuredSidebarWidth = ref(0);
+const measuredArticleHeight = ref(0);
+
 const sidebarBounds = computed<PaneBounds>(() => ({
   min: SIDEBAR_BOUNDS.min,
-  max: Math.min(window.innerWidth * 0.5, SIDEBAR_BOUNDS.max),
+  max: Math.min(windowWidth.value * 0.5, SIDEBAR_BOUNDS.max),
 }));
 
 const articleBounds = computed<PaneBounds>(() => ({
   min: ARTICLE_MIN_HEIGHT,
-  max: Math.max(ARTICLE_MIN_HEIGHT, window.innerHeight - ARTICLE_MIN_HEIGHT),
+  max: Math.max(ARTICLE_MIN_HEIGHT, windowHeight.value - ARTICLE_MIN_HEIGHT),
 }));
 
-/** Width the drag starts from when nothing has been dragged yet. */
-const currentSidebarWidth = (): number =>
-  sidebarWidth.value ||
-  Math.round(document.querySelector<HTMLElement>('.sidebar')?.getBoundingClientRect().width ?? 0) ||
-  300;
+/** Viewport and pane sizes change with the window; re-read them together. */
+const measurePanes = (): void => {
+  windowWidth.value = window.innerWidth;
+  windowHeight.value = window.innerHeight;
+  measuredSidebarWidth.value = Math.round(
+    document.getElementById('feeds-holder')?.getBoundingClientRect().width ?? 0);
+  measuredArticleHeight.value = Math.round(
+    document.getElementById('content-insert')?.getBoundingClientRect().height ?? 0);
+};
+
+/** Size the drag starts from when nothing has been dragged yet. */
+const currentSidebarWidth = (): number => sidebarWidth.value || measuredSidebarWidth.value || 300;
+const currentArticleHeight = (): number => articleHeight.value || measuredArticleHeight.value || 400;
 
 const setSidebarWidth = (width: number, persist = true): void => {
   sidebarWidth.value = clampPaneSize(width, sidebarBounds.value);
@@ -447,16 +464,18 @@ const onSidebarSplitterKey = (event: KeyboardEvent): void => {
     currentSidebarWidth(), event.key, event.shiftKey, sidebarBounds.value, 'vertical');
   if (next === null) return;
   event.preventDefault();
+  // The reading shortcuts listen on document and do not check defaultPrevented.
+  event.stopPropagation();
   setSidebarWidth(next);
 };
 
 const onArticleSplitterKey = (event: KeyboardEvent): void => {
-  const current = articleHeight.value ||
-    Math.round(document.querySelector<HTMLElement>('.article-panel')?.getBoundingClientRect().height ?? 0);
   const next = keyboardPaneSize(
-    current, event.key, event.shiftKey, articleBounds.value, 'horizontal');
+    currentArticleHeight(), event.key, event.shiftKey, articleBounds.value, 'horizontal');
   if (next === null) return;
   event.preventDefault();
+  // ArrowUp/ArrowDown are also "previous/next article" in the reading shortcuts.
+  event.stopPropagation();
   setArticleHeight(next);
 };
 
@@ -505,11 +524,15 @@ const startSidebarResize = (event: PointerEvent) => {
   event.preventDefault();
   const startX = event.clientX;
   const startWidth = currentSidebarWidth();
+  let dragged = false;
   const onMove = (moveEvent: PointerEvent) => {
+    dragged = true;
     setSidebarWidth(startWidth + moveEvent.clientX - startX, false);
   };
   const onUp = () => {
-    setSidebarWidth(sidebarWidth.value);
+    // A click without a drag keeps the current size instead of clamping zero
+    // down to the minimum.
+    if (dragged) setSidebarWidth(sidebarWidth.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
   };
@@ -520,15 +543,14 @@ const startSidebarResize = (event: PointerEvent) => {
 const startArticleResize = (event: PointerEvent) => {
   event.preventDefault();
   const startY = event.clientY;
-  const startHeight =
-    articleHeight.value ||
-    document.querySelector<HTMLElement>('.article-panel')?.getBoundingClientRect().height ||
-    400;
+  const startHeight = currentArticleHeight();
+  let dragged = false;
   const onMove = (moveEvent: PointerEvent) => {
+    dragged = true;
     setArticleHeight(startHeight - (moveEvent.clientY - startY), false);
   };
   const onUp = () => {
-    setArticleHeight(articleHeight.value);
+    if (dragged) setArticleHeight(articleHeight.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
   };
@@ -1027,6 +1049,11 @@ let suppressReconcile = false;
 
 const isNarrowLayout = () =>
   typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches;
+
+const onWindowResize = (): void => {
+  reconcileOverlayHistory();
+  measurePanes();
+};
 
 const reconcileOverlayHistory = () => {
   if (typeof window === 'undefined' || suppressReconcile) return;
@@ -1734,8 +1761,10 @@ watch(
 watch(
   () => (feedsStore.combinedMode ? null : headlinesStore.selectedArticle?.id ?? null),
   async (id) => {
-    if (id === null || !isNarrow.value) return;
     await nextTick();
+    // The pane has just mounted (or unmounted), so its height changed.
+    measurePanes();
+    if (id === null || !isNarrow.value) return;
     articlePanelRef.value?.focus();
   }
 );
@@ -1780,7 +1809,10 @@ onMounted(async () => {
   }
 
   window.addEventListener('popstate', onOverlayPopState);
-  window.addEventListener('resize', reconcileOverlayHistory);
+  window.addEventListener('resize', onWindowResize);
+  // The handles announce the measured size until one is stored.
+  await nextTick();
+  measurePanes();
 });
 
 onUnmounted(() => {
@@ -1788,7 +1820,7 @@ onUnmounted(() => {
   headerObserver?.disconnect();
   stopPolling();
   window.removeEventListener('popstate', onOverlayPopState);
-  window.removeEventListener('resize', reconcileOverlayHistory);
+  window.removeEventListener('resize', onWindowResize);
 });
 </script>
 
