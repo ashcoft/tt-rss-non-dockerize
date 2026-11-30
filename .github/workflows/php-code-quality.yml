@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
   # Allow other workflows (e.g. Publish) to invoke this one.
   workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 
 env:
@@ -98,8 +101,12 @@ jobs:
         phpunit --no-configuration --bootstrap tests/MockedDepsBootstrap.php tests/mocked/
 
     - name: Upload coverage to Codecov
-      if: matrix.php == '8.4'
-      uses: codecov/codecov-action@v5
+      # Upload the report whenever the coverage run produced one, even if the
+      # mocked-dependency step after it failed. Public repositories can upload
+      # from fork PRs without a token; the token is needed for protected
+      # branches such as main.
+      if: ${{ !cancelled() && matrix.php == '8.4' && hashFiles('coverage.xml') != '' }}
+      uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: coverage.xml
