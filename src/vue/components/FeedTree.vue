@@ -69,12 +69,14 @@
         :value="'cat-' + category.id"
       >
         <template #activator="{ props }">
-          <!-- Clicking the category row selects it (is_cat=1); the group toggle
-               is handled by v-list-group's own activator binding. -->
+          <!-- On a phone the tree is a drawer, so tapping a category reveals
+               its feeds instead of selecting it and closing the drawer. On
+               wider screens the row both selects the category and toggles the
+               group. -->
           <v-list-item
             v-bind="props"
             :title="category.title"
-            @click="handleSelect('cat-' + category.id)"
+            @click="handleCategoryClick(category.id)"
             @contextmenu.prevent="contextMenuKey = 'cat-' + category.id"
           >
             <v-menu
@@ -91,8 +93,8 @@
               </v-list>
             </v-menu>
             <template #prepend>
-              <!-- Clicking the +/- control should also select the category so
-                   its articles load, not just expand the group. -->
+              <!-- The +/- control expands the group; on wide screens it also
+                   selects the category so its articles load. -->
               <v-icon @click.stop="handleCategoryIconClick(category.id)">
                 {{ groupIcon('cat-' + category.id) }}
               </v-icon>
@@ -332,6 +334,8 @@ interface Props {
   sortByUnread?: boolean;
   /** Feed currently loading headlines, shown with a spinner. */
   loadingFeedId?: number | null;
+  /** Narrow (phone) layout, where the tree is a drawer. */
+  narrow?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -343,7 +347,8 @@ const props = withDefaults(defineProps<Props>(), {
   specialAuxCounters: () => ({}),
   hideReadShowsSpecial: true,
   sortByUnread: false,
-  loadingFeedId: null
+  loadingFeedId: null,
+  narrow: false
 });
 
 const emit = defineEmits<{
@@ -398,12 +403,22 @@ const toggleCategory = (categoryId: number) => {
     : [...openedGroups.value, key];
 };
 
-/** Opening a category through its +/- control also selects it. */
+/** Opening a category through its +/- control also selects it on wide screens. */
 const handleCategoryIconClick = (categoryId: number) => {
   const key = `cat-${categoryId}`;
   const opening = !openedGroups.value.includes(key);
   toggleCategory(categoryId);
-  if (opening) handleSelect(key);
+  if (opening && !props.narrow) handleSelect(key);
+};
+
+/**
+ * A category row click. v-list-group already toggles the group, so on a phone
+ * this must not also select the category: that closes the drawer and jumps to
+ * the headlines before the feeds can be reached.
+ */
+const handleCategoryClick = (categoryId: number) => {
+  if (props.narrow) return;
+  handleSelect(`cat-${categoryId}`);
 };
 
 defineExpose({ toggleCategory });

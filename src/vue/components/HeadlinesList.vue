@@ -1471,10 +1471,12 @@ const sanitize = (html: string): string =>
   text-decoration: underline;
 }
 
-/* Grid view: tile the inline articles on wide screens (combined mode only). */
+/* Grid view: tile the inline articles on wide screens (combined mode only).
+   The track floor must not exceed the container, or a phone-sized pane gets a
+   520px column and the cards are clipped past the right edge. */
 .headlines-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
   gap: 12px;
   padding: 12px;
 }
