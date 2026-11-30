@@ -472,14 +472,20 @@ function adaptPluginButtons(html: string): AdaptedPluginButton[] {
   return buttons;
 }
 
-/** Decode the handful of entities the backend emits inside `<option>`. */
+/**
+ * Decode the handful of entities the backend emits inside `<option>`.
+ *
+ * The ampersand is unescaped last: doing it first turns `&amp;lt;` into `&lt;`
+ * and then `<`, which unescapes the same input twice and lets markup through
+ * (CodeQL js/double-escaping).
+ */
 function decodeOptionText(text: string): string {
   return text
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&#x27;/gi, "'");
+    .replace(/&#0?39;|&#x27;/gi, "'")
+    .replaceAll('&amp;', '&');
 }
 
 /**
@@ -496,7 +502,10 @@ function adaptPluginSelectMenu(html: string): AdaptedPluginSelectItem[] {
     const attrs = match[1];
     const valueMatch = /\bvalue\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs);
     const value = valueMatch ? (valueMatch[2] ?? valueMatch[3] ?? '') : '';
-    const title = decodeOptionText(match[2].replace(/<[^>]*>/g, '').trim());
+    // The label is rendered through Vue text interpolation, which escapes it;
+    // stripping tags with a regex here would only pretend to sanitize (CodeQL
+    // js/incomplete-multi-character-sanitization).
+    const title = decodeOptionText(match[2].trim());
 
     if (value === '') {
       items.push({ value: '', title, separator: true });
@@ -1706,19 +1715,23 @@ const PLUGIN_HANDLER_ATTR =
   /onclick=(["'])\s*(?:return\s+)?Plugins\.(\w+)\.(\w+)\(\s*\)\s*;?\s*\1/gi;
 
 /**
- * Rewrite a plugin's inline handler into data attributes the Vue host can
- * dispatch, and strip every other inline event handler.
+ * Rewrite a plugin's no-argument inline handler into data attributes the Vue
+ * host can dispatch.
  *
- * Only no-argument `Plugins.<Class>.<method>()` calls can be forwarded to
- * `PluginHandler`; calls that need arguments relied on the plugin's deleted JS
- * to build the request, so their onclick is removed rather than run.
+ * Only `Plugins.<Class>.<method>()` calls can be forwarded to `PluginHandler`;
+ * calls that need arguments relied on the plugin's deleted JS to build the
+ * request, so they are left alone and do nothing.
+ *
+ * @remarks SECURITY: this function rewrites, it does not sanitize. Every caller
+ * must pass the result through DOMPurify before rendering, which is what removes
+ * the remaining inline handlers. The only caller is `PluginSurface`, which
+ * sanitizes immediately; a regex strip here would be an incomplete sanitizer
+ * (CodeQL js/incomplete-multi-character-sanitization).
  */
 export function preparePluginSurfaceHtml(html: string): string {
   if (!html) return '';
 
-  return html
-    .replace(PLUGIN_HANDLER_ATTR, 'data-plugin="$2" data-method="$3"')
-    .replace(/\son[a-z]+=("[^"]*"|'[^']*')/gi, '');
+  return html.replace(PLUGIN_HANDLER_ATTR, 'data-plugin="$2" data-method="$3"');
 }
 
 // ============================================

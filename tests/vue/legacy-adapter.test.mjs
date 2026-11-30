@@ -1562,15 +1562,24 @@ test('preparePluginSurfaceHtml forwards no-argument handlers as data attributes'
   );
 });
 
-test('preparePluginSurfaceHtml strips handlers that need arguments and other inline events', () => {
+test('preparePluginSurfaceHtml only rewrites forwardable handlers', () => {
+  // Calls that need arguments cannot be forwarded to PluginHandler, and
+  // sanitising is DOMPurify's job (PluginSurface sanitises the result), so
+  // everything except the no-argument rewrite is left untouched here.
   const html = [
     '<i onclick="Plugins.Note.edit(7)">note</i>',
     '<img src="x.png" onerror="alert(1)">',
+    '<button onclick="return Plugins.Share.clearArticleKeys()">Unshare</button>',
   ].join('');
 
-  const prepared = endpoints.preparePluginSurfaceHtml(html);
-
-  assert.equal(prepared, '<i>note</i><img src="x.png">');
+  assert.equal(
+    endpoints.preparePluginSurfaceHtml(html),
+    [
+      '<i onclick="Plugins.Note.edit(7)">note</i>',
+      '<img src="x.png" onerror="alert(1)">',
+      '<button data-plugin="Share" data-method="clearArticleKeys">Unshare</button>',
+    ].join('')
+  );
 });
 
 test('getUsers maps the user list and access-level names', async () => {
@@ -1712,6 +1721,33 @@ test('getPluginPrefsTabs maps the plugin tab fragments', async () => {
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0].plugin, 'Psql_Trgm');
   assert.equal(tabs[0].title, 'Similar articles');
+});
+
+test('plugin Select-menu labels are text: unescaped once, never stripped', async () => {
+  installGlobals();
+  const payload = {
+    headlines: {
+      first_id: 1,
+      toolbar: {
+        // Decoding `&amp;` first would turn this into <b>, i.e. unescape the
+        // same input twice (CodeQL js/double-escaping); the label is rendered
+        // through Vue text interpolation, so markup must survive verbatim.
+        plugin_menu_items: "<option value='x'>&amp;lt;b&amp;gt;</option><option value='y'><b>Bold</b></option>",
+      },
+      content: [],
+    },
+    'headlines-info': { count: 0 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, 7);
+
+  assert.deepEqual(page.pluginMenuItems, [
+    { value: 'x', title: '&lt;b&gt;', separator: false },
+    { value: 'y', title: '<b>Bold</b>', separator: false },
+  ]);
 });
 
 test('getHeadlines maps plugin Select-menu items, left buttons and row metadata', async () => {
