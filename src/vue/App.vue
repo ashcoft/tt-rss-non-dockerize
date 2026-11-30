@@ -535,9 +535,13 @@ const startSidebarResize = (event: PointerEvent) => {
     if (dragged) setSidebarWidth(sidebarWidth.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
   };
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
+  // A cancelled pointer (touch interruption, alt-tab, lost capture) never
+  // fires pointerup, so the listeners would leak without this.
+  document.addEventListener('pointercancel', onUp);
 };
 
 const startArticleResize = (event: PointerEvent) => {
@@ -553,9 +557,11 @@ const startArticleResize = (event: PointerEvent) => {
     if (dragged) setArticleHeight(articleHeight.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
   };
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
 };
 const labelArticleId = ref<number | null>(null);
 /** Exposed methods used by legacy hotkeys (grid span, category collapse). */
