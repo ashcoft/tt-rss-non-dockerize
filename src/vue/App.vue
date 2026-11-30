@@ -39,6 +39,7 @@
           :special-aux-counters="feedsStore.specialAuxCounters"
           :hide-read-shows-special="feedsStore.hideReadShowsSpecial"
           :sort-by-unread="feedsStore.feedsSortByUnread"
+          :narrow="isNarrow"
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
           @select="handleFeedSelect"
           @feed-action="handleFeedAction"
