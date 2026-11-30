@@ -49,10 +49,19 @@
       </aside>
       <div
         v-if="!treeIsDrawer"
-        class="sidebar-splitter"
         id="feeds-holder_splitter"
-        title="Resize feed tree"
+        class="sidebar-splitter"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize feed tree"
+        :aria-valuemin="sidebarBounds.min"
+        :aria-valuemax="sidebarBounds.max"
+        :aria-valuenow="sidebarWidth || measuredSidebarWidth || undefined"
+        tabindex="0"
+        title="Drag or use the arrow keys to resize the feed tree; double-click resets"
         @pointerdown="startSidebarResize"
+        @keydown="onSidebarSplitterKey"
+        @dblclick="resetSidebarWidth"
       />
 
       <div id="content-wrap" class="app-content content-wrap">
@@ -169,8 +178,17 @@
           v-if="headlinesStore.selectedArticle && !feedsStore.combinedMode"
           id="content-insert_splitter"
           class="article-splitter"
-          title="Resize article pane"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize article pane"
+          :aria-valuemin="articleBounds.min"
+          :aria-valuemax="articleBounds.max"
+          :aria-valuenow="articleHeight || measuredArticleHeight || undefined"
+          tabindex="0"
+          title="Drag or use the arrow keys to resize the article pane; double-click resets"
           @pointerdown="startArticleResize"
+          @keydown="onArticleSplitterKey"
+          @dblclick="resetArticleHeight"
         />
         <aside
           v-if="headlinesStore.selectedArticle && !feedsStore.combinedMode"
@@ -313,6 +331,7 @@ import HotkeyHelpDialog from './components/dialogs/HotkeyHelpDialog.vue';
 import GeneratedFeedDialog from './components/dialogs/GeneratedFeedDialog.vue';
 import { useKeyboard } from './composables/useKeyboard';
 import { runDetached } from './utils/runDetached';
+import { clampPaneSize, keyboardPaneSize, type PaneBounds } from './utils/splitter';
 import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
@@ -390,8 +409,86 @@ const generatedFeedSearch = ref('');
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
 const ARTICLE_HEIGHT_KEY = 'ttrss.articleHeight';
+/** Matches the legacy client: 200px floor, never more than half the viewport. */
+const SIDEBAR_BOUNDS: PaneBounds = { min: 200, max: 600 };
+const ARTICLE_MIN_HEIGHT = 150;
 const sidebarWidth = ref(Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || 0);
 const articleHeight = ref(Number(localStorage.getItem(ARTICLE_HEIGHT_KEY)) || 0);
+
+// The bounds depend on the viewport, and window.innerWidth is not reactive, so
+// the size is tracked in refs that the resize listener refreshes.
+const windowWidth = ref(window.innerWidth);
+const windowHeight = ref(window.innerHeight);
+
+/** Size measured from the DOM, for the ARIA value before anything is stored. */
+const measuredSidebarWidth = ref(0);
+const measuredArticleHeight = ref(0);
+
+const sidebarBounds = computed<PaneBounds>(() => ({
+  min: SIDEBAR_BOUNDS.min,
+  max: Math.min(windowWidth.value * 0.5, SIDEBAR_BOUNDS.max),
+}));
+
+const articleBounds = computed<PaneBounds>(() => ({
+  min: ARTICLE_MIN_HEIGHT,
+  max: Math.max(ARTICLE_MIN_HEIGHT, windowHeight.value - ARTICLE_MIN_HEIGHT),
+}));
+
+/** Viewport and pane sizes change with the window; re-read them together. */
+const measurePanes = (): void => {
+  windowWidth.value = window.innerWidth;
+  windowHeight.value = window.innerHeight;
+  measuredSidebarWidth.value = Math.round(
+    document.getElementById('feeds-holder')?.getBoundingClientRect().width ?? 0);
+  measuredArticleHeight.value = Math.round(
+    document.getElementById('content-insert')?.getBoundingClientRect().height ?? 0);
+};
+
+/** Size the drag starts from when nothing has been dragged yet. */
+const currentSidebarWidth = (): number => sidebarWidth.value || measuredSidebarWidth.value || 300;
+const currentArticleHeight = (): number => articleHeight.value || measuredArticleHeight.value || 400;
+
+const setSidebarWidth = (width: number, persist = true): void => {
+  sidebarWidth.value = clampPaneSize(width, sidebarBounds.value);
+  if (persist) localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth.value));
+};
+
+const setArticleHeight = (height: number, persist = true): void => {
+  articleHeight.value = clampPaneSize(height, articleBounds.value);
+  if (persist) localStorage.setItem(ARTICLE_HEIGHT_KEY, String(articleHeight.value));
+};
+
+/** Arrow keys resize a focused handle; Shift makes the step coarser. */
+const onSidebarSplitterKey = (event: KeyboardEvent): void => {
+  const next = keyboardPaneSize(
+    currentSidebarWidth(), event.key, event.shiftKey, sidebarBounds.value, 'vertical');
+  if (next === null) return;
+  event.preventDefault();
+  // The reading shortcuts listen on document and do not check defaultPrevented.
+  event.stopPropagation();
+  setSidebarWidth(next);
+};
+
+const onArticleSplitterKey = (event: KeyboardEvent): void => {
+  const next = keyboardPaneSize(
+    currentArticleHeight(), event.key, event.shiftKey, articleBounds.value, 'horizontal');
+  if (next === null) return;
+  event.preventDefault();
+  // ArrowUp/ArrowDown are also "previous/next article" in the reading shortcuts.
+  event.stopPropagation();
+  setArticleHeight(next);
+};
+
+/** Double-click forgets the stored size and returns to the theme's default. */
+const resetSidebarWidth = (): void => {
+  sidebarWidth.value = 0;
+  localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+};
+
+const resetArticleHeight = (): void => {
+  articleHeight.value = 0;
+  localStorage.removeItem(ARTICLE_HEIGHT_KEY);
+};
 
 /**
  * Wide-screen mode hides the tree behind a drawer. Combined mode always keeps it
@@ -426,47 +523,45 @@ const startSidebarResize = (event: PointerEvent) => {
 
   event.preventDefault();
   const startX = event.clientX;
-  const startWidth =
-    sidebarWidth.value ||
-    document.querySelector<HTMLElement>('.sidebar')?.getBoundingClientRect().width ||
-    300;
+  const startWidth = currentSidebarWidth();
+  let dragged = false;
   const onMove = (moveEvent: PointerEvent) => {
-    const width = Math.min(
-      Math.max(startWidth + moveEvent.clientX - startX, 200),
-      Math.min(window.innerWidth * 0.5, 600)
-    );
-    sidebarWidth.value = Math.round(width);
+    dragged = true;
+    setSidebarWidth(startWidth + moveEvent.clientX - startX, false);
   };
   const onUp = () => {
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth.value));
+    // A click without a drag keeps the current size instead of clamping zero
+    // down to the minimum.
+    if (dragged) setSidebarWidth(sidebarWidth.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
   };
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
+  // A cancelled pointer (touch interruption, alt-tab, lost capture) never
+  // fires pointerup, so the listeners would leak without this.
+  document.addEventListener('pointercancel', onUp);
 };
 
 const startArticleResize = (event: PointerEvent) => {
   event.preventDefault();
   const startY = event.clientY;
-  const startHeight =
-    articleHeight.value ||
-    document.querySelector<HTMLElement>('.article-panel')?.getBoundingClientRect().height ||
-    400;
+  const startHeight = currentArticleHeight();
+  let dragged = false;
   const onMove = (moveEvent: PointerEvent) => {
-    const height = Math.min(
-      Math.max(startHeight - (moveEvent.clientY - startY), 150),
-      window.innerHeight - 150
-    );
-    articleHeight.value = Math.round(height);
+    dragged = true;
+    setArticleHeight(startHeight - (moveEvent.clientY - startY), false);
   };
   const onUp = () => {
-    localStorage.setItem(ARTICLE_HEIGHT_KEY, String(articleHeight.value));
+    if (dragged) setArticleHeight(articleHeight.value);
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
   };
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
 };
 const labelArticleId = ref<number | null>(null);
 /** Exposed methods used by legacy hotkeys (grid span, category collapse). */
@@ -960,6 +1055,11 @@ let suppressReconcile = false;
 
 const isNarrowLayout = () =>
   typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches;
+
+const onWindowResize = (): void => {
+  reconcileOverlayHistory();
+  measurePanes();
+};
 
 const reconcileOverlayHistory = () => {
   if (typeof window === 'undefined' || suppressReconcile) return;
@@ -1667,8 +1767,10 @@ watch(
 watch(
   () => (feedsStore.combinedMode ? null : headlinesStore.selectedArticle?.id ?? null),
   async (id) => {
-    if (id === null || !isNarrow.value) return;
     await nextTick();
+    // The pane has just mounted (or unmounted), so its height changed.
+    measurePanes();
+    if (id === null || !isNarrow.value) return;
     articlePanelRef.value?.focus();
   }
 );
@@ -1713,7 +1815,10 @@ onMounted(async () => {
   }
 
   window.addEventListener('popstate', onOverlayPopState);
-  window.addEventListener('resize', reconcileOverlayHistory);
+  window.addEventListener('resize', onWindowResize);
+  // The handles announce the measured size until one is stored.
+  await nextTick();
+  measurePanes();
 });
 
 onUnmounted(() => {
@@ -1721,7 +1826,7 @@ onUnmounted(() => {
   headerObserver?.disconnect();
   stopPolling();
   window.removeEventListener('popstate', onOverlayPopState);
-  window.removeEventListener('resize', reconcileOverlayHistory);
+  window.removeEventListener('resize', onWindowResize);
 });
 </script>
 
@@ -1743,24 +1848,61 @@ onUnmounted(() => {
   background: rgb(var(--v-theme-background));
 }
 
-.sidebar-splitter {
-  flex: 0 0 4px;
-  cursor: col-resize;
+/* Splitter handles: a 6px grab strip with a 1px grip so they are findable,
+   and a focus ring because they are keyboard operable. */
+.sidebar-splitter,
+.article-splitter {
+  position: relative;
+  flex: 0 0 6px;
   background: transparent;
+  touch-action: none;
 }
 
-.sidebar-splitter:hover {
-  background: rgba(var(--v-theme-primary), 0.25);
+.sidebar-splitter {
+  cursor: col-resize;
 }
 
 .article-splitter {
-  flex: 0 0 4px;
   cursor: row-resize;
-  background: transparent;
 }
 
-.article-splitter:hover {
-  background: rgba(var(--v-theme-primary), 0.25);
+.sidebar-splitter::after,
+.article-splitter::after {
+  content: '';
+  position: absolute;
+  background: rgba(var(--v-theme-on-background), 0.14);
+  border-radius: 1px;
+  transition: background-color 120ms ease, width 120ms ease, height 120ms ease;
+}
+
+.sidebar-splitter::after {
+  inset: 0 auto 0 50%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+
+.article-splitter::after {
+  inset: 50% 0 auto 0;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.sidebar-splitter:hover::after,
+.sidebar-splitter:focus-visible::after {
+  width: 2px;
+  background: rgb(var(--v-theme-primary));
+}
+
+.article-splitter:hover::after,
+.article-splitter:focus-visible::after {
+  height: 2px;
+  background: rgb(var(--v-theme-primary));
+}
+
+.sidebar-splitter:focus-visible,
+.article-splitter:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
 }
 
 .app-content {
