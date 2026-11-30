@@ -416,6 +416,7 @@ const sanitizedContent = computed(() => {
             tabindex="-1"
             @click="onPluginDialogClick"
             @keydown.enter="onPluginDialogClick"
+            @plugin-dialog-close="pluginDialog = null"
           >
             <div class="plugin-dialog-body" v-html="sanitizedPluginHtml"></div>
           </div>

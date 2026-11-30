@@ -13,8 +13,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-const SRC_VUE = fileURLToPath(new URL('../../src/vue/', import.meta.url));
-
 const vueStub = {
   ref: (value) => ({ value }),
   computed: (fn) => ({ get value() { return fn(); } }),
