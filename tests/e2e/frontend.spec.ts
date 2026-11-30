@@ -585,6 +585,22 @@ test.describe('Vue front-end', () => {
     expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('grid');
     await expect(page.locator('.headline-content').first()).toBeVisible();
 
+    // A phone-sized pane must not clip the cards: the track floor is capped to
+    // the container instead of a fixed 520px column.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const cards = document.querySelectorAll('.headlines-list-content > .v-list-item');
+            return [...cards].every(
+              (card) => card.getBoundingClientRect().right <= window.innerWidth + 1
+            );
+          }),
+        { timeout: 5000 }
+      )
+      .toBe(true);
+
     // Reset both preferences so later tests see the default layout.
     await openPreferences(page);
     await dialog.getByLabel(/Combined mode/).first().uncheck();
@@ -757,6 +773,16 @@ test.describe('Vue front-end', () => {
     await expect(sidebar).not.toHaveClass(/open/);
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toHaveClass(/open/);
+
+    // Tapping a category expands it in place instead of selecting it and
+    // leaving for the headlines, so its feeds are reachable on a phone.
+    await page
+      .locator('.feed-list .v-list-group__header')
+      .filter({ hasText: 'Technology' })
+      .first()
+      .click();
+    await expect(sidebar).toHaveClass(/open/);
+    await expect(page.locator('.feed-list').getByText('Hacker News', { exact: true })).toBeVisible();
 
     await sidebar.getByText('All articles', { exact: true }).click();
     await expect(sidebar).not.toHaveClass(/open/);
