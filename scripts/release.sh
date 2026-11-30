@@ -26,10 +26,17 @@ if [[ -z "${CI:-}" ]]; then
   args+=(--no-ci)
 fi
 
-# Pin pnpm 9 to match CI: corepack's default (pnpm 12) refuses the pnpm
-# overrides still declared in package.json.
-corepack pnpm@9 run build
-corepack pnpm@9 exec semantic-release "${args[@]}"
+# Pin pnpm 9 to match CI: pnpm 12 refuses the pnpm overrides still declared in
+# package.json. Node 26 no longer bundles corepack, so fall back to the pnpm
+# installed by pnpm/action-setup in CI.
+if command -v corepack >/dev/null 2>&1; then
+  pnpm_cmd=(corepack pnpm@9)
+else
+  pnpm_cmd=(pnpm)
+fi
+
+"${pnpm_cmd[@]}" run build
+"${pnpm_cmd[@]}" exec semantic-release "${args[@]}"
 
 tag=$(git describe --tags --abbrev=0 --match '[0-9]*')
 if [[ "$(git rev-list -n 1 "$tag")" != "$(git rev-parse HEAD)" ]]; then
