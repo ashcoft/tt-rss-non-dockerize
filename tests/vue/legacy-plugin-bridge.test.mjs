@@ -95,6 +95,6 @@ test('installLegacyPluginBridge exposes dialogOf on App', () => {
     notify: () => {},
   });
 
-  assert.equal(typeof window.App.dialogOf, 'function');
-  assert.equal(window.App.dialogOf, bridge.dialogOf);
+  assert.equal(typeof globalThis.window.App.dialogOf, 'function');
+  assert.equal(globalThis.window.App.dialogOf, bridge.dialogOf);
 });
