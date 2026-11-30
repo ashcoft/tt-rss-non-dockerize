@@ -27,7 +27,8 @@ workflows:
         script: |
           set -e
           composer global require phpstan/phpstan:^2.3 --no-interaction
-          "$HOME/.config/composer/vendor/bin/phpstan" analyze --no-progress
+          phpstan_bin="$(composer global config bin-dir --absolute)/phpstan"
+          "$phpstan_bin" analyze --no-progress
       - name: Install frontend dependencies
         script: |
           set -e
