@@ -218,34 +218,35 @@
                 </v-expansion-panel>
               </v-expansion-panels>
 
-              <v-btn color="primary" :loading="busy" @click="saveFeedChanges">Save</v-btn>
-
-              <v-divider class="my-4" />
-
-              <p class="text-subtitle-2 mb-1">Remove this feed</p>
-              <p class="text-caption text-grey mb-2">
-                Unsubscribe stops following the feed and keeps starred articles in Archived.
-                Delete also removes the feed's articles.
-              </p>
-              <div v-if="pendingFeedRemoval === null" class="d-flex gap-2">
-                <v-btn
-                  color="warning"
-                  variant="tonal"
-                  :loading="busy"
-                  @click="startFeedRemoval('unsubscribe')"
-                >
-                  Unsubscribe
-                </v-btn>
-                <v-btn
-                  color="error"
-                  variant="tonal"
-                  :loading="busy"
-                  @click="startFeedRemoval('delete')"
-                >
-                  Delete
-                </v-btn>
+              <div class="d-flex align-center flex-wrap ga-2">
+                <v-btn color="primary" :loading="busy" @click="saveFeedChanges">Save</v-btn>
+                <v-spacer />
+                <template v-if="pendingFeedRemoval === null">
+                  <v-btn
+                    color="warning"
+                    variant="tonal"
+                    :loading="busy"
+                    :title="`Unsubscribe from ${editDetails.title}`"
+                    @click="startFeedRemoval('unsubscribe')"
+                  >
+                    Unsubscribe
+                  </v-btn>
+                  <v-btn
+                    color="error"
+                    variant="tonal"
+                    :loading="busy"
+                    :title="`Delete ${editDetails.title} and its articles`"
+                    @click="startFeedRemoval('delete')"
+                  >
+                    Delete
+                  </v-btn>
+                </template>
               </div>
-              <v-alert v-else type="warning" variant="tonal" density="compact">
+              <p v-if="pendingFeedRemoval === null" class="text-caption text-grey mt-2">
+                Unsubscribe stops following this feed and keeps starred articles in Archived.
+                Delete also removes its articles. Both act on the feed you are editing.
+              </p>
+              <v-alert v-else type="warning" variant="tonal" density="compact" class="mt-2">
                 <p class="mb-2">{{ pendingFeedRemovalCopy }}</p>
                 <div class="d-flex gap-2">
                   <v-btn
