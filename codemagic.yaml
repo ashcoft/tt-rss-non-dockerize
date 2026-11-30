@@ -28,7 +28,7 @@ workflows:
           set -e
           composer global require phpstan/phpstan:^2.3 --no-interaction
           phpstan_bin="$(composer global config bin-dir --absolute)/phpstan"
-          "$phpstan_bin" analyze --no-progress
+          "$phpstan_bin" analyze --no-progress --memory-limit=1G
       - name: Install frontend dependencies
         script: |
           set -e
