@@ -1,0 +1,41 @@
+workflows:
+  test:
+    name: Test
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: false
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $HOME/.composer
+        - $CM_BUILD_DIR/vendor
+        - $CM_BUILD_DIR/.pnpm-store
+    scripts:
+      - name: Install PHP, Composer and dependencies
+        script: |
+          set -e
+          brew install php composer
+          composer install --no-interaction --no-progress
+      - name: Static analysis (PHPStan)
+        script: |
+          set -e
+          composer global require phpstan/phpstan:^2.3 --no-interaction
+          "$HOME/.config/composer/vendor/bin/phpstan" analyze --no-progress
+      - name: Install frontend dependencies
+        script: |
+          set -e
+          npm install -g pnpm@12.23.0
+          pnpm config set store-dir "$CM_BUILD_DIR/.pnpm-store"
+          pnpm install --frozen-lockfile
+      - name: Frontend type check and unit tests
+        script: |
+          set -e
+          pnpm run type-check
+          pnpm run test:vue
