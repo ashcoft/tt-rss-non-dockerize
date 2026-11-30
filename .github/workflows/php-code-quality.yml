@@ -79,18 +79,31 @@ jobs:
       with:
         # Check https://phpunit.de/supported-versions.html for PHP version compatibility
         php-version: ${{ matrix.php }}
-        coverage: none
+        coverage: ${{ matrix.php == '8.4' && 'xdebug' || 'none' }}
         tools: phpunit/phpunit:^12.4
 
     - name: Install dependencies
       uses: ramsey/composer-install@v4
 
     - name: Run PHPUnit (standard tests)
+      if: matrix.php != '8.4'
       run: phpunit --exclude-group integration
+
+    - name: Run PHPUnit (standard tests with coverage)
+      if: matrix.php == '8.4'
+      run: phpunit --exclude-group integration --coverage-clover coverage.xml
 
     - name: PHPUnit (tests with mocked dependencies)
       run: |
         phpunit --no-configuration --bootstrap tests/MockedDepsBootstrap.php tests/mocked/
+
+    - name: Upload coverage to Codecov
+      if: matrix.php == '8.4'
+      uses: codecov/codecov-action@v5
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: coverage.xml
+        fail_ci_if_error: false
 
   rector:
     name: Rector
