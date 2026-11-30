@@ -64,6 +64,18 @@ const sanitizedPluginHtml = computed(() =>
   pluginDialog.value ? DOMPurify.sanitize(pluginDialog.value.html) : ''
 );
 
+/**
+ * A plugin dialog's own Cancel button closes the Vue dialog hosting it. The
+ * keydown handler gives the container the keyboard equivalent the a11y rules
+ * want; the button itself is already keyboard-activatable.
+ */
+function onPluginDialogClick(event: Event): void {
+  if ((event.target as HTMLElement | null)?.closest('[data-dialog-close]')) {
+    event.preventDefault();
+    pluginDialog.value = null;
+  }
+}
+
 async function runPluginButton(button: { plugin: string; method: string; title: string }): Promise<void> {
   // The share plugin's legacy JS owned its dialog; the Vue app does the same.
   if (button.plugin.toLowerCase() === 'share' && button.method === 'shareArticle') {
@@ -400,7 +412,13 @@ const sanitizedContent = computed(() => {
       <v-card>
         <v-card-title>{{ pluginDialog?.title || 'Plugin' }}</v-card-title>
         <v-card-text>
-          <div class="plugin-dialog-body" v-html="sanitizedPluginHtml"></div>
+          <div
+            tabindex="-1"
+            @click="onPluginDialogClick"
+            @keydown.enter="onPluginDialogClick"
+          >
+            <div class="plugin-dialog-body" v-html="sanitizedPluginHtml"></div>
+          </div>
         </v-card-text>
         <v-card-actions>
           <v-spacer />

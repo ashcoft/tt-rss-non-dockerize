@@ -1582,6 +1582,17 @@ test('preparePluginSurfaceHtml only rewrites forwardable handlers', () => {
   );
 });
 
+test('preparePluginSurfaceHtml keeps the data-dialog-close marker', () => {
+  // Plugin dialogs ship their own Cancel button; the Vue host closes on this
+  // attribute. Sanitising (DOMPurify, in PluginSurface) must keep it.
+  const html = '<button data-dialog-close="1">Cancel</button>';
+
+  assert.equal(
+    endpoints.preparePluginSurfaceHtml(html),
+    '<button data-dialog-close="1">Cancel</button>'
+  );
+});
+
 test('getUsers maps the user list and access-level names', async () => {
   installGlobals();
   const payload = {

@@ -66,7 +66,9 @@
 	 * @param array<string, mixed> $attributes
 	 */
    function cancel_dialog_tag(string $value, array $attributes = []): string {
-      return button_tag($value, '', ['onclick' => 'App.dialogOf(this).hide()', ...$attributes]);
+      // The Vue hosts close their dialog when they see this attribute; the old
+      // Dojo client called App.dialogOf(this).hide() from an inline handler.
+      return button_tag($value, '', ['data-dialog-close' => '1', ...$attributes]);
    }
 
 	/**

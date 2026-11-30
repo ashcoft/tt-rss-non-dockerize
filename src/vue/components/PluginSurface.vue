@@ -115,7 +115,16 @@ async function onSubmit(event: Event): Promise<void> {
 }
 
 async function onClick(event: MouseEvent): Promise<void> {
-  const target = (event.target as HTMLElement | null)?.closest('[data-plugin]');
+  const source = event.target as HTMLElement | null;
+
+  // A plugin dialog's own Cancel button closes the Vue dialog hosting it.
+  if (source?.closest('[data-dialog-close]')) {
+    event.preventDefault();
+    dialogOpen.value = false;
+    return;
+  }
+
+  const target = source?.closest('[data-plugin]');
   if (!target) return;
 
   event.preventDefault();
