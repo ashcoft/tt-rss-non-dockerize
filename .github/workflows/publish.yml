@@ -28,6 +28,8 @@ jobs:
 
   php-code-quality:
     uses: ./.github/workflows/php-code-quality.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   shell-code-quality:
     uses: ./.github/workflows/shell-code-quality.yml
