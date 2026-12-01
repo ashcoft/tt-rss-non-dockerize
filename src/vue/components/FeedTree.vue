@@ -92,10 +92,20 @@
               </v-list>
             </v-menu>
             <template #prepend>
-              <!-- The +/- control only expands or collapses the group. -->
-              <v-icon @click.stop="toggleCategory(category.id)">
-                {{ groupIcon('cat-' + category.id) }}
-              </v-icon>
+              <!-- The +/- control only expands or collapses the group. It is a
+                   real button so keyboard and screen-reader users can reach it. -->
+              <v-btn
+                class="category-toggle"
+                icon
+                size="x-small"
+                variant="text"
+                density="compact"
+                :aria-label="categoryOpen(category.id) ? `Collapse ${category.title}` : `Expand ${category.title}`"
+                :aria-expanded="categoryOpen(category.id)"
+                @click.stop="toggleCategory(category.id)"
+              >
+                <v-icon size="18">{{ groupIcon('cat-' + category.id) }}</v-icon>
+              </v-btn>
             </template>
             <template #append>
               <span v-if="category.unread > 0" class="counter">{{ category.unread }}</span>
@@ -398,6 +408,10 @@ const toggleCategory = (categoryId: number) => {
     : [...openedGroups.value, key];
 };
 
+/** Whether a category's group is currently expanded. */
+const categoryOpen = (categoryId: number): boolean =>
+  openedGroups.value.includes(`cat-${categoryId}`);
+
 /** A category row click selects it, which loads its articles. */
 const handleCategoryClick = (categoryId: number) => {
   handleSelect(`cat-${categoryId}`);
@@ -599,6 +613,17 @@ const handleSelect = (index: string) => {
 .feed-list :deep(.v-list-item__prepend > .v-icon) {
   font-size: 18px;
   opacity: 0.75;
+}
+
+/* The category +/- button sits where the legacy tree put its glyph. */
+.category-toggle {
+  width: 20px;
+  height: 20px;
+  opacity: 0.75;
+}
+
+.category-toggle :deep(.v-icon) {
+  font-size: 18px;
 }
 
 /* The +/- prepend glyph replaces Vuetify's chevron, as in the legacy tree. */

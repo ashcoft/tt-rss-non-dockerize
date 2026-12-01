@@ -60,7 +60,14 @@ async function expandCategory(page: Page, title: string): Promise<void> {
     el.parentElement?.classList.contains('v-list-group--open')
   );
 
-  if (isOpen !== true) {
+  if (isOpen === true) return;
+
+  // Categories expand from their accessible +/- button. Special, Labels and
+  // Uncategorized still toggle from the group row itself.
+  const toggle = header.locator('.category-toggle');
+  if ((await toggle.count()) > 0) {
+    await toggle.first().click();
+  } else {
     await header.click();
   }
 }
@@ -774,16 +781,25 @@ test.describe('Vue front-end', () => {
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toHaveClass(/open/);
 
-    // Tapping a category expands it in place instead of selecting it and
-    // leaving for the headlines, so its feeds are reachable on a phone.
-    await page
+    // The +/- control expands the category in place and keeps the drawer open.
+    const technology = page
       .locator('.feed-list .v-list-group__header')
       .filter({ hasText: 'Technology' })
-      .first()
-      .click();
+      .first();
+    await technology.locator('.category-toggle').click();
     await expect(sidebar).toHaveClass(/open/);
     await expect(page.locator('.feed-list').getByText('Hacker News', { exact: true })).toBeVisible();
 
+    // Tapping the category name selects it and closes the drawer.
+    await technology.locator('.v-list-item-title').click();
+    await expect(sidebar).not.toHaveClass(/open/);
+    await expect(page.locator('.headlines-list-content .v-list-item').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Reopen the drawer to check that a virtual feed also closes it.
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    await expect(sidebar).toHaveClass(/open/);
     await sidebar.getByText('All articles', { exact: true }).click();
     await expect(sidebar).not.toHaveClass(/open/);
     await expect(page.locator('.headlines-list-content .v-list-item').first()).toBeVisible({

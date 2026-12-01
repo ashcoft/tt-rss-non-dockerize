@@ -48,7 +48,6 @@ const FeedTree = compileComponent('../../src/vue/components/FeedTree.vue');
 function mountFeedTree(props) {
   const items = [];
   const elements = [];
-  const icons = [];
 
   const renderer = createRenderer({
     createElement: (tag) => {
@@ -120,26 +119,12 @@ function mountFeedTree(props) {
       };
     },
   }));
-  // VIcon records its props and glyph so a test can invoke the category +/-
-  // control and observe the icon flip.
-  app.component('VIcon', defineComponent({
-    inheritAttrs: false,
-    setup(_props, { attrs, slots }) {
-      return () => {
-        const text = (slots.default?.() ?? [])
-          .map((node) => (typeof node === 'string' ? node : node.children ?? node.text ?? ''))
-          .join('');
-        icons.push({ attrs, text });
-        return h('icon', null, slots.default?.());
-      };
-    },
-  }));
-  for (const name of ['VTextField', 'VList', 'VChip']) {
+  for (const name of ['VTextField', 'VList', 'VIcon', 'VChip']) {
     app.component(name, passthrough);
   }
 
   app.mount({ children: [] });
-  return { items, buttons, elements, icons, groupToggles };
+  return { items, buttons, elements, groupToggles };
 }
 
 const feeds = [
@@ -188,7 +173,7 @@ test('FeedTree emits select with isCat true for a category item', async () => {
 
 test('clicking a category name selects it without toggling the group', async () => {
   const selected = [];
-  const { items, groupToggles } = mountFeedTree({
+  const { items, buttons, groupToggles } = mountFeedTree({
     feeds: [{ id: 9, title: 'In Cat', unread: 1, cat_id: 3 }],
     categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
     labels: [],
@@ -204,12 +189,21 @@ test('clicking a category name selects it without toggling the group', async () 
   catItem.onClick();
 
   assert.deepEqual(selected, [[3, true]]);
-  assert.deepEqual(groupToggles, [], 'a name click must not expand or collapse the group');
+  assert.deepEqual(groupToggles, [], 'a name click must not call the group toggle');
+  // The category's own expanded state must not change either.
+  assert.ok(
+    buttons.some((button) => button['aria-label'] === 'Expand News'),
+    'the category should still be collapsed',
+  );
+  assert.ok(
+    !buttons.some((button) => button['aria-label'] === 'Collapse News'),
+    'the name click must not expand the category',
+  );
 });
 
-test('clicking a category +/- icon toggles the group without selecting it', async () => {
+test('clicking a category +/- button toggles only that category without selecting it', async () => {
   const selected = [];
-  const { icons } = mountFeedTree({
+  const { buttons } = mountFeedTree({
     feeds: [{ id: 9, title: 'In Cat', unread: 1, cat_id: 3 }],
     categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
     labels: [],
@@ -218,16 +212,24 @@ test('clicking a category +/- icon toggles the group without selecting it', asyn
 
   await nextTick();
 
-  const plus = icons.find((icon) => icon.text === 'mdi-plus' && typeof icon.attrs.onClick === 'function');
-  assert.ok(plus, `expected a category +/- control, saw: ${JSON.stringify(icons.map(i => i.text))}`);
+  const expand = buttons.findLast((button) => button['aria-label'] === 'Expand News');
+  assert.ok(expand, 'expected a category +/- button');
+  assert.equal(expand['aria-expanded'], false);
 
-  plus.attrs.onClick({ stopPropagation() {} });
+  expand.onClick({ stopPropagation() {} });
   await nextTick();
 
   assert.deepEqual(selected, [], 'expanding a category must not change the selected feed');
+  const collapse = buttons.findLast((button) => button['aria-label'] === 'Collapse News');
+  assert.ok(collapse, 'the category should now be expanded');
+  assert.equal(collapse['aria-expanded'], true);
+
+  collapse.onClick({ stopPropagation() {} });
+  await nextTick();
+
   assert.ok(
-    icons.some((icon) => icon.text === 'mdi-minus'),
-    'the category should now be expanded',
+    buttons.findLast((button) => button['aria-label'] === 'Expand News'),
+    'the category should collapse again',
   );
 });
 
