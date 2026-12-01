@@ -49,19 +49,26 @@ export function useSmoothProgress(
   options: SmoothProgressOptions = {}
 ): SmoothProgress {
   const requestedDuration = options.duration ?? 900;
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = prefersReducedMotion
-    ? 0
-    : Number.isFinite(requestedDuration)
-      ? Math.max(0, requestedDuration)
-      : 900;
+  const baseDuration = Number.isFinite(requestedDuration)
+    ? Math.max(0, requestedDuration)
+    : 900;
+
+  const reducedMotionQuery =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+  const prefersReducedMotion = ref(reducedMotionQuery?.matches ?? false);
+  const onReducedMotionChange = (event: MediaQueryListEvent) => {
+    prefersReducedMotion.value = event.matches;
+  };
+  reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
+
   const easing = options.easing ?? easeOutCubic;
 
+  type FrameHandle = number | ReturnType<typeof setTimeout>;
   const value = ref(clampProgress(target.value));
-  let frame: number | null = null;
+  let frame: FrameHandle | null = null;
+  let activeDuration = 0;
   let from = value.value;
   let to = value.value;
   let startedAt = 0;
@@ -69,18 +76,18 @@ export function useSmoothProgress(
   const now = (): number =>
     typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-  const requestFrame = (callback: (time: number) => void): number => {
+  const requestFrame = (callback: (time: number) => void): FrameHandle => {
     if (typeof requestAnimationFrame === 'function') {
       return requestAnimationFrame(callback);
     }
-    return setTimeout(() => { callback(now()); }, 16) as unknown as number;
+    return setTimeout(() => { callback(now()); }, 16);
   };
 
-  const cancelFrame = (id: number): void => {
+  const cancelFrame = (id: FrameHandle): void => {
     if (typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(id);
+      cancelAnimationFrame(id as number);
     } else {
-      clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
+      clearTimeout(id as ReturnType<typeof setTimeout>);
     }
   };
 
@@ -92,7 +99,7 @@ export function useSmoothProgress(
   };
 
   const tick = (time: number): void => {
-    value.value = interpolateProgress(from, to, time - startedAt, duration, easing);
+    value.value = interpolateProgress(from, to, time - startedAt, activeDuration, easing);
     frame = value.value === to ? null : requestFrame(tick);
   };
 
@@ -110,11 +117,13 @@ export function useSmoothProgress(
     from = value.value;
     to = goal;
 
+    const duration = prefersReducedMotion.value ? 0 : baseDuration;
     if (from === to || duration === 0) {
       value.value = goal;
       return;
     }
 
+    activeDuration = duration;
     startedAt = now();
     frame = requestFrame(tick);
   };
@@ -125,9 +134,14 @@ export function useSmoothProgress(
     from = to = value.value;
   };
 
+  const cleanup = (): void => {
+    stop();
+    reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
+  };
+
   watch(target, animateTo);
 
-  onUnmounted(stop);
+  onUnmounted(cleanup);
 
   return { value, snapTo };
 }

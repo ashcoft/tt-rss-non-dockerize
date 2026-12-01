@@ -99,6 +99,26 @@ function withFakeFrames(run) {
   }
 }
 
+/** Run a test with a controllable prefers-reduced-motion media query. */
+function withMatchMedia(matches, run) {
+  const originalWindow = globalThis.window;
+  let listener = null;
+  globalThis.window = {
+    matchMedia: () => ({
+      matches,
+      addEventListener: (_name, callback) => { listener = callback; },
+      removeEventListener: () => {},
+    }),
+  };
+
+  try {
+    run({ change: (next) => listener?.({ matches: next }) });
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+}
+
 test('useSmoothProgress animates towards a new target', () => {
   withFakeFrames(({ frames, runFrame, setNow }) => {
     const target = { value: 0 };
@@ -206,10 +226,7 @@ test('useSmoothProgress can snap to a terminal value', () => {
 });
 
 test('useSmoothProgress snaps when reduced motion is requested', () => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { matchMedia: () => ({ matches: true }) };
-
-  try {
+  withMatchMedia(true, () => {
     withFakeFrames(({ frames }) => {
       const target = { value: 0 };
       const { value } = useSmoothProgress(target, { duration: 100 });
@@ -219,8 +236,24 @@ test('useSmoothProgress snaps when reduced motion is requested', () => {
       assert.equal(value.value, 50, 'reduced motion should snap to the target');
       assert.equal(frames.size, 0);
     });
-  } finally {
-    if (originalWindow === undefined) delete globalThis.window;
-    else globalThis.window = originalWindow;
-  }
+  });
+});
+
+test('useSmoothProgress reacts to a reduced-motion change', () => {
+  withMatchMedia(false, ({ change }) => {
+    withFakeFrames(({ frames }) => {
+      const target = { value: 0 };
+      const { value } = useSmoothProgress(target, { duration: 100 });
+
+      target.value = 50;
+      target.__watch(50);
+      assert.equal(frames.size, 1);
+
+      change(true);
+      target.value = 100;
+      target.__watch(100);
+      assert.equal(value.value, 100, 'a later reduced-motion change should snap');
+      assert.equal(frames.size, 0);
+    });
+  });
 });

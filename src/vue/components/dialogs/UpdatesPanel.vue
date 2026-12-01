@@ -345,9 +345,18 @@ const pruneStaleStatus = (): void => {
 
 const stopPolling = () => {
   if (pollTimer) {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = null;
   }
+};
+
+/** Schedule the next status request only after the current one finishes. */
+const scheduleNextPoll = () => {
+  stopPolling();
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    void pollUpdate();
+  }, 1200);
 };
 
 const finishUpdate = async (status: CoreUpdateStatus) => {
@@ -383,7 +392,9 @@ const pollUpdate = async () => {
         stopPolling();
         message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
         messageType.value = 'info';
+        return;
       }
+      if (updateStatus.value?.state === 'running') scheduleNextPoll();
       return;
     }
 
@@ -394,9 +405,7 @@ const pollUpdate = async () => {
     if (!updateStatus.value) return;
 
     if (response.content.state === 'running') {
-      if (!pollTimer) {
-        pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
-      }
+      scheduleNextPoll();
       return;
     }
 
@@ -405,6 +414,7 @@ const pollUpdate = async () => {
     }
   } catch (err) {
     console.error('Failed to read the update status:', err);
+    if (updateStatus.value?.state === 'running') scheduleNextPoll();
   }
 };
 
@@ -446,7 +456,6 @@ const startUpdate = async () => {
 
     if (response.content.state === 'running') {
       stopPolling();
-      pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
       void pollUpdate();
     } else if (response.content.state === 'failed') {
       message.value = response.content.message || 'Could not start the core update.';

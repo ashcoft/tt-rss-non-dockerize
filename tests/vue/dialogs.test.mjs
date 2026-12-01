@@ -108,7 +108,7 @@ function compileComponent(relativePath) {
     // The update panel's progress animation is covered by its own test; a
     // static value keeps the dialog render tests deterministic.
     if (id.includes('useSmoothProgress')) {
-      return { useSmoothProgress: () => ({ value: ref(0) }) };
+      return { useSmoothProgress: () => ({ value: ref(0), snapTo: () => {} }) };
     }
     // The Pinia stores pull in a large dependency graph that this renderer
     // does not need; a minimal stub is enough for the dialog under test.
