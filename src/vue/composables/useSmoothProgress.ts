@@ -58,10 +58,6 @@ export function useSmoothProgress(
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
   const prefersReducedMotion = ref(reducedMotionQuery?.matches ?? false);
-  const onReducedMotionChange = (event: MediaQueryListEvent) => {
-    prefersReducedMotion.value = event.matches;
-  };
-  reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
 
   const easing = options.easing ?? easeOutCubic;
 
@@ -97,6 +93,16 @@ export function useSmoothProgress(
       frame = null;
     }
   };
+
+  const onReducedMotionChange = (event: MediaQueryListEvent): void => {
+    prefersReducedMotion.value = event.matches;
+    if (event.matches) {
+      // Finish any running animation immediately when the user asks for less motion.
+      value.value = to;
+      stop();
+    }
+  };
+  reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
 
   const tick = (time: number): void => {
     value.value = interpolateProgress(from, to, time - startedAt, activeDuration, easing);

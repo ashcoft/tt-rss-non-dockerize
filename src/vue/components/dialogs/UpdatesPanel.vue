@@ -450,6 +450,8 @@ const startUpdate = async () => {
       return;
     }
 
+    // Invalidate any status poll that was already in flight.
+    pollSequence++;
     applyStatus(response.content);
     pollFailures = 0;
     confirmOpen.value = false;

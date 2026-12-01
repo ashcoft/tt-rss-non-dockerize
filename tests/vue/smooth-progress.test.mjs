@@ -250,9 +250,12 @@ test('useSmoothProgress reacts to a reduced-motion change', () => {
       assert.equal(frames.size, 1);
 
       change(true);
+      assert.equal(value.value, 50, 'enabling reduced motion should finish the current animation');
+      assert.equal(frames.size, 0);
+
       target.value = 100;
       target.__watch(100);
-      assert.equal(value.value, 100, 'a later reduced-motion change should snap');
+      assert.equal(value.value, 100, 'later targets should also snap');
       assert.equal(frames.size, 0);
     });
   });
