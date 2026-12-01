@@ -62,7 +62,7 @@ export function useSmoothProgress(
     if (typeof requestAnimationFrame === 'function') {
       return requestAnimationFrame(callback);
     }
-    return setTimeout(() => callback(now()), 16) as unknown as number;
+    return setTimeout(() => { callback(now()); }, 16) as unknown as number;
   };
 
   const cancelFrame = (id: number): void => {
