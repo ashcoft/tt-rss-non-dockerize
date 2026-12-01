@@ -24,10 +24,11 @@
       Checking for updates...
     </v-alert>
 
-    <v-card v-if="updateRunning" variant="tonal" class="update-card mb-3">
+    <v-card v-if="showUpdateCard" variant="tonal" class="update-card mb-3">
       <v-card-text>
         <div class="d-flex align-center mb-3">
-          <v-progress-circular indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <v-progress-circular v-if="progress < 100" indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <v-icon v-else icon="mdi-check-circle" color="success" size="24" class="mr-3" />
           <div class="min-width-0">
             <div class="text-subtitle-1 font-weight-medium">
               Updating to {{ statusTag }}
@@ -37,12 +38,13 @@
             </div>
           </div>
           <v-spacer />
-          <div class="update-percent">{{ progress }}%</div>
+          <div class="update-percent">{{ progressPercent }}%</div>
         </div>
 
         <v-progress-linear
           :model-value="progress"
           :height="12"
+          :transition="false"
           rounded
           striped
           color="primary"
@@ -56,7 +58,7 @@
       </v-card-text>
     </v-card>
 
-    <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset" type="success" variant="tonal" class="mb-3 update-result">
+    <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
       <div class="font-weight-medium">Update complete</div>
       <div>{{ updateStatus.message }}</div>
       <div v-if="updateStatus.backup_file" class="text-caption mt-1">
@@ -196,6 +198,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
+import { useSmoothProgress } from '../../composables/useSmoothProgress';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -212,7 +215,18 @@ let pollFailures = 0;
 
 const pluginNames = computed(() => info.value?.plugins ?? []);
 const updateRunning = computed(() => updateStatus.value?.state === 'running');
-const progress = computed(() => updateStatus.value?.progress ?? 0);
+const progressTarget = computed(() => updateStatus.value?.progress ?? 0);
+const { value: progress } = useSmoothProgress(progressTarget);
+const progressPercent = computed(() => Math.round(progress.value));
+// Keep the card on screen while a successful update animates its last stretch
+// to 100%, then let the success notice take over.
+const showUpdateCard = computed(
+  () =>
+    updateRunning.value ||
+    (updateStatus.value?.state === 'success' &&
+      progressTarget.value >= 100 &&
+      progress.value < 100)
+);
 const statusTag = computed(() => updateStatus.value?.tag || info.value?.changeset?.id || '');
 
 const publishedLabel = computed(() => {

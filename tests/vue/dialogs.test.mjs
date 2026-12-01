@@ -105,6 +105,11 @@ function compileComponent(relativePath) {
     if (id.includes('useLongPressContextMenu')) {
       return { useLongPressContextMenu: () => {} };
     }
+    // The update panel's progress animation is covered by its own test; a
+    // static value keeps the dialog render tests deterministic.
+    if (id.includes('useSmoothProgress')) {
+      return { useSmoothProgress: () => ({ value: ref(0) }) };
+    }
     // The Pinia stores pull in a large dependency graph that this renderer
     // does not need; a minimal stub is enough for the dialog under test.
     if (id === '../../stores' || id === '../stores') {
