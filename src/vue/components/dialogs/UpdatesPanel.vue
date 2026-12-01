@@ -27,7 +27,7 @@
     <v-card v-if="showUpdateCard" variant="tonal" class="update-card mb-3">
       <v-card-text>
         <div class="d-flex align-center mb-3">
-          <v-progress-circular v-if="progress < 100" indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <v-progress-circular v-if="!updateComplete" indeterminate size="24" width="2" color="primary" class="mr-3" />
           <v-icon v-else icon="mdi-check-circle" color="success" size="24" class="mr-3" />
           <div class="min-width-0">
             <div class="text-subtitle-1 font-weight-medium">
@@ -212,16 +212,35 @@ const startingUpdate = ref(false);
 const updateStatus = ref<CoreUpdateStatus | null>(null);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollFailures = 0;
+let pollSequence = 0;
 
 const pluginNames = computed(() => info.value?.plugins ?? []);
 const updateRunning = computed(() => updateStatus.value?.state === 'running');
-const progressTarget = computed(() => updateStatus.value?.progress ?? 0);
-const { value: progress } = useSmoothProgress(progressTarget);
+const progressTarget = computed(() =>
+  updateStatus.value?.state === 'success'
+    ? 100
+    : updateStatus.value?.progress ?? 0
+);
+const { value: progress, snapTo: snapProgress } = useSmoothProgress(progressTarget);
+const updateComplete = computed(
+  () => updateStatus.value?.state === 'success' && progress.value >= 100
+);
 // Hold the displayed percentage below 100 until the bar actually finishes, so
 // the number never claims completion while the spinner is still visible.
 const progressPercent = computed(() =>
-  progress.value >= 100 ? 100 : Math.min(99, Math.round(progress.value))
+  updateComplete.value ? 100 : Math.min(99, Math.round(progress.value))
 );
+
+/**
+ * Apply a status response. A panel opened after the update finished snaps the
+ * bar to 100 instead of replaying the whole animation.
+ */
+const applyStatus = (status: CoreUpdateStatus) => {
+  if (updateStatus.value === null && status.state === 'success') {
+    snapProgress(100);
+  }
+  updateStatus.value = status;
+};
 
 // Keep the card on screen while a successful update finishes its last stretch
 // and briefly at 100%, then let the success notice take over.
@@ -333,13 +352,17 @@ const stopPolling = () => {
 
 const finishUpdate = async (status: CoreUpdateStatus) => {
   stopPolling();
-  updateStatus.value = status;
+  applyStatus(status);
   pruneStaleStatus();
 
   if (!updateStatus.value) return;
 
   if (status.state === 'success') {
     message.value = '';
+    // The release is installed, so the old pending changeset is stale. Clear
+    // it before the post-update check so the success notice is not replaced by
+    // an "update available" offer while that request is in flight.
+    if (info.value) info.value = { ...info.value, changeset: null };
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
@@ -348,8 +371,12 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
 };
 
 const pollUpdate = async () => {
+  const requestId = ++pollSequence;
   try {
     const response = await api.getCoreUpdateStatus();
+    // A slower earlier request must not overwrite a newer status.
+    if (requestId !== pollSequence) return;
+
     if (response.status !== 0) {
       pollFailures++;
       if (pollFailures >= 15 && updateStatus.value?.state === 'running') {
@@ -361,7 +388,7 @@ const pollUpdate = async () => {
     }
 
     pollFailures = 0;
-    updateStatus.value = response.content;
+    applyStatus(response.content);
     pruneStaleStatus();
 
     if (!updateStatus.value) return;
@@ -413,7 +440,7 @@ const startUpdate = async () => {
       return;
     }
 
-    updateStatus.value = response.content;
+    applyStatus(response.content);
     pollFailures = 0;
     confirmOpen.value = false;
 

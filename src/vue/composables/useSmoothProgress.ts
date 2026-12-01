@@ -10,6 +10,8 @@ export interface SmoothProgressOptions {
 export interface SmoothProgress {
   /** Animated 0..100 value, safe to bind to a progress bar. */
   value: Ref<number>;
+  /** Jump to a value without animating, e.g. for an already-finished update. */
+  snapTo: (value: number) => void;
 }
 
 /** Clamp a raw backend value to the 0..100 range the progress bar expects. */
@@ -47,9 +49,15 @@ export function useSmoothProgress(
   options: SmoothProgressOptions = {}
 ): SmoothProgress {
   const requestedDuration = options.duration ?? 900;
-  const duration = Number.isFinite(requestedDuration)
-    ? Math.max(0, requestedDuration)
-    : 900;
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = prefersReducedMotion
+    ? 0
+    : Number.isFinite(requestedDuration)
+      ? Math.max(0, requestedDuration)
+      : 900;
   const easing = options.easing ?? easeOutCubic;
 
   const value = ref(clampProgress(target.value));
@@ -111,9 +119,15 @@ export function useSmoothProgress(
     frame = requestFrame(tick);
   };
 
+  const snapTo = (next: number): void => {
+    stop();
+    value.value = clampProgress(next);
+    from = to = value.value;
+  };
+
   watch(target, animateTo);
 
   onUnmounted(stop);
 
-  return { value };
+  return { value, snapTo };
 }

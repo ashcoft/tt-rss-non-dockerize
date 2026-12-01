@@ -124,9 +124,9 @@ test('useSmoothProgress animates towards a new target', () => {
 });
 
 test('useSmoothProgress cancels the pending frame when retargeted', () => {
-  withFakeFrames(({ frames, setNow }) => {
+  withFakeFrames(({ frames, runFrame, setNow }) => {
     const target = { value: 0 };
-    useSmoothProgress(target, { duration: 100 });
+    const { value } = useSmoothProgress(target, { duration: 100 });
 
     target.value = 50;
     target.__watch(50);
@@ -136,6 +136,11 @@ test('useSmoothProgress cancels the pending frame when retargeted', () => {
     target.value = 80;
     target.__watch(80);
     assert.equal(frames.size, 1, 'retargeting must cancel the previous frame');
+
+    setNow(100);
+    runFrame(100);
+    assert.equal(value.value, 80, 'the animation must adopt the new target');
+    assert.equal(frames.size, 0);
   });
 });
 
@@ -183,4 +188,39 @@ test('useSmoothProgress ignores a non-finite duration', () => {
     runFrame(900);
     assert.equal(value.value, 50);
   });
+});
+
+test('useSmoothProgress can snap to a terminal value', () => {
+  withFakeFrames(({ frames }) => {
+    const target = { value: 0 };
+    const { value, snapTo } = useSmoothProgress(target, { duration: 100 });
+
+    target.value = 100;
+    target.__watch(100);
+    assert.equal(frames.size, 1);
+
+    snapTo(100);
+    assert.equal(value.value, 100);
+    assert.equal(frames.size, 0, 'snapping must cancel the pending frame');
+  });
+});
+
+test('useSmoothProgress snaps when reduced motion is requested', () => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+
+  try {
+    withFakeFrames(({ frames }) => {
+      const target = { value: 0 };
+      const { value } = useSmoothProgress(target, { duration: 100 });
+
+      target.value = 50;
+      target.__watch(50);
+      assert.equal(value.value, 50, 'reduced motion should snap to the target');
+      assert.equal(frames.size, 0);
+    });
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
 });
