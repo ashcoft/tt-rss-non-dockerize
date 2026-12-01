@@ -46,7 +46,10 @@ export function useSmoothProgress(
   target: Ref<number>,
   options: SmoothProgressOptions = {}
 ): SmoothProgress {
-  const duration = Math.max(0, options.duration ?? 900);
+  const requestedDuration = options.duration ?? 900;
+  const duration = Number.isFinite(requestedDuration)
+    ? Math.max(0, requestedDuration)
+    : 900;
   const easing = options.easing ?? easeOutCubic;
 
   const value = ref(clampProgress(target.value));

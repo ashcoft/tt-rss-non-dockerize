@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 function loadModule() {
+  const unmountCallbacks = [];
   const filename = fileURLToPath(
     new URL('../../src/vue/composables/useSmoothProgress.ts', import.meta.url)
   );
@@ -26,17 +27,17 @@ function loadModule() {
       return {
         ref: (value) => ({ value }),
         watch: (source, callback) => { source.__watch = callback; },
-        onUnmounted: () => {},
+        onUnmounted: (callback) => { unmountCallbacks.push(callback); },
       };
     }
     throw new Error(`Unexpected module: ${id}`);
   };
 
   new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
-  return module.exports;
+  return { ...module.exports, unmountCallbacks };
 }
 
-const { clampProgress, interpolateProgress, useSmoothProgress } = loadModule();
+const { clampProgress, interpolateProgress, useSmoothProgress, unmountCallbacks } = loadModule();
 
 test('clampProgress keeps values in the 0..100 range', () => {
   assert.equal(clampProgress(-5), 0);
@@ -63,16 +64,34 @@ function withFakeFrames(run) {
   const originalNow = performance.now;
 
   let now = 0;
-  const frames = [];
+  let nextFrameId = 1;
+  const frames = new Map();
+  unmountCallbacks.length = 0;
   performance.now = () => now;
   globalThis.requestAnimationFrame = (callback) => {
-    frames.push(callback);
-    return frames.length;
+    const id = nextFrameId++;
+    frames.set(id, callback);
+    return id;
   };
-  globalThis.cancelAnimationFrame = () => {};
+  globalThis.cancelAnimationFrame = (id) => {
+    frames.delete(id);
+  };
+
+  const runFrame = (time) => {
+    const next = frames.entries().next();
+    if (next.done) throw new Error('no animation frame is pending');
+    const [id, callback] = next.value;
+    frames.delete(id);
+    callback(time);
+  };
 
   try {
-    run({ frames, setNow: (value) => { now = value; } });
+    run({
+      frames,
+      runFrame,
+      setNow: (value) => { now = value; },
+      unmount: () => unmountCallbacks.at(-1)?.(),
+    });
   } finally {
     performance.now = originalNow;
     globalThis.requestAnimationFrame = originalRaf;
@@ -81,7 +100,7 @@ function withFakeFrames(run) {
 }
 
 test('useSmoothProgress animates towards a new target', () => {
-  withFakeFrames(({ frames, setNow }) => {
+  withFakeFrames(({ frames, runFrame, setNow }) => {
     const target = { value: 0 };
     const { value } = useSmoothProgress(target, { duration: 100 });
 
@@ -90,33 +109,78 @@ test('useSmoothProgress animates towards a new target', () => {
     assert.equal(value.value, 0, 'the animation starts at the current value');
 
     setNow(0);
-    frames.shift()(0);
+    runFrame(0);
     assert.equal(value.value, 0);
 
     setNow(50);
-    frames.shift()(50);
+    runFrame(50);
     assert.ok(value.value > 40 && value.value < 50, `expected an eased value, got ${value.value}`);
 
     setNow(100);
-    frames.shift()(100);
+    runFrame(100);
     assert.equal(value.value, 50);
-    assert.equal(frames.length, 0, 'the animation stops at the target');
+    assert.equal(frames.size, 0, 'the animation stops at the target');
   });
 });
 
-test('useSmoothProgress snaps down when a new update resets the target', () => {
+test('useSmoothProgress cancels the pending frame when retargeted', () => {
   withFakeFrames(({ frames, setNow }) => {
+    const target = { value: 0 };
+    useSmoothProgress(target, { duration: 100 });
+
+    target.value = 50;
+    target.__watch(50);
+    setNow(0);
+    assert.equal(frames.size, 1);
+
+    target.value = 80;
+    target.__watch(80);
+    assert.equal(frames.size, 1, 'retargeting must cancel the previous frame');
+  });
+});
+
+test('useSmoothProgress cancels the pending frame when reset', () => {
+  withFakeFrames(({ frames, runFrame, setNow }) => {
     const target = { value: 0 };
     const { value } = useSmoothProgress(target, { duration: 100 });
 
     target.value = 100;
     target.__watch(100);
-    setNow(100);
-    frames.shift()(100);
-    assert.equal(value.value, 100);
+    setNow(50);
+    runFrame(50);
+    assert.equal(frames.size, 1);
 
     target.value = 0;
     target.__watch(0);
     assert.equal(value.value, 0, 'a reset must not animate the bar backwards');
+    assert.equal(frames.size, 0, 'a reset must cancel the pending frame');
+  });
+});
+
+test('useSmoothProgress cancels the pending frame when unmounted', () => {
+  withFakeFrames(({ frames, setNow, unmount }) => {
+    const target = { value: 0 };
+    useSmoothProgress(target, { duration: 100 });
+
+    target.value = 50;
+    target.__watch(50);
+    setNow(0);
+    assert.equal(frames.size, 1);
+
+    unmount();
+    assert.equal(frames.size, 0, 'unmounting must cancel the pending frame');
+  });
+});
+
+test('useSmoothProgress ignores a non-finite duration', () => {
+  withFakeFrames(({ runFrame, setNow }) => {
+    const target = { value: 0 };
+    const { value } = useSmoothProgress(target, { duration: Number.NaN });
+
+    target.value = 50;
+    target.__watch(50);
+    setNow(900);
+    runFrame(900);
+    assert.equal(value.value, 50);
   });
 });

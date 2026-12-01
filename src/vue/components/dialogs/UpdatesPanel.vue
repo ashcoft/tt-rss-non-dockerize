@@ -195,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
@@ -217,15 +217,45 @@ const pluginNames = computed(() => info.value?.plugins ?? []);
 const updateRunning = computed(() => updateStatus.value?.state === 'running');
 const progressTarget = computed(() => updateStatus.value?.progress ?? 0);
 const { value: progress } = useSmoothProgress(progressTarget);
-const progressPercent = computed(() => Math.round(progress.value));
-// Keep the card on screen while a successful update animates its last stretch
-// to 100%, then let the success notice take over.
+// Hold the displayed percentage below 100 until the bar actually finishes, so
+// the number never claims completion while the spinner is still visible.
+const progressPercent = computed(() =>
+  progress.value >= 100 ? 100 : Math.min(99, Math.round(progress.value))
+);
+
+// Keep the card on screen while a successful update finishes its last stretch
+// and briefly at 100%, then let the success notice take over.
+const successSettled = ref(false);
+let successTimer: ReturnType<typeof setTimeout> | null = null;
+const clearSuccessTimer = () => {
+  if (successTimer !== null) {
+    clearTimeout(successTimer);
+    successTimer = null;
+  }
+};
+watch(
+  [() => updateStatus.value?.state, progress],
+  ([state, value]) => {
+    if (state === 'success' && value >= 100) {
+      if (successTimer === null) {
+        successTimer = setTimeout(() => {
+          successSettled.value = true;
+          successTimer = null;
+        }, 600);
+      }
+      return;
+    }
+    clearSuccessTimer();
+    successSettled.value = false;
+  },
+  { immediate: true }
+);
 const showUpdateCard = computed(
   () =>
     updateRunning.value ||
     (updateStatus.value?.state === 'success' &&
       progressTarget.value >= 100 &&
-      progress.value < 100)
+      !successSettled.value)
 );
 const statusTag = computed(() => updateStatus.value?.tag || info.value?.changeset?.id || '');
 
@@ -429,7 +459,10 @@ onMounted(async () => {
   await pollUpdate();
 });
 
-onUnmounted(stopPolling);
+onUnmounted(() => {
+  stopPolling();
+  clearSuccessTimer();
+});
 </script>
 
 <style scoped>
