@@ -56,7 +56,8 @@ test('interpolateProgress eases from the current value to the target', () => {
   assert.ok(interpolateProgress(0, 100, 50, 100) < 100);
 });
 
-test('useSmoothProgress animates towards a new target', () => {
+/** Run a test with a deterministic requestAnimationFrame clock. */
+function withFakeFrames(run) {
   const originalRaf = globalThis.requestAnimationFrame;
   const originalCaf = globalThis.cancelAnimationFrame;
   const originalNow = performance.now;
@@ -71,6 +72,16 @@ test('useSmoothProgress animates towards a new target', () => {
   globalThis.cancelAnimationFrame = () => {};
 
   try {
+    run({ frames, setNow: (value) => { now = value; } });
+  } finally {
+    performance.now = originalNow;
+    globalThis.requestAnimationFrame = originalRaf;
+    globalThis.cancelAnimationFrame = originalCaf;
+  }
+}
+
+test('useSmoothProgress animates towards a new target', () => {
+  withFakeFrames(({ frames, setNow }) => {
     const target = { value: 0 };
     const { value } = useSmoothProgress(target, { duration: 100 });
 
@@ -78,55 +89,34 @@ test('useSmoothProgress animates towards a new target', () => {
     target.__watch(50);
     assert.equal(value.value, 0, 'the animation starts at the current value');
 
-    now = 0;
+    setNow(0);
     frames.shift()(0);
     assert.equal(value.value, 0);
 
-    now = 50;
+    setNow(50);
     frames.shift()(50);
     assert.ok(value.value > 40 && value.value < 50, `expected an eased value, got ${value.value}`);
 
-    now = 100;
+    setNow(100);
     frames.shift()(100);
     assert.equal(value.value, 50);
     assert.equal(frames.length, 0, 'the animation stops at the target');
-  } finally {
-    performance.now = originalNow;
-    globalThis.requestAnimationFrame = originalRaf;
-    globalThis.cancelAnimationFrame = originalCaf;
-  }
+  });
 });
 
 test('useSmoothProgress snaps down when a new update resets the target', () => {
-  const originalRaf = globalThis.requestAnimationFrame;
-  const originalCaf = globalThis.cancelAnimationFrame;
-  const originalNow = performance.now;
-
-  let now = 0;
-  const frames = [];
-  performance.now = () => now;
-  globalThis.requestAnimationFrame = (callback) => {
-    frames.push(callback);
-    return frames.length;
-  };
-  globalThis.cancelAnimationFrame = () => {};
-
-  try {
+  withFakeFrames(({ frames, setNow }) => {
     const target = { value: 0 };
     const { value } = useSmoothProgress(target, { duration: 100 });
 
     target.value = 100;
     target.__watch(100);
-    now = 100;
+    setNow(100);
     frames.shift()(100);
     assert.equal(value.value, 100);
 
     target.value = 0;
     target.__watch(0);
     assert.equal(value.value, 0, 'a reset must not animate the bar backwards');
-  } finally {
-    performance.now = originalNow;
-    globalThis.requestAnimationFrame = originalRaf;
-    globalThis.cancelAnimationFrame = originalCaf;
-  }
+  });
 });
