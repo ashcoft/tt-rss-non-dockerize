@@ -19,8 +19,8 @@ importers:
         specifier: ^7.4.47
         version: 7.4.47
       '@openrouter/sdk':
-        specifier: ^1.5.142
-        version: 1.5.142
+        specifier: ^1.5.144
+        version: 1.5.144
       '@types/dompurify':
         specifier: ^3.0.5
         version: 3.2.0
@@ -366,8 +366,8 @@ packages:
   '@octokit/types@18.0.0':
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
 
-  '@openrouter/sdk@1.5.142':
-    resolution: {integrity: sha512-JC0i3krlZ437rB6mx6bC0e9KXnyp6bs3cDQd7qnKrUkNvwSGBotNIWAIrSKe1wYCm/gHZZ/K072lklRAxLonZw==}
+  '@openrouter/sdk@1.5.144':
+    resolution: {integrity: sha512-QbCNxprggqs/CWKS8xX9OAYAJEtsrybPjdzUYkzROfs0deYqCq894P82SoGpTarXgYScpDn8jtNK0TvvsRhElQ==}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -3173,7 +3173,7 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 29.0.1
 
-  '@openrouter/sdk@1.5.142':
+  '@openrouter/sdk@1.5.144':
     dependencies:
       zod: 4.6.7
 
