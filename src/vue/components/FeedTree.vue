@@ -622,10 +622,6 @@ const handleSelect = (index: string) => {
   opacity: 0.75;
 }
 
-.category-toggle :deep(.v-icon) {
-  font-size: 18px;
-}
-
 /* The +/- prepend glyph replaces Vuetify's chevron, as in the legacy tree. */
 .feed-list :deep(.v-list-group__header > .v-list-item__append > .v-icon) {
   display: none;
