@@ -12,6 +12,12 @@ overrides:
   # fixed 11.0.1, so the npm CLI itself is dropped. It is only a dependency of
   # @semantic-release/npm, a plugin .releaserc.json does not load.
   '@semantic-release/npm>npm': '-'
+  # GHSA-ghv9-86vm-4v8m (CVE-2026-137199): cross-spawn only escaped arguments
+  # for npm cmd-shims in node_modules/.bin, so any other .cmd/.bat on Windows
+  # could be broken out of with a crafted argument (and `%VAR%`/`!VAR!`
+  # expansion had holes). 7.1.0 is the first patched 7.x; both dependents
+  # (eslint, execa via semantic-release) accept it.
+  cross-spawn@>=7.0.0 <7.1.0: '7.1.0'
   esbuild@>=0 <0.28.1: '0.28.1'
   # GHSA-g3hv-75wg-m249: globparts amplification in firstPhasePreProcess().
   # Every dependent (eslint, @eslint/config-array, typescript-estree) asks for
