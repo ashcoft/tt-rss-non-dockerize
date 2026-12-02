@@ -32,7 +32,6 @@ const LOCAL_SOURCES = {
   '../../utils/runDetached': '../../src/vue/utils/runDetached.ts',
   '../utils/pluginIcons': '../../src/vue/utils/pluginIcons.ts',
   '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',
-  '../utils/articleInteraction': '../../src/vue/utils/articleInteraction.ts',
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',
 };
 
