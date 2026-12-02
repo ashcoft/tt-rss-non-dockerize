@@ -7,9 +7,7 @@
         if (mutation.type === 'attributes' && mutation.attributeName === 'class') fitRow(mutation.target);
       });
     }),
-    intersectionObserver: new IntersectionObserver((entries) => {
-      entries.forEach((entry) => fitRow(entry.target));
-    }, { root: document.querySelector('#headlines-frame') }),
+    intersectionObserver: null,
   };
   const getColumns = () => {
     const frame = document.getElementById('headlines-frame');
@@ -35,6 +33,11 @@
   const init = () => {
     if (!window.App?.isCombinedMode?.() || !window.App?.getInitParam?.('cdm_expanded') || !window.App?.getInitParam?.('cdm_enable_grid')) return;
     state.rows = [...document.querySelectorAll('div[id*=RROW]')];
+    state.intersectionObserver?.disconnect();
+    state.intersectionObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => fitRow(entry.target));
+    }, { root: document.getElementById('headlines-frame') });
+
     state.rows.forEach((row) => {
       state.resizeObserver.observe(row);
       state.intersectionObserver.observe(row);

@@ -1871,8 +1871,10 @@ const onDocumentClick = (event: MouseEvent) => {
   if (!target) return;
 
   const raw = target.getAttribute('data-feed-open') ?? target.getAttribute('data-feed-edit');
+  if (raw === null || raw.trim() === '') return;
+
   const feedId = Number(raw);
-  if (!Number.isFinite(feedId)) return;
+  if (!Number.isFinite(feedId) || feedId <= 0) return;
 
   event.preventDefault();
 

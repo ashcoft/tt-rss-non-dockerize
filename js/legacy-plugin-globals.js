@@ -56,7 +56,9 @@
 
     return args;
   };
-  scope.Headlines = scope.Headlines || { headlines: {}, click: function () { return false; } };
+  const stubHeadlinesClick = function () { return false; };
+  stubHeadlinesClick.__vueStub = true;
+  scope.Headlines = scope.Headlines || { headlines: {}, click: stubHeadlinesClick };
   scope.Feeds = scope.Feeds || { getUnread: function () { return 0; } };
   scope.Article = scope.Article || { cdmMoveToId: function () {} };
 

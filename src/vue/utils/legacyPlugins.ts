@@ -160,7 +160,10 @@ export function installLegacyPluginBridge(next: Bridge): void {
   // HeadlinesList only delegates to a plugin override; this marker keeps the
   // built-in behaviour from being mistaken for one.
   (defaultClick as unknown as { __vueDefault: boolean }).__vueDefault = true;
-  headlines.click = defaultClick;
+  const currentClick = headlines.click as ({ __vueStub?: boolean } | undefined);
+  if (typeof headlines.click !== 'function' || currentClick?.__vueStub === true) {
+    headlines.click = defaultClick;
+  }
   headlines.getSelected = () => bridge?.getSelectedIds?.() ?? [];
   headlines.toggleUnread = (id: number, mode: number) => {
     bridge?.toggleUnread?.(Number(id), mode === 0);
@@ -194,10 +197,16 @@ export function installLegacyPluginBridge(next: Bridge): void {
   Object.assign(legacyNamespace('xhr'), {
     json: (url: string, params: AnyRecord, callback: (data: unknown) => void) => {
       const op = typeof params.op === 'string' ? params.op : 'PluginHandler';
-      const method = typeof params.method === 'string' ? params.method : 'index';
+      const method =
+        typeof params.plugin_method === 'string'
+          ? params.plugin_method
+          : typeof params.method === 'string'
+            ? params.method
+            : 'index';
       const rest: AnyRecord = { ...params };
       delete rest.op;
       delete rest.method;
+      delete rest.plugin_method;
 
       void legacyBackend
         .call(op, method, rest as LegacyParams)

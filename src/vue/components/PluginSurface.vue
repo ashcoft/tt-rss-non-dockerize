@@ -130,16 +130,14 @@ async function onSubmit(event: Event): Promise<void> {
   const form = event.target as HTMLFormElement | null;
   if (!form || form.tagName !== 'FORM') return;
 
-  event.preventDefault();
-
   const data = new FormData(form);
   const plugin = String(data.get('plugin') ?? '');
   const method = String(data.get('plugin_method') ?? data.get('method') ?? '');
-  if (!plugin || !method) {
-    snackbarText.value = 'This plugin form has no handler.';
-    snackbar.value = true;
-    return;
-  }
+
+  // Forms that target public.php or another endpoint submit natively.
+  if (!plugin || !method) return;
+
+  event.preventDefault();
 
   const params: Record<string, string> = {};
   for (const [key, value] of data.entries()) {
