@@ -2,7 +2,7 @@
   <div v-if="attachments.length > 0" class="article-attachments">
     <h3>Attachments</h3>
     <div v-for="(enc, index) in attachments" :key="index" class="attachment">
-      <div v-if="enc.youtubeId && canInlineMedia" class="embed-responsive">
+      <div v-if="enc.youtubeId && canInlineVideo" class="embed-responsive">
         <iframe
           :src="`https://www.youtube-nocookie.com/embed/${enc.youtubeId}`"
           title="YouTube video player"
@@ -36,6 +36,7 @@ defineProps<{
   attachments: ArticleAttachment[];
   contentHasImages: boolean;
   canInlineMedia: boolean;
+  canInlineVideo: boolean;
   alwaysDisplayEnclosures?: boolean;
 }>();
 </script>

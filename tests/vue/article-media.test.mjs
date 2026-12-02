@@ -33,7 +33,7 @@ function loadModule() {
   return module.exports;
 }
 
-const { canInlineMedia, mediaDisabled, youtubeEnclosureIds } = loadModule();
+const { canInlineMedia, canInlineVideo, mediaDisabled, youtubeEnclosureIds } = loadModule();
 
 const idA = 'aaaaaaaaaaa';
 const idB = 'bbbbbbbbbbb';
@@ -42,6 +42,12 @@ test('canInlineMedia requires explicit permission and no text-only mode', () => 
   assert.equal(canInlineMedia({ enclosuresCanInline: true }), true);
   assert.equal(canInlineMedia({ enclosuresCanInline: true, enclosuresInlineTextOnly: true }), false);
   assert.equal(canInlineMedia({}), false);
+});
+
+test('canInlineVideo allows video when only images are hidden', () => {
+  assert.equal(canInlineVideo({ enclosuresCanInline: true }), true);
+  assert.equal(canInlineVideo({ enclosuresCanInline: true, enclosuresInlineTextOnly: true }), true);
+  assert.equal(canInlineVideo({}), false);
 });
 
 test('mediaDisabled fails closed when the flag is missing', () => {
@@ -64,11 +70,21 @@ test('youtubeEnclosureIds dedupes videos and skips ones already in the body', ()
   assert.deepEqual(youtubeEnclosureIds(article), [idA]);
 });
 
-test('youtubeEnclosureIds returns nothing when inline media is off', () => {
+test('youtubeEnclosureIds keeps videos when only images are hidden', () => {
   const article = {
     content: '',
     enclosuresCanInline: true,
     enclosuresInlineTextOnly: true,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  };
+
+  assert.deepEqual(youtubeEnclosureIds(article), [idA]);
+});
+
+test('youtubeEnclosureIds returns nothing when video inlining is off', () => {
+  const article = {
+    content: '',
+    enclosuresCanInline: false,
     enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
   };
 

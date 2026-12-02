@@ -6,7 +6,7 @@ import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
 import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
-import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
+import { canInlineMedia as articleCanInlineMedia, canInlineVideo as articleCanInlineVideo, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
 import ArticleAttachments from './ArticleAttachments.vue';
@@ -131,6 +131,7 @@ const mediaDisabled = computed(() => articleMediaDisabled(props.article));
 
 /** Whether enclosure media may be rendered inline for this article. */
 const canInlineMedia = computed(() => articleCanInlineMedia(props.article));
+const canInlineVideo = computed(() => articleCanInlineVideo(props.article));
 
 /** Attachments the backend reports, with duplicate videos/images collapsed. */
 const attachments = computed(() => {
@@ -143,7 +144,7 @@ const attachments = computed(() => {
 
     if (youtubeId) {
       if (seenVideos.has(youtubeId)) continue;
-      if (canInlineMedia.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
+      if (canInlineVideo.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
       seenVideos.add(youtubeId);
     } else if (enc.content_type.startsWith('image/')) {
       const key = enc.content_url;
@@ -382,6 +383,7 @@ const sanitizedContent = computed(() =>
         :attachments="attachments"
         :content-has-images="contentHasImages"
         :can-inline-media="canInlineMedia"
+        :can-inline-video="canInlineVideo"
         :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
       />
 
@@ -474,6 +476,7 @@ const sanitizedContent = computed(() =>
             :attachments="attachments"
             :content-has-images="contentHasImages"
             :can-inline-media="canInlineMedia"
+            :can-inline-video="canInlineVideo"
             :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
           />
         </v-card-text>

@@ -15,6 +15,10 @@ export interface MediaEnclosure {
 export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
   article.enclosuresCanInline === true && !article.enclosuresInlineTextOnly;
 
+/** Video enclosures may still inline when per-feed image hiding is on. */
+export const canInlineVideo = (article: ArticleMediaFlags): boolean =>
+  article.enclosuresCanInline === true;
+
 /** Whether the reader's settings disable media entirely; missing flags fail closed. */
 export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
   article.enclosuresMediaDisabled !== false;
@@ -23,7 +27,7 @@ export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
 export const youtubeEnclosureIds = (
   article: ArticleMediaFlags & { content: string; enclosures?: MediaEnclosure[] }
 ): string[] => {
-  if (!canInlineMedia(article)) return [];
+  if (!canInlineVideo(article)) return [];
 
   const ids: string[] = [];
 
