@@ -18,7 +18,12 @@ function loadModule() {
   });
 
   const module = { exports: {} };
-  const domPurify = { sanitize: (html) => html };
+  const domPurify = {
+    sanitize: (html, config) =>
+      config && Array.isArray(config.ALLOWED_TAGS) && config.ALLOWED_TAGS.length === 0
+        ? html.replace(/<[^>]*>/g, ' ')
+        : html,
+  };
   const localRequire = (id) => {
     if (id === 'dompurify') {
       return { __esModule: true, default: domPurify };

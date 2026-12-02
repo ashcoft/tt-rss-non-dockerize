@@ -42,7 +42,6 @@ const SRC_ATTR = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const IMG_TAG = /<img\b[^>]*>/gi;
 const IFRAME_TAG = /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>|<iframe\b[^>]*\/?>/gi;
 const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
-const HTML_TAG = /<[^>]*>/g;
 
 const entityChar = (code: number): string =>
   Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
@@ -134,7 +133,8 @@ export const stripDuplicateTitleHtml = (source: string, title: string): string =
 
   while ((match = HEADING_TAG.exec(source)) !== null) {
     if (match.index > MAX_TITLE_HEADING_OFFSET) break;
-    if (normalizeHeadingText(match[2].replace(HTML_TAG, ' ')) !== wanted) continue;
+    const headingText = DOMPurify.sanitize(match[2], { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+    if (normalizeHeadingText(headingText) !== wanted) continue;
     return source.slice(0, match.index) + source.slice(match.index + match[0].length);
   }
 
