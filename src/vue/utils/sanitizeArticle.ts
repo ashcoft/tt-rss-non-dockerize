@@ -53,10 +53,11 @@ const baseUrl = (): string =>
 const normalizeImageKey = (src: string): string => {
   if (!src) return '';
   try {
-    const url = new URL(src, baseUrl());
-    return `${url.hostname}${url.pathname}`;
+    // Keep the full URL, including query parameters: cached media uses
+    // `public.php?op=cached&file=...`, where the query identifies the image.
+    return new URL(src, baseUrl()).href;
   } catch {
-    return src.split(/[?#]/)[0];
+    return src;
   }
 };
 
@@ -120,35 +121,46 @@ if (typeof DOMPurify.addHook === 'function') {
 
 /**
  * Extract a YouTube video id from watch, short, embed, or thumbnail URLs.
- * YouTube RSS feeds commonly expose the thumbnail enclosure instead of a
- * player URL, so the thumbnail host is handled too.
+ * The hostname is validated so a non-YouTube URL containing a YouTube-looking
+ * path is not turned into a player.
  */
 export const youtubeVideoId = (url: string): string | null => {
-  const patterns = [
-    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?v=|v\/|embed\/|shorts\/))([\w-]{11})/i,
-    /youtu\.be\/([\w-]{11})/i,
-    /(?:i\d?\.ytimg\.com|img\.youtube\.com)\/vi\/([\w-]{11})\//i,
-  ];
+  try {
+    const parsed = new URL(url, baseUrl());
+    const host = parsed.hostname.toLowerCase();
 
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return match[1];
+    if (host === 'youtu.be') {
+      return parsed.pathname.match(/^\/([\w-]{11})(?:$|[/?#])/)?.[1] ?? null;
+    }
+
+    if (/^(?:i\d?\.ytimg\.com|img\.youtube\.com)$/.test(host)) {
+      return parsed.pathname.match(/^\/vi\/([\w-]{11})\//)?.[1] ?? null;
+    }
+
+    if (![
+      'youtube.com',
+      'www.youtube.com',
+      'm.youtube.com',
+      'youtube-nocookie.com',
+      'www.youtube-nocookie.com',
+    ].includes(host)) {
+      return null;
+    }
+
+    const video = parsed.searchParams.get('v');
+    if (video && /^[\w-]{11}$/.test(video)) return video;
+
+    return parsed.pathname.match(/^\/(?:v|embed|shorts)\/([\w-]{11})(?:$|[/?#])/)?.[1] ?? null;
+  } catch {
+    return null;
   }
-
-  return null;
-};
-
-/** True when two image URLs point at the same asset, ignoring query strings. */
-export const sameImageUrl = (left: string, right: string): boolean => {
-  const key = normalizeImageKey(left);
-  return key !== '' && key === normalizeImageKey(right);
 };
 
 /** True when the HTML already embeds the given YouTube video. */
 export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   if (!id) return false;
 
-  return (html.match(IFRAME_TAG) ?? []).some((tag) => extractSrc(tag).includes(id));
+  return (html.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
 /** Sanitize article HTML, keep safe embeds, and collapse duplicate images. */

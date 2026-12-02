@@ -458,10 +458,15 @@
             class="content headline-content"
             @click="onContentClick($event, headline)"
           >
-            <div v-if="headlineYoutubeEmbed(headline)" class="embed-responsive">
+            <div
+              v-for="videoId in headlineYoutubeEmbeds(headline)"
+              :key="videoId"
+              class="embed-responsive"
+            >
               <iframe
-                :src="`https://www.youtube-nocookie.com/embed/${headlineYoutubeEmbed(headline)}`"
+                :src="`https://www.youtube-nocookie.com/embed/${videoId}`"
                 title="YouTube video player"
+                loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowfullscreen
                 referrerpolicy="strict-origin-when-cross-origin"
@@ -947,26 +952,35 @@ const isExpanded = (headline: Headline): boolean => {
 /** True when the inline article body already renders images. */
 const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(headline.content);
 
-/** YouTube id for a headline's video enclosure, if it has one. */
-const headlineYoutubeId = (headline: Headline): string | null => {
+/** YouTube ids for a headline's video enclosures, without duplicates. */
+const headlineYoutubeEmbeds = (headline: Headline): string[] => {
+  const ids: string[] = [];
+
   for (const enclosure of headline.enclosures ?? []) {
-    const id = youtubeVideoId(enclosure.content_url);
-    if (id) return id;
+    const id = enclosure.youtube_id || youtubeVideoId(enclosure.content_url);
+    if (id && !ids.includes(id) && !contentHasYoutubeIframe(headline.content, id)) {
+      ids.push(id);
+    }
   }
-  return null;
+
+  return ids;
 };
 
-/** YouTube id to embed inline, unless the body already carries the video. */
-const headlineYoutubeEmbed = (headline: Headline): string | null => {
-  const id = headlineYoutubeId(headline);
-  return id && !contentHasYoutubeIframe(headline.content, id) ? id : null;
+/** True when the preview thumbnail belongs to a video already embedded. */
+const previewIsEmbeddedVideo = (headline: Headline): boolean => {
+  const preview = headline.image_preview;
+  if (!preview) return false;
+
+  const id = youtubeVideoId(preview);
+  return id !== null && contentHasYoutubeIframe(headline.content, id);
 };
 
 /** Show one thumbnail per row: the preview when collapsed, or when the body
  * does not already include it. An inline YouTube player replaces its poster. */
 const showImagePreview = (headline: Headline): boolean =>
   Boolean(headline.image_preview) &&
-  !(isExpanded(headline) && headlineYoutubeEmbed(headline)) &&
+  !(isExpanded(headline) && headlineYoutubeEmbeds(headline).length > 0) &&
+  !(isExpanded(headline) && previewIsEmbeddedVideo(headline)) &&
   (!isExpanded(headline) || !contentHasImage(headline));
 
 // Legacy Article.cdmMoveToId(): when a collapsed row expands, scroll it to the

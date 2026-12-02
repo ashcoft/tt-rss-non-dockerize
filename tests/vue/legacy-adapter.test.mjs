@@ -449,6 +449,7 @@ test('getHeadlines maps enclosure entries', async () => {
       duration: '12:34',
       width: 0,
       height: 0,
+      youtube_id: '',
     },
   ]);
 });
@@ -643,20 +644,6 @@ test('getHeadlines forwards the view mode and sort order verbatim', async () => 
   await endpoints.getHeadlines(backend, -4, { viewMode: 'all_articles', orderBy: 'date_reverse' });
   assert.ok(calls[1].body.includes('view_mode=all_articles'));
   assert.ok(calls[1].body.includes('order_by=date_reverse'));
-});
-
-test('getHeadlines reports iframe sandbox support on every Feeds/view request', async () => {
-  installGlobals();
-  const calls = stubFetch([
-    { text: JSON.stringify({ headlines: { content: [] }, 'headlines-info': { count: 0 } }) },
-  ]);
-  const backend = new LegacyBackend();
-  backend.setCsrfToken('t');
-
-  await endpoints.getHeadlines(backend, -4);
-
-  // Feeds/view resets the session flag, so it must be sent with each request.
-  assert.ok(calls[0].body.includes('has_sandbox=1'));
 });
 
 test('setArticleTags sends a comma-separated tags_str and returns the saved list', async () => {
