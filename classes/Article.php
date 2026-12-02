@@ -396,7 +396,7 @@ class Article extends Handler_Protected {
 					$params = [];
 					parse_str($source_query, $params);
 
-					if (is_string($params['v'] ?? null) && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
+					if (is_string($params['v'] ?? null) === true && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
 						$video_id = $params['v'];
 					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
 						$video_id = $matches[1];
