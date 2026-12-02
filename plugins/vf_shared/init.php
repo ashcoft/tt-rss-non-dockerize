@@ -21,7 +21,7 @@ class VF_Shared extends Plugin implements IVirtualFeed {
 			from ttrss_user_entries where owner_uid = ? and unread = true and uuid != ''");
 		$sth->execute([$_SESSION['uid']]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			return $row['count'];
 		}
 
@@ -33,7 +33,7 @@ class VF_Shared extends Plugin implements IVirtualFeed {
 			from ttrss_user_entries where owner_uid = ? and uuid != ''");
 		$sth->execute([$_SESSION['uid']]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			return $row['count'];
 		}
 

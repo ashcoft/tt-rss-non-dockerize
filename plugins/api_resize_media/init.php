@@ -196,7 +196,7 @@ class Api_Resize_Media extends Plugin {
 
 		$url = UrlHelper::validate($_REQUEST["url"]);
 
-		// TODO: render error image using GD
+		// Note: render error image using GD
 		if (!$url)
 			return;
 

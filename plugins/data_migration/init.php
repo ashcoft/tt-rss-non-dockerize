@@ -70,7 +70,7 @@ class Data_Migration extends Plugin {
 		$sth = $this->pdo->prepare("SELECT id FROM ttrss_users WHERE login = ?");
 		$sth->execute([$user]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			$owner_uid = $row['id'];
 
 			Debug::log("importing articles of user $user from $input_file...");
@@ -144,7 +144,7 @@ class Data_Migration extends Plugin {
 		$sth = $this->pdo->prepare("SELECT id FROM ttrss_users WHERE login = ?");
 		$sth->execute([$user]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			$owner_uid = $row['id'];
 
 			if (stripos($output_file, ".zip") === FALSE)
@@ -314,7 +314,7 @@ class Data_Migration extends Plugin {
 
 			$ref_id = false;
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 				$ref_id = $row['id'];
 			} else {
 				$sth = $this->pdo->prepare(
@@ -348,7 +348,7 @@ class Data_Migration extends Plugin {
 				$sth = $this->pdo->prepare("SELECT id FROM ttrss_entries WHERE guid = ?");
 				$sth->execute([$article['guid']]);
 
-				if ($row = $sth->fetch()) {
+				if (($row = $sth->fetch())) {
 					$ref_id = $row['id'];
 				}
 			}
@@ -365,7 +365,7 @@ class Data_Migration extends Plugin {
 									WHERE feed_url = ? AND owner_uid = ?");
 					$sth->execute([$article['feed_url'], $owner_uid]);
 
-					if ($row = $sth->fetch()) {
+					if (($row = $sth->fetch())) {
 						$feed = $row['id'];
 					} else {
 						// try autocreating feed in Uncategorized...
@@ -379,7 +379,7 @@ class Data_Migration extends Plugin {
 											WHERE feed_url = ? AND owner_uid = ?");
 							$sth->execute([$article['feed_url'], $owner_uid]);
 
-							if ($row = $sth->fetch()) {
+							if (($row = $sth->fetch())) {
 								++$total_feeds_created;
 
 								$feed = $row['id'];
@@ -432,7 +432,7 @@ class Data_Migration extends Plugin {
 
 						if (Config::get(Config::DB_TYPE) == "pgsql") {
 							$ts_lang = get_pref('DEFAULT_SEARCH_LANGUAGE', $owner_uid);
-							// TODO: maybe use per-feed setting if available?
+							// Note: maybe use per-feed setting if available?
 
 							if (!$ts_lang)
 								$ts_lang = 'simple';

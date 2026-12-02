@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global PluginHost */
 (function () {
   const highlightAll = (root, hljs) => {
     if (!root || !hljs) return;

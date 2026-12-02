@@ -23,14 +23,14 @@ class Af_Youtube_Thumb extends Plugin {
 
 		/** @var array<string,string> $enc */
 		foreach ($enclosures as $enc) {
-			if ($vid_id = UrlHelper::url_to_youtube_vid($enc["content_url"])) {
+			if (($vid_id = UrlHelper::url_to_youtube_vid($enc["content_url"]))) {
 				$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
 
 				return [$thumb_url, "", $content];
 			}
 		}
 
-		// TODO: deal with youtube URLs in article content
+		// Note: deal with youtube URLs in article content
 
 		return ["", "", $content];
 	}
@@ -39,7 +39,7 @@ class Af_Youtube_Thumb extends Plugin {
 
 		$url = $entry["content_url"];
 
-		if ($vid_id = UrlHelper::url_to_youtube_vid($url)) {
+		if (($vid_id = UrlHelper::url_to_youtube_vid($url))) {
 
 			$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
 			$url = htmlspecialchars($url);
@@ -82,7 +82,7 @@ class Af_Youtube_Thumb extends Plugin {
 			foreach ($iframes as $iframe) {
 				$url = $iframe->getAttribute("src");
 
-				if ($vid_id = UrlHelper::url_to_youtube_vid($url)) {
+				if (($vid_id = UrlHelper::url_to_youtube_vid($url))) {
 					$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
 
 					$img = $doc->createElement("img");

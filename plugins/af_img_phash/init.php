@@ -425,7 +425,7 @@ class Af_Img_Phash extends Plugin {
 			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ?");
 			$sth->execute([$feed, $_SESSION['uid']]);
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 				array_push($tmp, $feed);
 			}
 		}
@@ -463,7 +463,7 @@ class Af_Img_Phash extends Plugin {
 			".$this->bitcount_func($phash)." <= ? ORDER BY created_at LIMIT 1");
 		$sth->execute([$owner_uid, $similarity]);
 
-		if (($row = $sth->fetch()) && $row['article_guid'] != $article_guid) {
+		if ((($row = $sth->fetch()) && $row['article_guid'] != $article_guid)) {
 			return $row['article_guid'];
 		}
 
@@ -487,7 +487,7 @@ class Af_Img_Phash extends Plugin {
 			url = ? LIMIT 1");
 		$sth->execute([$owner_uid, $src]);
 
-		if (!($row = $sth->fetch())) {
+		if ((!($row = $sth->fetch()))) {
 			return $this->dupe_memo[$memo_key] = false;
 		}
 
@@ -527,7 +527,7 @@ class Af_Img_Phash extends Plugin {
 			$sth = $this->pdo->prepare("SELECT content_url FROM ttrss_enclosures WHERE id = ?");
 			$sth->execute([$enc["id"]]);
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 				return $row["content_url"];
 			}
 		}
@@ -628,7 +628,7 @@ class Af_Img_Phash extends Plugin {
 				owner_uid = ?");
 		$sth->execute([$article_guid, $owner_uid]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			$article_title = htmlspecialchars($row["title"]);
 			$feed_id = $row["feed_id"];
 			$updated = $row["updated"];
@@ -668,7 +668,7 @@ class Af_Img_Phash extends Plugin {
 			url = ? LIMIT 1");
 		$sth->execute([$owner_uid, $url]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 
 			$phash = $row['phash'];
 
@@ -678,7 +678,7 @@ class Af_Img_Phash extends Plugin {
 							".$this->bitcount_func($phash)." <= ? ORDER BY created_at LIMIT 1");
 			$sth->execute([$owner_uid, $similarity]);
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 
 				$article_guid = $row['article_guid'];
 				$article_title = $this->guid_to_article_title($article_guid, $owner_uid);

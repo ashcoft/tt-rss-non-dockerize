@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global App, Article, Notify, xhr */
 (function () {
   const originals = new WeakMap();
   const contentFor = (id) => {

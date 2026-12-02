@@ -1,8 +1,8 @@
 #!/bin/sh
 TEMPLATE=time_to_read.pot
 
-xgettext -k__ -L PHP -o $TEMPLATE *.php
-xgettext -k__ -L JavaScript -j -o $TEMPLATE *.js
+xgettext -k__ -L PHP -o $TEMPLATE ./*.php
+xgettext -k__ -L JavaScript -j -o $TEMPLATE ./*.js
 
 update_lang() {
 	if [ -f $1.po ]; then

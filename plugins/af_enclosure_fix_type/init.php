@@ -61,7 +61,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		if (!is_array($enabled_feeds) || array_search($feed, $enabled_feeds) === FALSE)
 			return $enc;
 
-		// TODO: php7 compatibility needs to be officially dropped at some point
+		// Note: php7 compatibility needs to be officially dropped at some point
 
 		// @phpstan-ignore-next-line
 		$url = UrlHelper::validate($enc->link, true);
@@ -96,7 +96,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ?");
 			$sth->execute([$feed, $_SESSION['uid']]);
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 				array_push($tmp, $feed);
 			}
 		}

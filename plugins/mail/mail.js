@@ -1,3 +1,4 @@
+/* global PluginHost, App, Headlines, Notify, xhr, PluginDialog, __ */
 (function () {
   window.Plugins = window.Plugins || {};
   const send = function (id) {

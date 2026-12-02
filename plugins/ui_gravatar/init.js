@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global PluginHost */
 (function () {
   if (!window.PluginHost) return;
   PluginHost.register(PluginHost.HOOK_INIT_COMPLETE, () => {

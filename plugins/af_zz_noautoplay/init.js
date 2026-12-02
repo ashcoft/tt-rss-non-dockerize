@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global PluginHost */
 (function () {
   const pause = (video) => { video.removeAttribute('autoplay'); video.pause(); };
   const pauseAll = (root) => { if (root) root.querySelectorAll('video').forEach(pause); };

@@ -1103,7 +1103,7 @@ class SphinxClient
 		// mbstring workaround
 		$this->_MBPush ();
 
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop ();
 			return false;
@@ -1301,7 +1301,7 @@ class SphinxClient
 
 		$this->_MBPush ();
 
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
 			return false;
@@ -1422,7 +1422,7 @@ class SphinxClient
 
 		$this->_MBPush ();
 
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
 			return false;
@@ -1558,7 +1558,7 @@ class SphinxClient
 		}
 
 		// connect, send query, get response
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop ();
 			return -1;
@@ -1572,7 +1572,7 @@ class SphinxClient
 			return -1;
 		}
 
-		if (!( $response = $this->_GetResponse ( $fp, VER_COMMAND_UPDATE ) ))
+		if ((!( $response = $this->_GetResponse ( $fp, VER_COMMAND_UPDATE ) )))
 		{
 			$this->_MBPop ();
 			return -1;
@@ -1595,7 +1595,7 @@ class SphinxClient
 			$this->_error = 'already connected';
 			return false;
 		}
-		if ( !$fp = $this->_Connect() )
+		if (( !$fp = $this->_Connect() ))
 			return false;
 
 		// command, command version = 0, body length = 4, body = 1
@@ -1628,7 +1628,7 @@ class SphinxClient
 	function Status ()
 	{
 		$this->_MBPush ();
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
 			return false;
@@ -1665,7 +1665,7 @@ class SphinxClient
 	function FlushAttributes ()
 	{
 		$this->_MBPush ();
-		if (!( $fp = $this->_Connect() ))
+		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
 			return -1;

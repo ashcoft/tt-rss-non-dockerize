@@ -79,7 +79,7 @@ class Mail extends Plugin {
 			id = ?");
 		$sth->execute([$_SESSION['uid']]);
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			$user_email = htmlspecialchars($row['email']);
 			$user_name = htmlspecialchars($row['full_name']);
 		} else {

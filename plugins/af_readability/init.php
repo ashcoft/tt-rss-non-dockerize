@@ -337,7 +337,7 @@ class Af_Readability extends Plugin {
 			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ?");
 			$sth->execute([$feed, $_SESSION['uid']]);
 
-			if ($row = $sth->fetch()) {
+			if (($row = $sth->fetch())) {
 				array_push($tmp, $feed);
 			}
 		}
@@ -355,7 +355,7 @@ class Af_Readability extends Plugin {
 
 		$ret = [];
 
-		if ($row = $sth->fetch()) {
+		if (($row = $sth->fetch())) {
 			$ret["content"] = Sanitizer::sanitize($this->extract_content($row["link"]));
 		}
 

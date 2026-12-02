@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global App, xhr, PluginDialog, __ */
 (function () {
   window.App = window.App || {};
   window.App.hotkey_actions = window.App.hotkey_actions || {};

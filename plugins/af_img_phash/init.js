@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global App, xhr, PluginDialog, __ */
 (function () {
   window.Plugins = window.Plugins || {};
   window.Plugins.Af_Img_Phash = {

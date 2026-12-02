@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global PluginHost */
 (function () {
   const PLACEHOLDER = 'url(plugins/af_img_placeholders/loading.png)';
   const setPlaceholder = (img) => {

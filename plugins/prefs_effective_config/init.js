@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
+/* global App, xhr, __ */
 (function () {
   const escape = (value) => window.App?.escapeHtml ? window.App.escapeHtml(value) : String(value ?? '');
 
