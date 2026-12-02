@@ -124,6 +124,9 @@ const tagDraft = ref<string[]>([...(props.article.tags ?? [])]);
 const tagSuggestions = ref<string[]>([]);
 const saving = ref(false);
 
+/** Whether the reader's settings disable media entirely. */
+const mediaDisabled = computed(() => props.article.enclosuresMediaDisabled === true);
+
 /** Whether enclosure media may be rendered inline for this article. */
 const canInlineMedia = computed(
   () => props.article.enclosuresCanInline !== false && !props.article.enclosuresInlineTextOnly
@@ -181,7 +184,7 @@ const contentHasImages = computed(() => contentHasAnyImage(props.article.content
  */
 const articlePreviewImage = computed(() => {
   const preview = props.article.image_preview;
-  if (!preview || !canInlineMedia.value) return '';
+  if (!preview || mediaDisabled.value) return '';
   if (youtubeEnclosureId.value) return '';
   const previewVideoId = youtubeVideoId(preview);
   if (previewVideoId && contentHasYoutubeIframe(props.article.content, previewVideoId)) return '';

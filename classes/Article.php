@@ -349,7 +349,14 @@ class Article extends Handler_Protected {
 									!Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) &&
 									($always_display_enclosures || !preg_match("/<img/i", $article_content));
 
-		$rv['inline_text_only'] = $hide_images && $rv['can_inline'];
+						$rv['inline_text_only'] = $hide_images && $rv['can_inline'];
+
+					// Distinct from can_inline: this is true only when the reader's
+					// settings disable media, not when an inline body already has an image.
+					$rv['media_disabled'] = !isset($_SESSION["uid"]) ||
+							!empty($_SESSION["bw_limit"]) ||
+							(bool) Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) ||
+							$hide_images;
 
 		foreach ($enclosures as $enc) {
 
@@ -389,7 +396,7 @@ class Article extends Handler_Protected {
 					$params = [];
 					parse_str($source_query, $params);
 
-					if (empty($params['v']) === false && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
+					if (is_string($params['v'] ?? null) && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
 						$video_id = $params['v'];
 					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
 						$video_id = $matches[1];
