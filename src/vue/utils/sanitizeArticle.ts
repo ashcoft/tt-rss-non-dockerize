@@ -45,12 +45,14 @@ const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
 const HTML_TAG = /<[^>]*>/g;
 
 const entityChar = (code: number): string =>
-  Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+  Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    ? String.fromCodePoint(code)
+    : '';
 
+// `lt`/`gt` are deliberately absent: preview text keeps escaped markup
+// escaped so DOMPurify still treats it as text.
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
-  lt: '<',
-  gt: '>',
   quot: '"',
   apos: "'",
   nbsp: ' ',
@@ -61,24 +63,62 @@ const NAMED_ENTITIES: Record<string, string> = {
   mdash: '\u2014',
   ndash: '\u2013',
   hellip: '\u2026',
+  agrave: '\u00e0',
+  aacute: '\u00e1',
+  acirc: '\u00e2',
+  atilde: '\u00e3',
+  auml: '\u00e4',
+  aring: '\u00e5',
+  aelig: '\u00e6',
+  ccedil: '\u00e7',
+  egrave: '\u00e8',
+  eacute: '\u00e9',
+  ecirc: '\u00ea',
+  euml: '\u00eb',
+  igrave: '\u00ec',
+  iacute: '\u00ed',
+  icirc: '\u00ee',
+  iuml: '\u00ef',
+  ntilde: '\u00f1',
+  ograve: '\u00f2',
+  oacute: '\u00f3',
+  ocirc: '\u00f4',
+  otilde: '\u00f5',
+  ouml: '\u00f6',
+  oslash: '\u00f8',
+  ugrave: '\u00f9',
+  uacute: '\u00fa',
+  ucirc: '\u00fb',
+  uuml: '\u00fc',
+  yacute: '\u00fd',
+  yuml: '\u00ff',
+  szlig: '\u00df',
 };
 
+const MARKUP_ENTITIES: Record<string, string> = { lt: '<', gt: '>' };
 const ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]+));/gi;
 
 // Decode every entity in one pass. Sequential `replace` calls would turn
 // `&amp;lt;` into `<`, which is both wrong and a double-unescape hazard.
-const decodeEntities = (value: string): string =>
+const decodeEntities = (value: string, markup: boolean): string =>
   value.replace(
     ENTITY,
     (match: string, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
       if (hex !== undefined) return entityChar(parseInt(hex, 16));
       if (dec !== undefined) return entityChar(Number(dec));
-      return NAMED_ENTITIES[(name ?? '').toLowerCase()] ?? match;
+      const key = (name ?? '').toLowerCase();
+      const decoded = NAMED_ENTITIES[key] ?? (markup ? MARKUP_ENTITIES[key] : undefined);
+      return decoded ?? match;
     }
   );
 
 const normalizeHeadingText = (value: string): string =>
-  decodeEntities(value.replace(HTML_TAG, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
+  decodeEntities(value.replace(HTML_TAG, ' '), true).replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Only a leading duplicate is safe to remove; later headings are content. */
+const MAX_TITLE_HEADING_OFFSET = 2000;
+/** The title in a preview is preceded by at most a short category label. */
+const MAX_TITLE_PREVIEW_OFFSET = 80;
 
 /**
  * Drop the first heading that repeats the article title. Feeds often begin the
@@ -93,6 +133,7 @@ export const stripDuplicateTitle = (html: string, title: string): string => {
   let match: RegExpExecArray | null;
 
   while ((match = HEADING_TAG.exec(html)) !== null) {
+    if (match.index > MAX_TITLE_HEADING_OFFSET) break;
     if (normalizeHeadingText(match[2]) !== wanted) continue;
     return html.slice(0, match.index) + html.slice(match.index + match[0].length);
   }
@@ -109,9 +150,9 @@ export const stripDuplicateTitleFromText = (text: string, title: string): string
   const wanted = normalizeHeadingText(title ?? '');
   if (!text || !wanted) return text;
 
-  const normalized = decodeEntities(text).replace(/\s+/g, ' ').trim();
+  const normalized = decodeEntities(text, false).replace(/\s+/g, ' ').trim();
   const index = normalized.toLowerCase().indexOf(wanted);
-  if (index === -1 || index > 200) return text;
+  if (index === -1 || index > MAX_TITLE_PREVIEW_OFFSET) return text;
 
   const before = normalized.slice(0, index).replace(/[\s\u2014\u2013\-:|]+$/u, '');
   const after = normalized.slice(index + wanted.length).replace(/^[\s\u2014\u2013\-:|]+/u, '');

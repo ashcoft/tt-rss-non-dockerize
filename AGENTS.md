@@ -78,14 +78,6 @@ about the `"@semantic-release/npm>npm": "-"` override and blocks a postinstall
   (`status === 0` means success).
 - Do not invent data in adapters: derive it from a real field or throw a
   `LegacyProtocolError` so failures are loud.
-- `src/vue/main.ts` defines one Vuetify palette per Feedly CSS variant
-  (`feedly`, `feedlySepia`, `feedlyHighContrast`, plus night/sepia-contrast
-  variants). `App.vue` maps `USER_CSS_THEME` onto that palette; keep the two in
-  sync or the Vuetify surface colours hide the theme's background.
-  `src/vue/styles/reader.css` reads the theme's `--font-size-post`,
-  `--fonts-content`, `--fonts-heading`, `--reading-width` and
-  `--v-theme-on-background` variables so content typography follows the
-  selected variant.
 
 ## Backend contracts that are easy to get wrong
 

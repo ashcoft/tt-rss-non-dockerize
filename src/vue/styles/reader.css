@@ -11,14 +11,14 @@
   font-family: var(--fonts-content, var(--fonts-ui, inherit));
   font-size: max(var(--font-size-post, 16px), 16px);
   line-height: 1.65;
-  color: rgba(var(--v-theme-on-background), 0.9);
+  color: rgb(var(--v-theme-on-background) / 90%);
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  text-rendering: optimizelegibility;
 }
 
 #content-wrap#content-wrap :where(.post .content, .content-inner) :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--fonts-heading, var(--fonts-ui, inherit));
-  color: rgba(var(--v-theme-on-background), 0.96);
+  color: rgb(var(--v-theme-on-background) / 96%);
 }
 
 #content-wrap#content-wrap :where(.post .content, .content-inner) :is(pre, code, kbd, samp) {

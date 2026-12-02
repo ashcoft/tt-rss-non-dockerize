@@ -653,10 +653,43 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
+      dedupeRenderedImages(row);
     }
   }
 
   runPluginHook(HOOKS.HEADLINES_RENDERED);
+};
+
+/** Compare image URLs the same way the sanitizer does. */
+const imageKey = (src: string | null): string => {
+  if (!src) return '';
+  try {
+    return new URL(src, window.location.origin).href;
+  } catch {
+    return src;
+  }
+};
+
+/**
+ * Plugins such as card_view rewrite `.content-inner` after Vue has rendered the
+ * preview thumbnail and can insert the same image again. Remove the standalone
+ * preview (and any exact duplicate body image) once the plugin has run.
+ */
+const dedupeRenderedImages = (row: HTMLElement): void => {
+  const content = row.querySelector('.content-inner');
+  if (!content) return;
+
+  const seen = new Set<string>();
+
+  for (const img of content.querySelectorAll('img')) {
+    const key = imageKey(img.getAttribute('src'));
+    if (!key) continue;
+    if (seen.has(key)) img.remove();
+    else seen.add(key);
+  }
+
+  const preview = row.querySelector<HTMLImageElement>('.headline-image-preview');
+  if (preview && seen.has(imageKey(preview.getAttribute('src')))) preview.remove();
 };
 
 watch(
