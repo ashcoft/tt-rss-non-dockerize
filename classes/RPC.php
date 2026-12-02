@@ -631,7 +631,7 @@ class RPC extends Handler_Protected {
 			'tag_name' => $tag,
 			'html_url' => is_string($release['html_url'] ?? null) ? $release['html_url'] : '',
 			'published_at' => is_string($release['published_at'] ?? null) ? $release['published_at'] : '',
-			'body' => is_string($release['body'] ?? null) ? $release['body'] : '',
+			'body' => is_string($release['body'] ?? null) === true ? $release['body'] : '',
 		];
 	}
 
