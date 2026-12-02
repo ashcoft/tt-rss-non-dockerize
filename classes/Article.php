@@ -431,7 +431,7 @@ class Article extends Handler_Protected {
 				return $params['v'];
 			}
 
-			if (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})(?:$|[/?#])#', $path, $matches) === 1) {
+			if (preg_match('~^/(?:v|embed|shorts)/([\w-]{11})(?:$|[/?#])~', $path, $matches) === 1) {
 				return $matches[1];
 			}
 
@@ -439,7 +439,7 @@ class Article extends Handler_Protected {
 		}
 
 		if ($host === 'youtu.be') {
-			if (preg_match('#^/([\w-]{11})(?:$|[/?#])#', $path, $matches) === 1) {
+			if (preg_match('~^/([\w-]{11})(?:$|[/?#])~', $path, $matches) === 1) {
 				return $matches[1];
 			}
 

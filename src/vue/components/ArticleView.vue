@@ -226,7 +226,7 @@ const printArticle = () => {
 
 /** Clicking the body/image opens the original site, but links and text
  * selections keep their normal behaviour. */
-const onBodyClick = (event: MouseEvent) => {
+const onBodyClick = (event: Event) => {
   const target = event.target;
   if (
     target instanceof HTMLElement &&
@@ -357,7 +357,13 @@ const sanitizedContent = computed(() =>
       </header>
 
       <!-- Content is sanitized client-side using DOMPurify for XSS prevention -->
-      <div v-if="!zoomOpen" class="article-body content" @click="onBodyClick">
+      <div
+        v-if="!zoomOpen"
+        class="article-body content"
+        tabindex="0"
+        @click="onBodyClick"
+        @keydown.enter="onBodyClick"
+      >
         <img
           v-if="articlePreviewImage"
           :src="articlePreviewImage"
