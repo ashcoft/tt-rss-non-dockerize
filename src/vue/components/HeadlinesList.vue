@@ -1662,9 +1662,9 @@ const sanitizePreview = (headline: Headline): string => {
   #content-wrap#content-wrap .headlines-list-content > .v-list-item,
   #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
-      "left feed updated updated"
-      "title title title title"
-      "tags tags tags tags" !important;
+      'left feed updated updated'
+      'title title title title'
+      'tags tags tags tags' !important;
     grid-template-columns: auto minmax(0, 1fr) auto auto !important;
     grid-template-rows: auto auto auto !important;
     gap: 2px 6px !important;
