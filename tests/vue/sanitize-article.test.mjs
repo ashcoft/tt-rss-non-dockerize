@@ -181,10 +181,7 @@ test('stripDuplicateTitle removes a leading heading that repeats the title', () 
   const html = '<div><h2>e-Business</h2><h3><a href="#">' + title + '</a></h3><p>Body</p></div>';
   const result = stripDuplicateTitleHtml(html, title);
 
-  assert.equal(result.includes('<h3>'), false);
-  assert.equal(result.includes(title), false);
-  assert.equal(result.includes('<h2>e-Business</h2>'), true);
-  assert.equal(result.includes('<p>Body</p>'), true);
+  assert.equal(result, '<div><h2>e-Business</h2><p>Body</p></div>');
 });
 
 test('stripDuplicateTitle compares decoded, whitespace-normalised text', () => {
@@ -198,8 +195,8 @@ test('stripDuplicateTitle leaves unrelated headings alone', () => {
 });
 
 test('stripDuplicateTitle removes only the first matching heading', () => {
-  const html = '<h3>Same</h3><h3>Same</h3>';
-  assert.equal(stripDuplicateTitleHtml(html, 'Same'), '<h3>Same</h3>');
+  const html = '<h3 id="first">Same</h3><h3 id="second">Same</h3>';
+  assert.equal(stripDuplicateTitleHtml(html, 'Same'), '<h3 id="second">Same</h3>');
 });
 
 test('stripDuplicateTitle is a no-op without a title', () => {
@@ -212,9 +209,7 @@ test('stripDuplicateTitleFromText removes the title from an excerpt', () => {
   const excerpt = '&mdash; \n\t Gadget \n\t ' + title + ' \n\t Simak promo Samsung Galaxy A08&hellip;';
   const result = stripDuplicateTitleFromText(excerpt, title);
 
-  assert.equal(result.includes(title), false);
-  assert.match(result, /Gadget/);
-  assert.match(result, /Simak promo/);
+  assert.equal(result, 'Gadget Simak promo Samsung Galaxy A08\u2026');
 });
 
 test('stripDuplicateTitleFromText leaves a distant title alone', () => {

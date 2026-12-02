@@ -1,38 +1,38 @@
 /*
  * Reader typography for the Feedly themes.
  *
- * The Feedly stylesheet already styles `.content-inner` and `.post .content`,
+ * The Feedly stylesheet already styles `.content-inner` and the article body,
  * but several Vue component rules set their own size/colour. These selectors
  * use the theme's own variables so switching between Feedly variants also
- * changes the reading font, size and colour, and they keep a comfortable
- * minimum size when a custom theme omits the variables.
+ * changes the reading font, size and colour.
+ *
+ * Everything is scoped to a Feedly Vuetify theme; selecting `light.css`,
+ * `compact.css` or a local theme keeps that theme's own typography.
  */
-/* Doubling the id matches the Feedly theme's specificity. */
-#content-wrap#content-wrap :where(.post .content, .content-inner) {
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) {
   font-family: var(--fonts-content, var(--fonts-ui, inherit));
-  font-size: max(var(--font-size-post, 16px), 16px);
+  font-size: var(--font-size-post, 16px);
   line-height: 1.65;
   color: rgb(var(--v-theme-on-background) / 90%);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizelegibility;
 }
 
-#content-wrap#content-wrap :where(.post .content, .content-inner) :is(h1, h2, h3, h4, h5, h6) {
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--fonts-heading, var(--fonts-ui, inherit));
   color: rgb(var(--v-theme-on-background) / 96%);
 }
 
-#content-wrap#content-wrap :where(.post .content, .content-inner) :is(pre, code, kbd, samp) {
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(pre, code, kbd, samp) {
   font-family: var(--fonts-mono, monospace);
 }
 
 /* Keep the reading column at a comfortable measure on wide screens. */
-#content-wrap#content-wrap :where(.post .content, .content-inner) :is(p, blockquote, ul, ol, dl, h1, h2, h3, h4, h5, h6) {
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(p, blockquote, ul, ol, dl, h1, h2, h3, h4, h5, h6) {
   max-width: calc(var(--font-size-post, 16px) * var(--reading-width, 45));
 }
 
-/* The app shell should show the theme's own background, not a Vuetify grey.
-   Doubling the class beats Vuetify's own `.v-application` rule. */
-.v-application.v-application {
+/* Show the Feedly theme background instead of Vuetify's surface colour. */
+.v-application[class*='v-theme--feedly'] {
   background: transparent;
 }
