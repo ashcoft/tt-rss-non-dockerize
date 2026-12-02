@@ -174,6 +174,10 @@ test('contentHasYoutubeIframe only matches an actual iframe', () => {
     contentHasYoutubeIframe(`<iframe src="https://www.youtube.com/embed/${id}"></iframe>`, id),
     true,
   );
+  assert.equal(
+    contentHasYoutubeIframe(`<!-- <iframe src="https://www.youtube.com/embed/${id}"></iframe> -->`, id),
+    false,
+  );
 });
 
 test('stripDuplicateTitle removes a leading heading that repeats the title', () => {
