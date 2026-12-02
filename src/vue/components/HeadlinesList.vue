@@ -458,6 +458,16 @@
             class="content headline-content"
             @click="onContentClick($event, headline)"
           >
+            <div v-if="headlineYoutubeEmbed(headline)" class="embed-responsive">
+              <iframe
+                :src="`https://www.youtube-nocookie.com/embed/${headlineYoutubeEmbed(headline)}`"
+                title="YouTube video player"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+              ></iframe>
+            </div>
             <div
               class="content-inner cdm-content-inner"
               :lang="headline.lang || 'en'"
@@ -568,6 +578,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
+import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -933,19 +944,30 @@ const isExpanded = (headline: Headline): boolean => {
   return Boolean(props.combined) && (Boolean(props.cdmExpanded) || headline.id === props.activeId);
 };
 
-/** True when the inline article body already renders the preview image. */
-const contentHasImage = (headline: Headline): boolean => {
-  if (!headline.image_preview) return false;
-  if (headline.content.includes(headline.image_preview)) return true;
-  // Cache rewrites can change the query string; compare the path too.
-  const path = headline.image_preview.split('?')[0];
-  return path.length > 0 && headline.content.includes(path);
+/** True when the inline article body already renders images. */
+const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(headline.content);
+
+/** YouTube id for a headline's video enclosure, if it has one. */
+const headlineYoutubeId = (headline: Headline): string | null => {
+  for (const enclosure of headline.enclosures ?? []) {
+    const id = youtubeVideoId(enclosure.content_url);
+    if (id) return id;
+  }
+  return null;
+};
+
+/** YouTube id to embed inline, unless the body already carries the video. */
+const headlineYoutubeEmbed = (headline: Headline): string | null => {
+  const id = headlineYoutubeId(headline);
+  return id && !contentHasYoutubeIframe(headline.content, id) ? id : null;
 };
 
 /** Show one thumbnail per row: the preview when collapsed, or when the body
- * does not already include it. */
+ * does not already include it. An inline YouTube player replaces its poster. */
 const showImagePreview = (headline: Headline): boolean =>
-  Boolean(headline.image_preview) && (!isExpanded(headline) || !contentHasImage(headline));
+  Boolean(headline.image_preview) &&
+  !(isExpanded(headline) && headlineYoutubeEmbed(headline)) &&
+  (!isExpanded(headline) || !contentHasImage(headline));
 
 // Legacy Article.cdmMoveToId(): when a collapsed row expands, scroll it to the
 // top if it does not already fit in the viewport.
@@ -980,11 +1002,7 @@ const formatDate = (updated: string): string => updated;
 
 // Combined mode renders article HTML inline; sanitize it client-side, matching
 // ArticleView (content is also sanitized server-side).
-const sanitize = (html: string): string =>
-  DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'a', 'img', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class'],
-  });
+const sanitize = sanitizeArticleHtml;
 </script>
 
 <style scoped>
@@ -1403,6 +1421,41 @@ const sanitize = (html: string): string =>
   height: auto;
 }
 
+.cdm-content-inner :deep(video),
+.cdm-content-inner :deep(iframe) {
+  max-width: 100%;
+}
+
+.cdm-content-inner :deep(.embed-responsive) {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.cdm-content-inner :deep(.embed-responsive iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.headline-content > .embed-responsive {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.headline-content > .embed-responsive iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
 .headline-image-preview {
   float: right;
   max-width: 200px;
@@ -1422,6 +1475,16 @@ const sanitize = (html: string): string =>
   max-height: 180px;
   margin: 0 0 8px;
   object-fit: cover;
+}
+
+@media (max-width: 600px) {
+  .headline-image-preview {
+    float: none;
+    display: block;
+    max-width: 100%;
+    max-height: none;
+    margin: 8px 0;
+  }
 }
 
 .cdm-footer {
