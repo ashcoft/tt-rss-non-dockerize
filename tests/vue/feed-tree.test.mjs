@@ -91,10 +91,18 @@ function mountFeedTree(props) {
   });
   // v-list-group renders its activator (a scoped slot) plus its children; a
   // plain passthrough would drop the activator and with it the category row.
+  // It supplies a group toggle handler, like Vuetify, so a test can prove the
+  // category row drops it instead of toggling on a name click.
+  const groupToggles = [];
   app.component('VListGroup', defineComponent({
-    setup(_props, { slots }) {
+    setup(groupProps, { slots }) {
       return () => h('group', null, [
-        slots.activator?.({ props: {} }),
+        slots.activator?.({
+          props: {
+            id: `group-${groupProps.value}`,
+            onClick: () => groupToggles.push(groupProps.value),
+          },
+        }),
         slots.default?.(),
       ]);
     },
@@ -116,7 +124,7 @@ function mountFeedTree(props) {
   }
 
   app.mount({ children: [] });
-  return { items, buttons, elements };
+  return { items, buttons, elements, groupToggles };
 }
 
 const feeds = [
@@ -161,6 +169,68 @@ test('FeedTree emits select with isCat true for a category item', async () => {
   catItem.onClick();
 
   assert.deepEqual(selected, [[3, true]]);
+});
+
+test('clicking a category name selects it without toggling the group', async () => {
+  const selected = [];
+  const { items, buttons, groupToggles } = mountFeedTree({
+    feeds: [{ id: 9, title: 'In Cat', unread: 1, cat_id: 3 }],
+    categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
+    labels: [],
+    onSelect: (id, isCat) => { selected.push([id, isCat]); },
+  });
+
+  await nextTick();
+
+  const catItem = items.find((i) => i.title === 'News');
+  assert.ok(catItem, 'expected a News category');
+  assert.equal(typeof catItem.onClick, 'function', 'name click must be the row handler, not the group toggle');
+
+  catItem.onClick();
+
+  assert.deepEqual(selected, [[3, true]]);
+  assert.deepEqual(groupToggles, [], 'a name click must not call the group toggle');
+  // The category's own expanded state must not change either.
+  assert.ok(
+    buttons.some((button) => button['aria-label'] === 'Expand News'),
+    'the category should still be collapsed',
+  );
+  assert.ok(
+    !buttons.some((button) => button['aria-label'] === 'Collapse News'),
+    'the name click must not expand the category',
+  );
+});
+
+test('clicking a category +/- button toggles only that category without selecting it', async () => {
+  const selected = [];
+  const { buttons } = mountFeedTree({
+    feeds: [{ id: 9, title: 'In Cat', unread: 1, cat_id: 3 }],
+    categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
+    labels: [],
+    onSelect: (id, isCat) => { selected.push([id, isCat]); },
+  });
+
+  await nextTick();
+
+  const expand = buttons.findLast((button) => button['aria-label'] === 'Expand News');
+  assert.ok(expand, 'expected a category +/- button');
+  assert.equal(expand['aria-expanded'], false);
+
+  expand.onClick({ stopPropagation() {} });
+  await nextTick();
+
+  assert.deepEqual(selected, [], 'expanding a category must not change the selected feed');
+  const collapse = buttons.findLast((button) => button['aria-label'] === 'Collapse News');
+  assert.ok(collapse, 'the category should now be expanded');
+  assert.equal(collapse['aria-expanded'], true);
+
+  collapse.onClick({ stopPropagation() {} });
+  await nextTick();
+
+  assert.ok(
+    buttons.findLast((button) => button['aria-label'] === 'Expand News'),
+    'the category should collapse again',
+  );
 });
 
 test('FeedTree emits reorder when a feed move button is clicked', async () => {

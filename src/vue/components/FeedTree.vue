@@ -69,12 +69,11 @@
         :value="'cat-' + category.id"
       >
         <template #activator="{ props }">
-          <!-- On a phone the tree is a drawer, so tapping a category reveals
-               its feeds instead of selecting it and closing the drawer. On
-               wider screens the row both selects the category and toggles the
-               group. -->
+          <!-- The category row selects the category on every screen size; the
+               +/- icon expands it. v-list-group's own toggle handler is
+               dropped so a name click does not also collapse the group. -->
           <v-list-item
-            v-bind="props"
+            v-bind="groupActivatorProps(props)"
             :title="category.title"
             @click="handleCategoryClick(category.id)"
             @contextmenu.prevent="contextMenuKey = 'cat-' + category.id"
@@ -93,11 +92,20 @@
               </v-list>
             </v-menu>
             <template #prepend>
-              <!-- The +/- control expands the group; on wide screens it also
-                   selects the category so its articles load. -->
-              <v-icon @click.stop="handleCategoryIconClick(category.id)">
-                {{ groupIcon('cat-' + category.id) }}
-              </v-icon>
+              <!-- The +/- control only expands or collapses the group. It is a
+                   real button so keyboard and screen-reader users can reach it. -->
+              <v-btn
+                class="category-toggle"
+                icon
+                size="x-small"
+                variant="text"
+                density="compact"
+                :aria-label="categoryOpen(category.id) ? `Collapse ${category.title}` : `Expand ${category.title}`"
+                :aria-expanded="categoryOpen(category.id)"
+                @click.stop="toggleCategory(category.id)"
+              >
+                <v-icon size="18">{{ groupIcon('cat-' + category.id) }}</v-icon>
+              </v-btn>
             </template>
             <template #append>
               <span v-if="category.unread > 0" class="counter">{{ category.unread }}</span>
@@ -334,8 +342,6 @@ interface Props {
   sortByUnread?: boolean;
   /** Feed currently loading headlines, shown with a spinner. */
   loadingFeedId?: number | null;
-  /** Narrow (phone) layout, where the tree is a drawer. */
-  narrow?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -347,8 +353,7 @@ const props = withDefaults(defineProps<Props>(), {
   specialAuxCounters: () => ({}),
   hideReadShowsSpecial: true,
   sortByUnread: false,
-  loadingFeedId: null,
-  narrow: false
+  loadingFeedId: null
 });
 
 const emit = defineEmits<{
@@ -403,22 +408,24 @@ const toggleCategory = (categoryId: number) => {
     : [...openedGroups.value, key];
 };
 
-/** Opening a category through its +/- control also selects it on wide screens. */
-const handleCategoryIconClick = (categoryId: number) => {
-  const key = `cat-${categoryId}`;
-  const opening = !openedGroups.value.includes(key);
-  toggleCategory(categoryId);
-  if (opening && !props.narrow) handleSelect(key);
+/** Whether a category's group is currently expanded. */
+const categoryOpen = (categoryId: number): boolean =>
+  openedGroups.value.includes(`cat-${categoryId}`);
+
+/** A category row click selects it, which loads its articles. */
+const handleCategoryClick = (categoryId: number) => {
+  handleSelect(`cat-${categoryId}`);
 };
 
 /**
- * A category row click. v-list-group already toggles the group, so on a phone
- * this must not also select the category: that closes the drawer and jumps to
- * the headlines before the feeds can be reached.
+ * Drops v-list-group's built-in activator click handler. Without it the row
+ * click would toggle the group as well as selecting the category; expansion is
+ * driven only by the +/- icon.
  */
-const handleCategoryClick = (categoryId: number) => {
-  if (props.narrow) return;
-  handleSelect(`cat-${categoryId}`);
+const groupActivatorProps = (props: Record<string, unknown>) => {
+  const rest = { ...props };
+  delete rest.onClick;
+  return rest;
 };
 
 defineExpose({ toggleCategory });
@@ -605,6 +612,13 @@ const handleSelect = (index: string) => {
 
 .feed-list :deep(.v-list-item__prepend > .v-icon) {
   font-size: 18px;
+  opacity: 0.75;
+}
+
+/* The category +/- button sits where the legacy tree put its glyph. */
+.category-toggle {
+  width: 20px;
+  height: 20px;
   opacity: 0.75;
 }
 
