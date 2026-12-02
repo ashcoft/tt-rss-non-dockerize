@@ -69,7 +69,12 @@ export interface Article {
     duration: string;
     width: number;
     height: number;
+    youtube_id?: string;
   }>;
+  enclosuresCanInline?: boolean;
+  enclosuresInlineTextOnly?: boolean;
+  enclosuresMediaDisabled?: boolean;
+  enclosuresAlwaysDisplay?: boolean;
   image_preview?: string;
   feed_bg_color?: string;
 }

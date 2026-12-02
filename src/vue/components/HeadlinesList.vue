@@ -195,7 +195,7 @@
                 <span
                   v-if="headline.excerpt && !isExpanded(headline) && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt)"
+                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
                 ></span>
               </span>
 
@@ -362,7 +362,7 @@
                 <span
                   v-if="headline.excerpt && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt)"
+                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
                 ></span>
               </span>
             </div>
@@ -459,9 +459,24 @@
             @click="onContentClick($event, headline)"
           >
             <div
+              v-for="videoId in headlineYoutubeEmbeds(headline)"
+              :key="videoId"
+              class="embed-responsive"
+            >
+              <iframe
+                :src="`https://www.youtube-nocookie.com/embed/${videoId}`"
+                title="YouTube video player"
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+              ></iframe>
+            </div>
+            <div
               class="content-inner cdm-content-inner"
               :lang="headline.lang || 'en'"
-              v-html="sanitize(headline.content)"
+              v-html="sanitize(headline.content, mediaDisabled(headline))"
             ></div>
           </div>
 
@@ -568,6 +583,8 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
+import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -921,8 +938,14 @@ const onFeedPillClick = (event: MouseEvent, headline: Headline) => {
 
 /** Clicking the inline body/image opens the original article, not the row. */
 const onContentClick = (event: MouseEvent, headline: Headline) => {
-  const target = event.target as HTMLElement;
-  if (target.closest('a')) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target.closest('a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]')
+  ) {
+    event.stopPropagation();
+    return;
+  }
   if (window.getSelection()?.toString()) return;
   event.stopPropagation();
   openOriginal(headline);
@@ -933,19 +956,32 @@ const isExpanded = (headline: Headline): boolean => {
   return Boolean(props.combined) && (Boolean(props.cdmExpanded) || headline.id === props.activeId);
 };
 
-/** True when the inline article body already renders the preview image. */
-const contentHasImage = (headline: Headline): boolean => {
-  if (!headline.image_preview) return false;
-  if (headline.content.includes(headline.image_preview)) return true;
-  // Cache rewrites can change the query string; compare the path too.
-  const path = headline.image_preview.split('?')[0];
-  return path.length > 0 && headline.content.includes(path);
+/** True when the inline article body already renders images. */
+const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(headline.content);
+
+/** Whether the reader's settings disable media entirely. */
+const mediaDisabled = (headline: Headline): boolean => articleMediaDisabled(headline);
+
+/** YouTube ids for a headline's video enclosures, without duplicates. */
+const headlineYoutubeEmbeds = (headline: Headline): string[] => youtubeEnclosureIds(headline);
+
+/** True when the preview thumbnail belongs to a video already embedded. */
+const previewIsEmbeddedVideo = (headline: Headline): boolean => {
+  const preview = headline.image_preview;
+  if (!preview) return false;
+
+  const id = youtubeVideoId(preview);
+  return id !== null && contentHasYoutubeIframe(headline.content, id);
 };
 
 /** Show one thumbnail per row: the preview when collapsed, or when the body
- * does not already include it. */
+ * does not already include it. An inline YouTube player replaces its poster. */
 const showImagePreview = (headline: Headline): boolean =>
-  Boolean(headline.image_preview) && (!isExpanded(headline) || !contentHasImage(headline));
+  Boolean(headline.image_preview) &&
+  !mediaDisabled(headline) &&
+  !(isExpanded(headline) && headlineYoutubeEmbeds(headline).length > 0) &&
+  !(isExpanded(headline) && previewIsEmbeddedVideo(headline)) &&
+  (!isExpanded(headline) || !contentHasImage(headline));
 
 // Legacy Article.cdmMoveToId(): when a collapsed row expands, scroll it to the
 // top if it does not already fit in the viewport.
@@ -980,14 +1016,11 @@ const formatDate = (updated: string): string => updated;
 
 // Combined mode renders article HTML inline; sanitize it client-side, matching
 // ArticleView (content is also sanitized server-side).
-const sanitize = (html: string): string =>
-  DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'a', 'img', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class'],
-  });
+const sanitize = sanitizeArticleHtml;
 </script>
 
 <style scoped>
+/* stylelint-disable selector-pseudo-class-no-unknown -- Vue scoped :deep */
 .headlines-list {
   height: 100%;
   overflow-y: auto;
@@ -1403,6 +1436,41 @@ const sanitize = (html: string): string =>
   height: auto;
 }
 
+.cdm-content-inner :deep(video),
+.cdm-content-inner :deep(iframe) {
+  max-width: 100%;
+}
+
+.cdm-content-inner :deep(.embed-responsive) {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.cdm-content-inner :deep(.embed-responsive iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.headline-content > .embed-responsive {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.headline-content > .embed-responsive iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
 .headline-image-preview {
   float: right;
   max-width: 200px;
@@ -1422,6 +1490,17 @@ const sanitize = (html: string): string =>
   max-height: 180px;
   margin: 0 0 8px;
   object-fit: cover;
+}
+
+/* stylelint-disable-next-line media-feature-range-notation -- max-width for older Safari */
+@media (max-width: 600px) {
+  .headline-image-preview {
+    float: none;
+    display: block;
+    max-width: 100%;
+    max-height: none;
+    margin: 8px 0;
+  }
 }
 
 .cdm-footer {

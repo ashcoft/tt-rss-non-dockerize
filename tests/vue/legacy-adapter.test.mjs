@@ -449,6 +449,7 @@ test('getHeadlines maps enclosure entries', async () => {
       duration: '12:34',
       width: 0,
       height: 0,
+      youtube_id: '',
     },
   ]);
 });

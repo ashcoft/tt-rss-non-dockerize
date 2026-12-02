@@ -68,6 +68,8 @@ export interface AdaptedEnclosure {
   duration: string;
   width: number;
   height: number;
+  /** YouTube id resolved by the backend, including cached enclosures. */
+  youtube_id: string;
 }
 
 export interface AdaptedHeadline {
@@ -95,6 +97,14 @@ export interface AdaptedHeadline {
   enclosures: AdaptedEnclosure[];
   /** Thumbnail URL for the article (from its first image enclosure), or ''. */
   image_preview: string;
+  /** Whether enclosure media may be rendered inline. */
+  enclosuresCanInline: boolean;
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
+  enclosuresInlineTextOnly: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled: boolean;
+  /** Whether image attachments are always shown inline. */
+  enclosuresAlwaysDisplay: boolean;
   /** The feed's background colour, used to tint its label in combined mode. */
   feed_bg_color: string;
   /** Plugin-provided article buttons (parsed from the backend's HTML). */
@@ -523,13 +533,17 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
   const unread = asBoolean(line.unread);
   const comments = asString(line.comments);
 
-  // `enclosures` is `{formatted, entries, preview_entries}`; the entries are the
-  // attachment list the reading pane offers.
+  // `enclosures` is `{formatted, entries, preview_entries, can_inline,
+  // inline_text_only}`; the entries are the attachment list the reading pane
+  // offers, and the flags say whether media may be rendered inline.
   const enclosuresRaw = line.enclosures;
-  const enclosureEntries =
-    typeof enclosuresRaw === 'object' && enclosuresRaw !== null && Array.isArray((enclosuresRaw as Record<string, unknown>).entries)
-      ? ((enclosuresRaw as Record<string, unknown>).entries as unknown[])
-      : [];
+  const enclosuresObject =
+    typeof enclosuresRaw === 'object' && enclosuresRaw !== null
+      ? (enclosuresRaw as Record<string, unknown>)
+      : {};
+  const enclosureEntries = Array.isArray(enclosuresObject.entries)
+    ? (enclosuresObject.entries as unknown[])
+    : [];
 
   return {
     id: asNumber(line.id),
@@ -563,9 +577,14 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
         duration: asString(enc.duration),
         width: asNumber(enc.width),
         height: asNumber(enc.height),
+        youtube_id: asString(enc.youtube_id),
       };
     }),
     image_preview: asString(line.image_preview),
+    enclosuresCanInline: asBoolean(enclosuresObject.can_inline),
+    enclosuresInlineTextOnly: asBoolean(enclosuresObject.inline_text_only),
+    enclosuresMediaDisabled: asBoolean(enclosuresObject.media_disabled),
+    enclosuresAlwaysDisplay: asBoolean(enclosuresObject.always_display_enclosures),
     feed_bg_color: asString(line.feed_bg_color),
     pluginButtons: adaptPluginButtons(asString(line.buttons)),
     pluginLeftButtons: adaptPluginButtons(asString(line.buttons_left)),
@@ -733,6 +752,14 @@ export async function getProfiles(
 }
 
 /**
+ * Browsers that support the iframe sandbox attribute may render plugin embeds.
+ * `Feeds/view` resets this session flag on every call, so it must be sent with
+ * each headline request, not only during bootstrap.
+ */
+const supportsSandbox = (): boolean =>
+  typeof document !== 'undefined' && 'sandbox' in document.createElement('iframe');
+
+/**
  * `RPC/sanityCheck` is the legacy equivalent of a bootstrap call: it returns
  * `init-params` (the values the Dojo client caches at startup), `runtime-info`
  * and the translation table. There is no per-preference read endpoint.
@@ -742,7 +769,7 @@ export async function getInitParams(
 ): Promise<Record<string, unknown>> {
   const response = await backend.call('RPC', 'sanityCheck', {
     clientTzOffset: new Date().getTimezoneOffset() * 60,
-    hasSandbox: 'sandbox' in document.createElement('iframe'),
+    hasSandbox: supportsSandbox(),
     clientLocation: window.location.href,
   });
   const body = requireBody(response, 'RPC/sanityCheck');

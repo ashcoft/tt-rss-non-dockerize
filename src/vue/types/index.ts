@@ -69,10 +69,42 @@ export interface Headline {
   image_preview?: string;
   /** The feed's background colour, used to tint its label in combined mode. */
   feed_bg_color?: string;
+  /** Attachments (podcast audio, video, files) offered by the reading pane. */
+  enclosures?: Array<{
+    content_url: string;
+    content_type: string;
+    title: string;
+    duration: string;
+    width: number;
+    height: number;
+    /** YouTube id when the enclosure is a video or its thumbnail. */
+    youtube_id?: string;
+  }>;
+  /** Whether enclosure media may be rendered inline. */
+  enclosuresCanInline?: boolean;
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
+  enclosuresInlineTextOnly?: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled?: boolean;
+  /** Whether image attachments are always shown inline. */
+  enclosuresAlwaysDisplay?: boolean;
   /** Plugin-provided buttons rendered on the left of the row. */
   pluginLeftButtons?: Array<{ plugin: string; method: string; icon: string; title: string }>;
   /** Plugin-provided article buttons (from HOOK_ARTICLE_BUTTON). */
   pluginButtons?: Array<{ plugin: string; method: string; icon: string; title: string }>;
+}
+
+export interface ArticleAttachment {
+  content_url: string;
+  content_type: string;
+  title: string;
+  duration: string;
+  width: number;
+  height: number;
+  youtubeId: string | null;
+  isImage: boolean;
+  /** True when the article body already renders this exact image. */
+  inBody?: boolean;
 }
 
 export interface Article {
@@ -104,7 +136,17 @@ export interface Article {
     duration: string;
     width: number;
     height: number;
+    /** YouTube id when the enclosure is a video or its thumbnail. */
+    youtube_id?: string;
   }>;
+  /** Whether enclosure media may be rendered inline. */
+  enclosuresCanInline?: boolean;
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
+  enclosuresInlineTextOnly?: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled?: boolean;
+  /** Whether image attachments are always shown inline. */
+  enclosuresAlwaysDisplay?: boolean;
   /** Thumbnail URL shown as a preview in combined mode, if any. */
   image_preview?: string;
   /** The feed's background colour, used to tint its label in combined mode. */

@@ -3,6 +3,60 @@
 final class ArticleTest extends DbTestCase {
 
     // ──────────────────────────────────────────────────────────────────────
+    // get_enclosure_flags()
+    // ──────────────────────────────────────────────────────────────────────
+
+    public function test_get_enclosure_flags_logged_out_disables_media(): void {
+        $uid = $_SESSION['uid'] ?? null;
+        unset($_SESSION['uid']);
+
+        try {
+            $flags = Article::get_enclosure_flags(false, '', false);
+            $this->assertFalse($flags['can_inline']);
+            $this->assertTrue($flags['media_disabled']);
+        } finally {
+            if ($uid !== null) $_SESSION['uid'] = $uid;
+        }
+    }
+
+    public function test_get_enclosure_flags_bw_limit_disables_media(): void {
+        $uid = $_SESSION['uid'] ?? null;
+        $bw_limit = $_SESSION['bw_limit'] ?? null;
+        $_SESSION['uid'] = 1;
+        $_SESSION['bw_limit'] = true;
+
+        try {
+            $flags = Article::get_enclosure_flags(false, '', false);
+            $this->assertFalse($flags['can_inline']);
+            $this->assertTrue($flags['media_disabled']);
+        } finally {
+            if ($uid === null) unset($_SESSION['uid']);
+            else $_SESSION['uid'] = $uid;
+            if ($bw_limit === null) unset($_SESSION['bw_limit']);
+            else $_SESSION['bw_limit'] = $bw_limit;
+        }
+    }
+
+    public function test_get_enclosure_flags_hide_images_marks_text_only(): void {
+        $uid = $_SESSION['uid'] ?? null;
+        $bw_limit = $_SESSION['bw_limit'] ?? null;
+        $_SESSION['uid'] = 1;
+        unset($_SESSION['bw_limit']);
+
+        try {
+            $flags = Article::get_enclosure_flags(true, '', true);
+            $this->assertTrue($flags['can_inline']);
+            $this->assertTrue($flags['inline_text_only']);
+            $this->assertTrue($flags['media_disabled']);
+        } finally {
+            if ($uid === null) unset($_SESSION['uid']);
+            else $_SESSION['uid'] = $uid;
+            if ($bw_limit === null) unset($_SESSION['bw_limit']);
+            else $_SESSION['bw_limit'] = $bw_limit;
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
     // _get_tags()
     // ──────────────────────────────────────────────────────────────────────
 

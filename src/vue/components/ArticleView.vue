@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { Article } from '@/types';
+import type { Article, ArticleAttachment } from '@/types';
 import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
+import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
+import ArticleAttachments from './ArticleAttachments.vue';
 
 const props = defineProps<{
   article: Article;
@@ -123,8 +126,64 @@ const tagDraft = ref<string[]>([...(props.article.tags ?? [])]);
 const tagSuggestions = ref<string[]>([]);
 const saving = ref(false);
 
-/** Attachments the backend reports for this article. */
-const attachments = computed(() => props.article.enclosures ?? []);
+/** Whether the reader's settings disable media entirely. */
+const mediaDisabled = computed(() => articleMediaDisabled(props.article));
+
+/** Whether enclosure media may be rendered inline for this article. */
+const canInlineMedia = computed(() => articleCanInlineMedia(props.article));
+
+/** Attachments the backend reports, with duplicate videos/images collapsed. */
+const attachments = computed(() => {
+  const seenVideos = new Set<string>();
+  const seenImages = new Set<string>();
+  const result: ArticleAttachment[] = [];
+
+  for (const enc of props.article.enclosures ?? []) {
+    const youtubeId = enc.youtube_id || youtubeVideoId(enc.content_url);
+
+    if (youtubeId) {
+      if (seenVideos.has(youtubeId)) continue;
+      if (canInlineMedia.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
+      seenVideos.add(youtubeId);
+    } else if (enc.content_type.startsWith('image/')) {
+      const key = enc.content_url;
+      if (seenImages.has(key)) continue;
+      seenImages.add(key);
+    }
+
+    result.push({
+      ...enc,
+      youtubeId,
+      isImage: enc.content_type.startsWith('image/'),
+      inBody: enc.content_type.startsWith('image/')
+        ? contentHasImage(props.article.content, enc.content_url)
+        : false,
+    });
+  }
+
+  return result;
+});
+
+/** First YouTube enclosure, used to render a player and suppress its poster. */
+const youtubeEnclosureId = computed(() => youtubeEnclosureIds(props.article)[0] ?? null);
+
+/** True when the body already renders images, so a preview would duplicate them. */
+const contentHasImages = computed(() => contentHasAnyImage(props.article.content));
+
+/**
+ * Article thumbnail. Skip it when the body already shows images, when an image
+ * enclosure will render them, or when a YouTube player replaces it.
+ */
+const articlePreviewImage = computed(() => {
+  const preview = props.article.image_preview;
+  if (!preview || mediaDisabled.value) return '';
+  if (youtubeEnclosureId.value) return '';
+  const previewVideoId = youtubeVideoId(preview);
+  if (previewVideoId && contentHasYoutubeIframe(props.article.content, previewVideoId)) return '';
+  if (contentHasImages.value) return '';
+  if (attachments.value.some((enc) => enc.isImage)) return '';
+  return preview;
+});
 
 // App.vue reuses this component when the selected article changes (no :key),
 // so the drafts must follow the new article. Without this, the previous
@@ -170,9 +229,12 @@ const printArticle = () => {
 
 /** Clicking the body/image opens the original site, but links and text
  * selections keep their normal behaviour. */
-const onBodyClick = (event: MouseEvent) => {
-  const target = event.target as HTMLElement;
-  if (target.closest('a')) return;
+const onBodyClick = (event: Event) => {
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target.closest('a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]')
+  ) return;
   if (window.getSelection()?.toString()) return;
   openOriginal();
 };
@@ -216,13 +278,9 @@ const saveNote = async () => {
 // Note: Content is also sanitized server-side via Sanitizer::sanitize()
 // in API.php and Feeds.php, but we add client-side sanitization as
 // an additional security layer.
-const sanitizedContent = computed(() => {
-  if (!props.article.content) return '';
-  return DOMPurify.sanitize(props.article.content, {
-    ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'a', 'img', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class']
-  });
-});
+const sanitizedContent = computed(() =>
+  sanitizeArticleHtml(props.article.content, mediaDisabled.value)
+);
 </script>
 
 <template>
@@ -302,21 +360,30 @@ const sanitizedContent = computed(() => {
       </header>
 
       <!-- Content is sanitized client-side using DOMPurify for XSS prevention -->
-      <div class="article-body content" @click="onBodyClick">
+      <div
+        v-if="!zoomOpen"
+        class="article-body content"
+        tabindex="0"
+        @click="onBodyClick"
+        @keydown.enter="onBodyClick"
+      >
+        <img
+          v-if="articlePreviewImage"
+          :src="articlePreviewImage"
+          class="article-preview-image"
+          alt=""
+          loading="lazy"
+        />
         <div class="content-inner" v-html="sanitizedContent"></div>
       </div>
 
-      <!-- Attachments (enclosures): playable audio/video inline, others linked. -->
-      <div v-if="attachments.length > 0" class="article-attachments">
-        <h3>Attachments</h3>
-        <div v-for="(enc, index) in attachments" :key="index" class="attachment">
-          <audio v-if="enc.content_type.startsWith('audio/')" :src="enc.content_url" controls />
-          <video v-else-if="enc.content_type.startsWith('video/')" :src="enc.content_url" controls />
-          <a v-else :href="enc.content_url" target="_blank" rel="noopener noreferrer">
-            {{ enc.title || enc.content_url }}
-          </a>
-        </div>
-      </div>
+      <ArticleAttachments
+        v-if="!zoomOpen"
+        :attachments="attachments"
+        :content-has-images="contentHasImages"
+        :can-inline-media="canInlineMedia"
+        :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
+      />
 
       <!-- Score, note and tags, compacted to the legacy post footer. -->
       <div class="article-tools">
@@ -395,7 +462,20 @@ const sanitizedContent = computed(() => {
             <span>{{ article.feed_title }}</span>
             <time>{{ article.updated_long || article.updated }}</time>
           </div>
+          <img
+            v-if="articlePreviewImage"
+            :src="articlePreviewImage"
+            class="article-preview-image"
+            alt=""
+            loading="lazy"
+          />
           <div class="content-inner" v-html="sanitizedContent"></div>
+          <ArticleAttachments
+            :attachments="attachments"
+            :content-has-images="contentHasImages"
+            :can-inline-media="canInlineMedia"
+            :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
+          />
         </v-card-text>
       </v-card>
     </v-dialog>
@@ -431,6 +511,7 @@ const sanitizedContent = computed(() => {
 </template>
 
 <style scoped>
+/* stylelint-disable selector-pseudo-class-no-unknown -- Vue scoped :deep */
 .article-view {
   height: 100%;
   background: rgb(var(--v-theme-surface));
@@ -514,34 +595,38 @@ const sanitizedContent = computed(() => {
 }
 
 .article-body :deep(img) {
+  max-width: 100%;
+  height: auto;
   cursor: pointer;
 }
 
-.article-body :deep(img) {
+.article-preview-image {
+  display: block;
+  width: auto;
   max-width: 100%;
   height: auto;
+  margin: 0 auto 12px;
+  border-radius: 4px;
 }
 
-.article-body :deep(a) {
-  color: rgb(var(--v-theme-primary));
-}
-
-.article-attachments {
-  padding: 0 16px;
-}
-
-.article-attachments h3 {
-  margin: 0 0 6px;
-  font-size: 0.95rem;
-}
-
-.attachment {
-  margin-bottom: 6px;
-}
-
-.attachment audio,
-.attachment video {
+.article-body :deep(video),
+.article-body :deep(iframe) {
   max-width: 100%;
+}
+
+.article-body :deep(.embed-responsive) {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.article-body :deep(.embed-responsive iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .article-tools {
@@ -638,5 +723,25 @@ const sanitizedContent = computed(() => {
 .zoom-content :deep(img) {
   max-width: 100%;
   height: auto;
+}
+
+.zoom-content :deep(video),
+.zoom-content :deep(iframe) {
+  max-width: 100%;
+}
+
+.zoom-content :deep(.embed-responsive) {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+}
+
+.zoom-content :deep(.embed-responsive iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 </style>

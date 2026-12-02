@@ -31,6 +31,7 @@ const LOCAL_SOURCES = {
   '@/composables/useInfiniteScroll': '../../src/vue/composables/useInfiniteScroll.ts',
   '../../utils/runDetached': '../../src/vue/utils/runDetached.ts',
   '../utils/pluginIcons': '../../src/vue/utils/pluginIcons.ts',
+  '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',
 };
 
@@ -110,12 +111,23 @@ function compileComponent(relativePath) {
     if (id.includes('useSmoothProgress')) {
       return { useSmoothProgress: () => ({ value: ref(0), snapTo: () => {} }) };
     }
+    // Media permissions are not exercised by the dialog render tests.
+    if (id.includes('utils/articleMedia')) {
+      return {
+        canInlineMedia: () => false,
+        mediaDisabled: () => false,
+        youtubeEnclosureIds: () => [],
+      };
+    }
     // The Pinia stores pull in a large dependency graph that this renderer
     // does not need; a minimal stub is enough for the dialog under test.
     if (id === '../../stores' || id === '../stores') {
       return { useFeedsStore: () => ({ feeds: [], categories: [] }) };
     }
     // Sibling dialogs import each other; compile them on demand.
+    if (id === './ArticleAttachments') {
+      return { default: defineComponent({ setup: () => () => h('div') }) };
+    }
     if (id.endsWith('.vue')) {
       const name = id.replace(/^\.\//, '');
       return { default: compileComponent(`../../src/vue/components/dialogs/${name}`) };
