@@ -20,7 +20,14 @@ function loadModule() {
   const module = { exports: {} };
   const domPurify = {
     sanitize: (html, config) => {
-      const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+      let withoutComments = html;
+      let start = withoutComments.indexOf('<!--');
+      while (start !== -1) {
+        const end = withoutComments.indexOf('-->', start + 4);
+        if (end === -1) break;
+        withoutComments = withoutComments.slice(0, start) + withoutComments.slice(end + 3);
+        start = withoutComments.indexOf('<!--');
+      }
       return config && Array.isArray(config.ALLOWED_TAGS) && config.ALLOWED_TAGS.length === 0
         ? withoutComments.replace(/<[^>]*>/g, ' ')
         : withoutComments;
