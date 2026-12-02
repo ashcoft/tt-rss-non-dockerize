@@ -71,6 +71,8 @@ export interface Article {
     height: number;
     youtube_id?: string;
   }>;
+  enclosuresCanInline?: boolean;
+  enclosuresInlineTextOnly?: boolean;
   image_preview?: string;
   feed_bg_color?: string;
 }

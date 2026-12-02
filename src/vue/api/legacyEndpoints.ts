@@ -97,6 +97,10 @@ export interface AdaptedHeadline {
   enclosures: AdaptedEnclosure[];
   /** Thumbnail URL for the article (from its first image enclosure), or ''. */
   image_preview: string;
+  /** Whether enclosure media may be rendered inline. */
+  enclosuresCanInline: boolean;
+  /** Whether only text enclosures may be inlined (Do not embed media). */
+  enclosuresInlineTextOnly: boolean;
   /** The feed's background colour, used to tint its label in combined mode. */
   feed_bg_color: string;
   /** Plugin-provided article buttons (parsed from the backend's HTML). */
@@ -525,13 +529,17 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
   const unread = asBoolean(line.unread);
   const comments = asString(line.comments);
 
-  // `enclosures` is `{formatted, entries, preview_entries}`; the entries are the
-  // attachment list the reading pane offers.
+  // `enclosures` is `{formatted, entries, preview_entries, can_inline,
+  // inline_text_only}`; the entries are the attachment list the reading pane
+  // offers, and the flags say whether media may be rendered inline.
   const enclosuresRaw = line.enclosures;
-  const enclosureEntries =
-    typeof enclosuresRaw === 'object' && enclosuresRaw !== null && Array.isArray((enclosuresRaw as Record<string, unknown>).entries)
-      ? ((enclosuresRaw as Record<string, unknown>).entries as unknown[])
-      : [];
+  const enclosuresObject =
+    typeof enclosuresRaw === 'object' && enclosuresRaw !== null
+      ? (enclosuresRaw as Record<string, unknown>)
+      : {};
+  const enclosureEntries = Array.isArray(enclosuresObject.entries)
+    ? (enclosuresObject.entries as unknown[])
+    : [];
 
   return {
     id: asNumber(line.id),
@@ -569,6 +577,10 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
       };
     }),
     image_preview: asString(line.image_preview),
+    enclosuresCanInline: enclosuresObject.can_inline === undefined
+      ? true
+      : asBoolean(enclosuresObject.can_inline),
+    enclosuresInlineTextOnly: asBoolean(enclosuresObject.inline_text_only),
     feed_bg_color: asString(line.feed_bg_color),
     pluginButtons: adaptPluginButtons(asString(line.buttons)),
     pluginLeftButtons: adaptPluginButtons(asString(line.buttons_left)),
