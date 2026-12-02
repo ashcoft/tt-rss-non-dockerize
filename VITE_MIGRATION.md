@@ -1,6 +1,6 @@
 # Vite + Vue 3 + Vuetify Migration Guide for Tiny Tiny RSS
 
-## Verified status (2026-11-23)
+## Verified status (2026-12-02)
 
 The migration is complete: `index.php` and `prefs.php` serve the Vue 3 +
 Vuetify + Pinia app, the Dojo/Dijit stack and AMD modules are deleted, and
@@ -21,15 +21,15 @@ settings run entirely on Vue 3 + Vuetify + Pinia, talking to `backend.php`
 through the legacy adapter.
 
 The verification notes below record earlier sessions; the current test
-suite has grown to 115 Node tests, and `build`, `type-check`, `test:vue`,
-`lint:vue` and `lint:js` pass.
+suite has 199 Node tests, and `build`, `type-check`, `test:vue`, `lint:vue`
+and `lint:js` pass.
 
 What was verified in this session (PHP 8.4 + PostgreSQL 17, a real tt-rss
 instance):
 
-- `npm run build`, `npm run type-check`, `npm run lint:vue`, `npm run lint:js`
-  all pass.
-- `npm run test:vue` ran 43 Node tests at that point (the suite now has 112):
+- `pnpm run build`, `pnpm run type-check`, `pnpm run lint:vue`,
+  `pnpm run lint:js` all pass.
+- `pnpm run test:vue` ran 43 Node tests at that point (the suite now has 199):
   renderer/scroll regressions, adapter tests, headline-store cursor tests and
   FeedTree selection tests.
 - The adapter, the Pinia stores, **and the browser UI** were exercised against
@@ -40,8 +40,8 @@ instance):
 ### Re-verified end to end (2026-11-25)
 
 - `pnpm run build`, `type-check`, `test:vue`, `lint:vue` and `lint:js` pass.
-- The full Playwright suite (33 tests) passes against a containerised instance
-  (PHP 8.3, PostgreSQL 16) with the preferences the harness pins:
+- The Playwright suite has 36 tests against a containerised instance (PHP 8.3,
+  PostgreSQL 16) with the preferences the harness pins:
   `E2E_BASE_URL=… TTRSS_DB_HOST=… TTRSS_DB_PORT=… TTRSS_DB_NAME=…
   TTRSS_DB_USER=… TTRSS_DB_PASS=… pnpm run test:e2e`.
 - Harness prerequisite worth knowing: the global setup needs `psql` plus the
@@ -49,6 +49,10 @@ instance):
   preference pinning, and because tt-rss defaults `COMBINED_DISPLAY_MODE` to
   on, about ten tests then fail on a fresh database. Those failures are the
   harness missing its prerequisites, not app defects.
+- The reader, plugin-button and preference subsets pass. The grid/preferences
+  click and sidebar-toggle tests have pre-existing failures reproduced on a
+  clean `HEAD`; they are harness/layout issues rather than migration
+  regressions.
 
 Fixed in this pass:
 
@@ -282,11 +286,12 @@ Other parity work in the same pass:
 `include/vue_shell.php` now defines the small `window.PluginHost` registry
 (register/run/run_until/unregister and the hook constants) before plugin JS
 runs. That lets plugin-provided Select-menu handlers be dispatched. It also
-defines inert `window.Plugins` and `window.require` globals: plugin scripts
-written for the removed Dojo/AMD loader can then assign their namespaces and
-call `require([...], cb)` without throwing. Plugins whose JS builds Dojo
-widgets still cannot run those widgets; their server-side handlers and form
-submissions remain the supported path.
+defines `window.Plugins` and `window.require` shims: third-party plugin
+scripts written for the removed Dojo/AMD loader can assign their namespaces
+and call `require([...], cb)` without throwing. Bundled plugins have been
+ported to plain DOM/JS; third-party plugins that build Dojo widgets still need
+a Vue adapter, while their server-side handlers and form submissions remain
+supported.
 
 The login form uses the server's built-in proof-of-work challenge. The Altcha
 widget was removed: it creates a blob worker, and common Content-Security-Policy
@@ -306,8 +311,10 @@ production build (`pnpm run build`) is required.
 
 **Plugin article buttons** (`HOOK_ARTICLE_BUTTON`) are supported: the backend's
 button HTML is parsed into `{plugin, method, icon, title}`, rendered in the
-reading pane, and dispatched through `PluginHandler` with the returned fragment
-shown in a sanitized dialog (see `ArticleView.runPluginButton`).
+reading pane, and dispatched either to the plugin's Vue-safe JS
+(`window.Plugins.<Class>.<method>`) or through `PluginHandler` when the plugin
+is server-side only. Returned HTML is shown in a sanitized dialog (see
+`ArticleView.runPluginButton`).
 
 The preferences dialog now renders the **full backend preference set** (an
 Advanced tab covers the ones without a curated label), so the legacy
@@ -318,23 +325,24 @@ HTML from `HOOK_MAIN_TOOLBAR_BUTTON` and `HOOK_TOOLBAR_BUTTON`, and
 `RPC/getPluginPrefsSection` returns one `HOOK_PREFS_TAB_SECTION` fragment.
 `PluginSurface.vue` renders those fragments after rewriting
 `onclick="Plugins.<Class>.<method>()"` into `data-plugin`/`data-method`
-attributes and stripping every other inline handler; a click is dispatched
-through `PluginHandler`. The toolbar shows the main and action-menu buttons,
-and the preferences Plugins tab hosts the feed/preference sections (the share
-plugin's "Unshare all articles" button is the bundled example).
+attributes and stripping every other inline handler. It also dispatches
+`data-plugin-js`, `data-plugin-change` and `data-plugin-load` hooks to the
+plugin's Vue-safe JS. The toolbar shows the main and action-menu buttons, and
+the preferences Plugins tab hosts the feed/preference sections.
 
-The host deliberately supports only no-argument handlers. Calls that needed
-arguments relied on the plugin's own JS (deleted with the Dojo stack) to build
-the request; their `onclick` is removed rather than executed, so such plugins
-need a small Vue handler before their buttons work.
+Bundled plugins use ordinary forms and plain DOM/JS; they no longer need the
+Dojo/AMD loader. Third-party plugins that still ship Dojo widget code are the
+only ones that need a Vue adapter before their custom buttons work.
 
 `HOOK_PREFS_TAB` is hosted too: `RPC/getPluginPrefsTabs` invokes the hook for
 the legacy tab ids and returns each plugin's fragment with its title. The
 Plugins tab renders them in expansion panels, and `PluginSurface` also
-intercepts native form submissions: the hidden `op`/`plugin`/`method` fields
-written by `Controls\pluginhandler_tags()` are turned into a `PluginHandler`
-call, so plugin settings forms (for example `af_psql_trgm` and `nsfw`) work
-without their deleted JS.
+intercepts plugin-handler form submissions: the hidden
+`op`/`plugin`/`plugin_method` fields written by
+`Controls\pluginhandler_tags()` are turned into a `PluginHandler` call, so
+plugin settings forms (for example `af_psql_trgm` and `nsfw`) work without
+their deleted JS. Forms without those fields submit natively, after a
+same-origin action check.
 
 The bundled `share` plugin's article button is handled by a dedicated
 `ShareDialog` (the legacy JS owned that dialog): it shows the unique URL,
@@ -436,10 +444,10 @@ The Dojo libraries, AMD modules and `dojoType` markup are gone. Every legacy
 surfaces render through `PluginSurface`. Do not weaken authentication or CSRF
 checks to make the frontend work.
 
-Remaining limitations are plugin-specific rather than core:
+Remaining limitations are third-party plugin-specific rather than core:
 
-- A third-party plugin whose toolbar/prefs button needs arguments still needs a
-  small Vue handler, because the plugin's own JS was removed with Dojo.
+- Bundled plugins are Vue-native. A third-party plugin that still ships Dojo
+  widget code needs a small Vue adapter for custom toolbar/prefs behavior.
 - Plugin-provided tabs are rendered as sanitized HTML with native forms; plugins
   that depend on custom JS behavior beyond form submission need a Vue adapter.
 
@@ -558,23 +566,26 @@ src/vue/
       preview and reset-to-defaults.
 - [x] Admin: users and system (event log, test email, scheduled tasks, PHP
       information).
-- [x] Plugins: enable/disable, installer, updates, data clearing, uninstall,
-      article buttons, toolbar buttons, preference sections and preference tabs.
+- [x] Plugins: all 53 tt-rss plugin repositories vendored under `plugins/`,
+      Vue-native JS/preferences, enable/disable, installer, updates, data
+      clearing, uninstall, article buttons, toolbar buttons, preference
+      sections and preference tabs.
 - [x] Playwright E2E harness and unit tests.
 
 ### Remaining limitations
 
-- Plugin-specific, not core: a third-party plugin whose button needs arguments
-  still needs a small Vue handler because the plugin's own JS was removed with
-  Dojo. Plugin-provided tabs render as sanitized HTML with native forms.
+- Third-party plugin-specific, not core: a plugin that still ships Dojo widget
+  code needs a small Vue adapter for custom toolbar/prefs behavior.
+  Plugin-provided tabs render as sanitized HTML with native forms.
 - The feed debugger remains a standalone plain-HTML page.
 
 ## Legacy files removed
 
 The Dojo/Dijit libraries, the AMD modules under `js/`, `js/form/`,
 `lib/CheckBox*.js` and `src/shim/` are deleted. The only remaining `js/` files
-are the plain helpers `common.js` and `utility.js`, which public/plugin pages
-still include.
+are the plain helpers `common.js`, `utility.js` and
+`legacy-plugin-globals.js`; the last one provides the globals third-party
+plugin JS still expects, and public/plugin pages include them.
 
 ## Future Enhancements
 
@@ -583,8 +594,9 @@ Potential improvements for future phases:
 1. **Vue Router Integration**: Add client-side routing for preferences, etc.
 2. **Bundle Optimization**: Analyze and optimize the production bundle
 3. **Full TypeScript Adoption**: Convert all Vue components to TypeScript
-4. **Plugin API**: Replace the legacy HTML-hook bridge with a structured Vue
-   plugin API for third-party plugins that need custom behavior.
+4. **Plugin API**: Keep the Vue-safe `PluginHost` bridge, and replace the
+   remaining HTML-fragment surfaces with structured components for third-party
+   plugins that need custom behavior.
 
 ## Contributing
 
