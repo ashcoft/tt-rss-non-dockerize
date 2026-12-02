@@ -634,6 +634,7 @@ let themeChosenByUser = false;
 let userWantsDark: boolean | null = null;
 
 const NIGHT_THEME: Record<string, string> = {
+  light: 'night',
   feedly: 'feedlyNight',
   feedlySepia: 'feedlySepiaNight',
   feedlyHighContrast: 'feedlyHighContrastNight',
@@ -657,6 +658,8 @@ const vuetifyThemeFor = (theme: string): string => {
   const dark = /(night|dark)/.test(name) || (auto && prefersDark());
   const contrast = name.includes('contrast') || (auto && prefersContrast());
   const suffix = dark ? 'Night' : '';
+
+  if (!name.includes('feedly')) return dark ? 'night' : 'light';
 
   if (contrast) {
     return name.includes('sepia') ? `feedlySepiaContrast${suffix}` : `feedlyHighContrast${suffix}`;

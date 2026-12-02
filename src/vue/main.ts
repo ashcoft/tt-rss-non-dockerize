@@ -43,6 +43,8 @@ const vuetify = createVuetify({
   theme: {
     defaultTheme: 'feedly',
     themes: {
+      light: lightPalette('#f4f4f4', '#ffffff'),
+      night: darkPalette('#303030', '#3a3a3a'),
       feedly: lightPalette('#ffffff', '#ffffff'),
       feedlyNight: darkPalette('#111111', '#171717'),
       feedlySepia: lightPalette('#fdf9ed', '#fffdf5', '#2b2b2b', '#1f1f1f'),
