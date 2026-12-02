@@ -31,9 +31,13 @@
                 density="compact"
                 hide-details
                 @update:model-value="saveTheme"
-              />
+              >
+                <template #item="{ props, item }">
+                  <v-list-item v-bind="props" :subtitle="item.raw.description" />
+                </template>
+              </v-select>
               <p class="text-caption text-grey mt-1">
-                Theme changes reload the app.
+                {{ selectedThemeDescription }} Theme changes reload the app.
               </p>
             </div>
 
@@ -384,6 +388,30 @@ const themeTitle = (value: string): string => {
   return titleCase(base);
 };
 
+const themeDescription = (value: string): string => {
+  const name = value.toLowerCase();
+
+  if (name.includes('auto')) {
+    return 'Follows the system light/dark and contrast setting.';
+  }
+  if (name.includes('sepia') && /(night|dark)/.test(name)) {
+    return 'Dark blue background with the serif reading font.';
+  }
+  if (name.includes('sepia')) {
+    return 'Warm paper background with the serif reading font.';
+  }
+  if (name.includes('high-contrast') && /(night|dark)/.test(name)) {
+    return 'Maximum contrast with a dark background.';
+  }
+  if (name.includes('high-contrast')) {
+    return 'Maximum contrast with a light background.';
+  }
+  if (/(night|dark)/.test(name)) {
+    return 'Dark background.';
+  }
+  return 'Light background with the sans-serif reading font.';
+};
+
 const themeOptions = computed(() => {
   const available = feedsStore.availableThemes ?? [];
   const current = feedsStore.currentTheme ?? '';
@@ -393,19 +421,21 @@ const themeOptions = computed(() => {
   // example themes.local/feedly.css vs themes/feedly/dist/feedly.css), and the
   // backend may also list the same stylesheet more than once. Keep one entry per
   // visible name, preferring the theme that is currently selected.
-  const byTitle = new Map<string, { title: string; value: string }>();
+  const byTitle = new Map<string, { title: string; value: string; description: string }>();
 
   for (const value of new Set(values.filter((theme): theme is string => typeof theme === 'string' && theme !== ''))) {
     const title = themeTitle(value);
     const existing = byTitle.get(title);
 
     if (!existing || value === current) {
-      byTitle.set(title, { title, value });
+      byTitle.set(title, { title, value, description: themeDescription(value) });
     }
   }
 
   return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
 });
+
+const selectedThemeDescription = computed(() => themeDescription(selectedTheme.value));
 const pluginTabs = ref<PluginPrefsTab[]>([]);
 
 watch(
