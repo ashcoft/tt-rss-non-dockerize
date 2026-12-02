@@ -160,12 +160,13 @@ export const stripDuplicateTitleFromText = (text: string, title: string): string
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\s+/g, ' ')
     .trim();
-  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, 'iu').exec(normalized);
-  if (!match) return text;
+  const index = normalized.toLowerCase().indexOf(wanted);
+  if (index === -1 || index > MAX_TITLE_PREVIEW_OFFSET) return text;
 
-  const index = match.index + match[1].length;
-  if (index > MAX_TITLE_PREVIEW_OFFSET) return text;
+  const wordChar = /[\p{L}\p{N}_]/u;
+  if (wordChar.test(normalized[index - 1] ?? '') || wordChar.test(normalized[index + wanted.length] ?? '')) {
+    return text;
+  }
 
   const before = normalized.slice(0, index).replace(/[\s\u2014\u2013\-:|]+$/u, '');
   const after = normalized.slice(index + wanted.length).replace(/^[\s\u2014\u2013\-:|]+/u, '');
