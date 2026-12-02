@@ -13,7 +13,7 @@ class Af_Youtube_Embed extends Plugin {
 	}
 
 	function hook_iframe_whitelisted($src) {
-		return in_array($src, ["www.youtube.com", "youtube.com",
+		return in_array($src, ["www.youtube.com", "youtube.com", "m.youtube.com",
 			"www.youtube-nocookie.com", "youtube-nocookie.com",
 			"youtu.be"]);
 	}

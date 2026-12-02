@@ -19,7 +19,7 @@
         v-else-if="enc.isImage && !contentHasImages && canInlineMedia"
         :src="enc.content_url"
         class="attachment-image"
-        alt=""
+        :alt="enc.title"
         loading="lazy"
       />
       <a v-else :href="enc.content_url" target="_blank" rel="noopener noreferrer">

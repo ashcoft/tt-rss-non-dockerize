@@ -275,7 +275,9 @@ const saveNote = async () => {
 // Note: Content is also sanitized server-side via Sanitizer::sanitize()
 // in API.php and Feeds.php, but we add client-side sanitization as
 // an additional security layer.
-const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.content));
+const sanitizedContent = computed(() =>
+  sanitizeArticleHtml(props.article.content, mediaDisabled.value)
+);
 </script>
 
 <template>
@@ -367,6 +369,7 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
       </div>
 
       <ArticleAttachments
+        v-if="!zoomOpen"
         :attachments="attachments"
         :content-has-images="contentHasImages"
         :can-inline-media="canInlineMedia"

@@ -195,7 +195,7 @@
                 <span
                   v-if="headline.excerpt && !isExpanded(headline) && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt)"
+                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
                 ></span>
               </span>
 
@@ -362,7 +362,7 @@
                 <span
                   v-if="headline.excerpt && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt)"
+                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
                 ></span>
               </span>
             </div>
@@ -476,7 +476,7 @@
             <div
               class="content-inner cdm-content-inner"
               :lang="headline.lang || 'en'"
-              v-html="sanitize(headline.content)"
+              v-html="sanitize(headline.content, mediaDisabled(headline))"
             ></div>
           </div>
 

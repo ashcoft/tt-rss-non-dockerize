@@ -116,6 +116,16 @@ test('sanitizeArticleHtml scopes the hook to one call', () => {
   }
 });
 
+test('sanitizeArticleElement drops media when media is disabled', () => {
+  const iframe = makeNode({ src: 'https://www.youtube.com/embed/lhKYkBj2kg4' });
+  sanitizeArticleElement(iframe, 'iframe', new Set(), true);
+  assert.equal(iframe.removed, true);
+
+  const image = makeNode({ src: 'https://cdn.example/a.jpg' });
+  sanitizeArticleElement(image, 'img', new Set(), true);
+  assert.equal(image.removed, true);
+});
+
 test('contentHasImage matches the exact image URL', () => {
   const image = 'https://cdn.example/a.jpg';
   assert.equal(contentHasImage(`<a href="${image}">${image}</a>`, image), false);

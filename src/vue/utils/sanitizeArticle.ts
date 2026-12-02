@@ -92,9 +92,15 @@ export const contentHasAnyImage = (content: string): boolean =>
 export const sanitizeArticleElement = (
   currentNode: Node,
   tagName: string,
-  seen: Set<string> = new Set()
+  seen: Set<string> = new Set(),
+  mediaDisabled = false
 ): void => {
   const element = currentNode as Element;
+
+  if (mediaDisabled && ['iframe', 'video', 'audio', 'img'].includes(tagName)) {
+    element.parentNode?.removeChild(element);
+    return;
+  }
 
   if (tagName === 'iframe') {
     const src = element.getAttribute('src') ?? '';
@@ -155,12 +161,12 @@ export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
 };
 
 /** Sanitize article HTML, keep safe embeds, and collapse duplicate images. */
-export const sanitizeArticleHtml = (content: string): string => {
+export const sanitizeArticleHtml = (content: string, mediaDisabled = false): string => {
   if (!content) return '';
 
   const seen = new Set<string>();
   const hook = (node: Node, data: { tagName: string }): void => {
-    sanitizeArticleElement(node, data.tagName, seen);
+    sanitizeArticleElement(node, data.tagName, seen, mediaDisabled);
   };
   const canHook =
     typeof DOMPurify.addHook === 'function' && typeof DOMPurify.removeHook === 'function';
