@@ -383,7 +383,7 @@ class Article extends Handler_Protected {
 						'#(?:i\d?\.ytimg\.com|img\.youtube\.com)/vi/([\w-]{11})/#i',
 						$source_url, $matches) === 1;
 
-				if ($video_id === false && $is_youtube_thumbnail) {
+				if ($video_id === false && $is_youtube_thumbnail === true) {
 					$video_id = $matches[1];
 				}
 
