@@ -301,19 +301,19 @@ let lastIframeSources: string[] = [];
  * enclosure; the last article is memoized because both the preview check and
  * the enclosure list ask for the same content.
  */
-const visibleIframeSources = (html: string): string[] => {
-  if (html === lastIframeHtml) return lastIframeSources;
+const visibleIframeSourcesHtml = (sourceHtml: string): string[] => {
+  if (sourceHtml === lastIframeHtml) return lastIframeSources;
 
-  const lower = html.toLowerCase();
+  const lowerSource = sourceHtml.toLowerCase();
   const sources: string[] = [];
   let index = 0;
 
-  while (index < html.length) {
-    const comment = lower.indexOf('<!--', index);
-    const iframe = lower.indexOf('<iframe', index);
+  while (index < sourceHtml.length) {
+    const comment = lowerSource.indexOf('<!--', index);
+    const iframe = lowerSource.indexOf('<iframe', index);
 
     if (comment !== -1 && (iframe === -1 || comment < iframe)) {
-      const end = lower.indexOf('-->', comment + 4);
+      const end = lowerSource.indexOf('-->', comment + 4);
       if (end === -1) break;
       index = end + 3;
       continue;
@@ -321,22 +321,22 @@ const visibleIframeSources = (html: string): string[] => {
 
     if (iframe === -1) break;
 
-    const end = lower.indexOf('>', iframe + 7);
+    const end = lowerSource.indexOf('>', iframe + 7);
     if (end === -1) break;
 
-    const src = extractSrc(html.slice(iframe, end + 1));
+    const src = extractSrc(sourceHtml.slice(iframe, end + 1));
     if (src) sources.push(decodeAttribute(src));
     index = end + 1;
   }
 
-  lastIframeHtml = html;
+  lastIframeHtml = sourceHtml;
   lastIframeSources = sources;
   return sources;
 };
 
 export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   if (!id) return false;
-  return visibleIframeSources(html).some(
+  return visibleIframeSourcesHtml(html).some(
     (src) => isAllowedEmbedUrl(src) && youtubeVideoId(src) === id
   );
 };
