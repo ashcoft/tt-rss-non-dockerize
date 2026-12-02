@@ -769,8 +769,8 @@ class Af_Img_Phash extends Plugin {
 
 								(<?= $this->T_sprintf("Distance: %d", $distance) ?>)
 
-								// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-								<?php if ($is_checked) { ?>
+								<?php // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+								if ($is_checked) { ?>
 									<strong>(<?= $this->__( "Original") ?>)</strong>
 								<?php } ?>
 

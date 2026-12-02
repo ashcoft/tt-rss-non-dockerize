@@ -107,12 +107,11 @@ class Af_Readability extends Plugin {
 				<ul class='panel panel-scrollable list list-unstyled'>
 					<?php foreach ($enabled_feeds as $f) { ?>
 						<li>
-							// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-							<?php if (Feeds::_has_icon($f)) { ?>
+							<?php // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+							if (Feeds::_has_icon($f)) { ?>
 								<img src='<?= Feeds::_get_icon_url($f) ?>' style="max-height: 20px" />
 							<?php } else { ?> <i class='material-icons'>rss_feed</i> <?php } ?>
 							<a href='#'	data-feed-edit="<?= $f ?>">
-									// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 									<?= Feeds::_get_title($f, $this->host->get_owner_uid()) . " " . (in_array($f, $append_feeds) ? __("(append)") : "") ?>
 							</a>
 						</li>

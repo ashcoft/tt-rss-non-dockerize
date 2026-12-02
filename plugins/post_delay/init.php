@@ -313,8 +313,8 @@ class Post_Delay extends Plugin {
 			?>
 
 			<ul class="panel panel-scrollable">
-			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-			<?php while ($row = $sth->fetch()) { ?>
+			<?php // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+			while ($row = $sth->fetch()) { ?>
 				<li>
 					<i class='material-icons'>rss_feed</i>
 					<a href='#'	data-feed-edit="<?= $row["feed_id"] ?>">

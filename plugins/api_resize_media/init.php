@@ -441,12 +441,11 @@ class Api_Resize_Media extends Plugin {
 		if (isset($article["attachments"]) && is_array($article["attachments"])) {
 			$tmp =& $article["attachments"];
 
-			$tmp_count = count($tmp);
-                        for ($i = 0; $i < $tmp_count; $i++) {
-				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-				if (preg_match("/image/", $tmp[$i]["content_type"])) {
-					$tmp[$i]["content_url"] = $this->rewrite_url_if_needed($tmp[$i]["content_url"], $width, $article['link']);
-				}
+			foreach ($tmp as $i => $attachment) {
+			        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+			        if (preg_match("/image/", $attachment["content_type"])) {
+			                $tmp[$i]["content_url"] = $this->rewrite_url_if_needed($attachment["content_url"], $width, $article['link']);
+			        }
 			}
 		}
 
