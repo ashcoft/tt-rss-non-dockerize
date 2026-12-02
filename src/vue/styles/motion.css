@@ -1,0 +1,123 @@
+/*
+ * Small motion layer for the Vue client. Everything here is optional: the
+ * reduced-motion branch removes the animations and transitions.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .v-btn,
+  .v-list-item,
+  .v-field {
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      box-shadow 160ms ease,
+      transform 120ms ease;
+  }
+
+  .v-btn:active {
+    transform: scale(0.97);
+  }
+
+  .v-dialog .v-card {
+    animation: dialog-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes dialog-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .v-snackbar__wrapper {
+    animation: toast-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes toast-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .headlines-grid > .v-list-item {
+    transition:
+      transform 160ms ease,
+      box-shadow 160ms ease,
+      border-color 160ms ease;
+  }
+
+  @media (hover: hover) {
+    .headlines-grid > .v-list-item:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgb(var(--v-theme-on-background) / 10%);
+    }
+  }
+
+  .hl-title-link {
+    transition: color 140ms ease;
+  }
+
+  @media (hover: hover) {
+    #content-wrap#content-wrap .headlines-list-content .hl-title .hl-title-link:hover,
+    #content-wrap#content-wrap .headlines-list-content .headline-read .hl-title .hl-title-link:hover {
+      color: rgb(var(--v-theme-primary));
+    }
+  }
+
+  .hl-feed a {
+    transition:
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  @media (hover: hover) {
+    .hl-feed a:hover {
+      box-shadow: 0 0 0 1px rgb(var(--v-theme-primary) / 35%);
+    }
+  }
+
+  .unread-dot {
+    animation: unread-pulse 2400ms ease-in-out 2;
+  }
+
+  @keyframes unread-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(var(--v-theme-primary) / 0%);
+    }
+    50% {
+      box-shadow: 0 0 0 4px rgb(var(--v-theme-primary) / 10%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-dialog .v-card,
+  .v-snackbar__wrapper,
+  .unread-dot {
+    animation: none !important;
+  }
+
+  .v-btn,
+  .v-list-item,
+  .v-field,
+  .headlines-grid > .v-list-item,
+  .hl-title-link,
+  [class*='-transition-enter-active'],
+  [class*='-transition-leave-active'] {
+    transition: none !important;
+  }
+
+  [class*='-transition-enter-active'],
+  [class*='-transition-leave-active'] {
+    animation: none !important;
+  }
+}

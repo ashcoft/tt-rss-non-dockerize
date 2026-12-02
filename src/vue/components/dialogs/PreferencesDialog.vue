@@ -31,9 +31,13 @@
                 density="compact"
                 hide-details
                 @update:model-value="saveTheme"
-              />
+              >
+                <template #item="{ props, item }">
+                  <v-list-item v-bind="props" :subtitle="themeItemDescription(item)" />
+                </template>
+              </v-select>
               <p class="text-caption text-grey mt-1">
-                Theme changes reload the app.
+                {{ selectedThemeDescription }} Theme changes reload the app.
               </p>
             </div>
 
@@ -245,9 +249,11 @@
           </v-window-item>
         </v-window>
 
-        <v-alert v-if="message" :type="messageType" variant="tonal" density="compact" class="mt-4">
-          {{ message }}
-        </v-alert>
+        <v-slide-y-transition>
+          <v-alert v-if="message" :type="messageType" variant="tonal" density="compact" class="mt-4">
+            {{ message }}
+          </v-alert>
+        </v-slide-y-transition>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -264,7 +270,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { runDetached } from '../../utils/runDetached';
 import api from '../../api/client';
 import FilterEditorDialog from './FilterEditorDialog.vue';
@@ -305,6 +311,7 @@ const loadingFilters = ref(false);
 const isAdmin = ref(false);
 const message = ref('');
 const messageType = ref<'success' | 'error'>('success');
+let messageTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Filter editor dialog state
 const filterEditorOpen = ref(false);
@@ -381,6 +388,41 @@ const themeTitle = (value: string): string => {
   return titleCase(base);
 };
 
+const themeItemDescription = (item: unknown): string => {
+  const option = item as { raw?: { description?: string }; description?: string };
+  return option.raw?.description ?? option.description ?? '';
+};
+
+const themeDescription = (value: string): string => {
+  const name = value.toLowerCase();
+  const auto = name.includes('auto');
+  const suffix = auto ? ' Follows the system light/dark setting.' : '';
+  const dark = /(night|dark)/.test(name);
+
+  if (name.includes('sepia') && name.includes('contrast')) {
+    return `Warm paper background with maximum contrast and the serif reading font.${suffix}`;
+  }
+  if (name.includes('sepia') && dark) {
+    return `Dark blue background with the serif reading font.${suffix}`;
+  }
+  if (name.includes('sepia')) {
+    return `Warm paper background with the serif reading font.${suffix}`;
+  }
+  if (name.includes('contrast') && dark) {
+    return `Maximum contrast with a dark background.${suffix}`;
+  }
+  if (name.includes('contrast')) {
+    return `Maximum contrast with a light background.${suffix}`;
+  }
+  if (dark) {
+    return `Dark background.${suffix}`;
+  }
+  if (auto) {
+    return 'Follows the system light/dark and contrast setting.';
+  }
+  return 'Theme-defined colours and fonts.';
+};
+
 const themeOptions = computed(() => {
   const available = feedsStore.availableThemes ?? [];
   const current = feedsStore.currentTheme ?? '';
@@ -390,19 +432,21 @@ const themeOptions = computed(() => {
   // example themes.local/feedly.css vs themes/feedly/dist/feedly.css), and the
   // backend may also list the same stylesheet more than once. Keep one entry per
   // visible name, preferring the theme that is currently selected.
-  const byTitle = new Map<string, { title: string; value: string }>();
+  const byTitle = new Map<string, { title: string; value: string; description: string }>();
 
   for (const value of new Set(values.filter((theme): theme is string => typeof theme === 'string' && theme !== ''))) {
     const title = themeTitle(value);
     const existing = byTitle.get(title);
 
     if (!existing || value === current) {
-      byTitle.set(title, { title, value });
+      byTitle.set(title, { title, value, description: themeDescription(value) });
     }
   }
 
   return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
 });
+
+const selectedThemeDescription = computed(() => themeDescription(selectedTheme.value));
 const pluginTabs = ref<PluginPrefsTab[]>([]);
 
 watch(
@@ -640,7 +684,22 @@ async function deleteFilter(filter: Record<string, unknown>) {
 function notify(text: string, type: 'success' | 'error' = 'success') {
   message.value = text;
   messageType.value = type;
+
+  if (messageTimer) clearTimeout(messageTimer);
+  messageTimer = null;
+
+  // Errors stay until the next action so the backend's explanation is readable.
+  if (type === 'success') {
+    messageTimer = setTimeout(() => {
+      message.value = '';
+      messageTimer = null;
+    }, 3000);
+  }
 }
+
+onBeforeUnmount(() => {
+  if (messageTimer) clearTimeout(messageTimer);
+});
 
 function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
   emit('notify', text, type);
