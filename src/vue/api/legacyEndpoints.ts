@@ -617,6 +617,9 @@ export async function getHeadlines(
     // "ForceUpdate" makes the backend refresh the feed before listing.
     m: options.forceUpdate ? 'ForceUpdate' : '',
     fid: options.firstId ?? 0,
+    // Feeds/view resets $_SESSION['hasSandbox']; send it so sanitized article
+    // content keeps plugin iframes (YouTube, Vimeo).
+    has_sandbox: supportsSandbox() ? 1 : 0,
   });
 
   const body = requireBody(response, 'Feeds/view');
@@ -733,6 +736,14 @@ export async function getProfiles(
 }
 
 /**
+ * Browsers that support the iframe sandbox attribute may render plugin embeds.
+ * `Feeds/view` resets this session flag on every call, so it must be sent with
+ * each headline request, not only during bootstrap.
+ */
+const supportsSandbox = (): boolean =>
+  typeof document !== 'undefined' && 'sandbox' in document.createElement('iframe');
+
+/**
  * `RPC/sanityCheck` is the legacy equivalent of a bootstrap call: it returns
  * `init-params` (the values the Dojo client caches at startup), `runtime-info`
  * and the translation table. There is no per-preference read endpoint.
@@ -742,7 +753,7 @@ export async function getInitParams(
 ): Promise<Record<string, unknown>> {
   const response = await backend.call('RPC', 'sanityCheck', {
     clientTzOffset: new Date().getTimezoneOffset() * 60,
-    hasSandbox: 'sandbox' in document.createElement('iframe'),
+    hasSandbox: supportsSandbox(),
     clientLocation: window.location.href,
   });
   const body = requireBody(response, 'RPC/sanityCheck');
