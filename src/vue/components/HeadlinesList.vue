@@ -642,6 +642,8 @@ const listRef = ref<HTMLElement | null>(null);
  * `HOOK_HEADLINE_RENDERED` for row decoration and `HOOK_ARTICLE_RENDERED_CDM`
  * to rewrite the body of a combined row (card views do exactly that).
  */
+const originalContent = new WeakMap<HTMLElement, string>();
+
 const dispatchRenderHooks = async () => {
   await nextTick();
 
@@ -652,7 +654,20 @@ const dispatchRenderHooks = async () => {
     runPluginHook(HOOKS.HEADLINE_RENDERED, row);
 
     if (row.querySelector('.headline-content')) {
+      const content = row.querySelector<HTMLElement>('.content-inner');
+      if (content) originalContent.set(row, content.innerHTML);
+
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
+
+      // card_view replaces the body with its own title/image. That duplicates
+      // the Vue headline and drops content images, so restore the rendered
+      // body when the plugin injected its `.card-title` marker.
+      const rewritten = row.querySelector<HTMLElement>('.content-inner');
+      const original = originalContent.get(row);
+      if (rewritten?.querySelector('.card-title') && original !== undefined) {
+        rewritten.innerHTML = original;
+      }
+
       dedupeRenderedImages(row);
     }
   }
@@ -1284,7 +1299,7 @@ const sanitizePreview = (headline: Headline): string => {
 
 .hl-title {
   grid-area: title;
-  display: flex;
+  display: flex !important;
   align-items: baseline;
   gap: 4px;
   min-width: 0;
