@@ -153,15 +153,6 @@ export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   return (html.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
-const INTERACTIVE_SELECTOR =
-  'a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]';
-
-/** True when a click should operate the content instead of opening the article. */
-export const isInteractiveArticleTarget = (target: EventTarget | null): boolean =>
-  typeof HTMLElement !== 'undefined' &&
-  target instanceof HTMLElement &&
-  target.closest(INTERACTIVE_SELECTOR) !== null;
-
 /** Sanitize article HTML, keep safe embeds, and collapse duplicate images. */
 export const sanitizeArticleHtml = (content: string): string => {
   if (!content) return '';

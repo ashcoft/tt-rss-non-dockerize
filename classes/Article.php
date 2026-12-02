@@ -379,9 +379,11 @@ class Article extends Handler_Protected {
 
 				$video_id = UrlHelper::url_to_youtube_vid($source_url);
 
-				if ($video_id === false && preg_match(
+				$is_youtube_thumbnail = preg_match(
 						'#(?:i\d?\.ytimg\.com|img\.youtube\.com)/vi/([\w-]{11})/#i',
-						$source_url, $matches)) {
+						$source_url, $matches) === 1;
+
+				if ($video_id === false && $is_youtube_thumbnail) {
 					$video_id = $matches[1];
 				}
 
