@@ -7,6 +7,7 @@
  * (src/vue/utils/legacyPlugins.ts); what is here only has to keep plugin
  * scripts from throwing before it mounts. No Dojo/Dijit/AMD runtime is provided.
  */
+// eslint-disable-next-line complexity
 (function () {
   'use strict';
 
