@@ -2140,13 +2140,10 @@ body.flat.ttrss_index #main {
   }
 
   .nav-toggle {
+    display: inline-flex;
     width: 34px !important;
     height: 34px !important;
     min-width: 34px !important;
-  }
-
-  .nav-toggle {
-    display: inline-flex;
   }
 
   .sidebar-splitter,
