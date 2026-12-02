@@ -584,6 +584,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -955,29 +956,11 @@ const isExpanded = (headline: Headline): boolean => {
 /** True when the inline article body already renders images. */
 const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(headline.content);
 
-/** Whether enclosure media may be rendered inline for this headline. */
-const canInlineMedia = (headline: Headline): boolean =>
-  headline.enclosuresCanInline !== false && !headline.enclosuresInlineTextOnly;
-
 /** Whether the reader's settings disable media entirely. */
-const mediaDisabled = (headline: Headline): boolean =>
-  headline.enclosuresMediaDisabled === true;
+const mediaDisabled = (headline: Headline): boolean => articleMediaDisabled(headline);
 
 /** YouTube ids for a headline's video enclosures, without duplicates. */
-const headlineYoutubeEmbeds = (headline: Headline): string[] => {
-  if (!canInlineMedia(headline)) return [];
-
-  const ids: string[] = [];
-
-  for (const enclosure of headline.enclosures ?? []) {
-    const id = enclosure.youtube_id || youtubeVideoId(enclosure.content_url);
-    if (id && !ids.includes(id) && !contentHasYoutubeIframe(headline.content, id)) {
-      ids.push(id);
-    }
-  }
-
-  return ids;
-};
+const headlineYoutubeEmbeds = (headline: Headline): string[] => youtubeEnclosureIds(headline);
 
 /** True when the preview thumbnail belongs to a video already embedded. */
 const previewIsEmbeddedVideo = (headline: Headline): boolean => {

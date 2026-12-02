@@ -325,7 +325,14 @@ class Feeds extends Handler_Protected {
 						$line["content"],
 						sql_bool_to_bool($line["hide_images"]));
 				} else {
-					$line["enclosures"] = [ 'formatted' => '', 'entries' => [] ];
+					$line["enclosures"] = array_merge(
+						[ 'formatted' => '', 'entries' => [] ],
+						Article::get_enclosure_flags(
+							sql_bool_to_bool($line["always_display_enclosures"]),
+							$line["content"],
+							sql_bool_to_bool($line["hide_images"])
+						)
+					);
 				}
 
 				// Extract article image for preview. Use the unfiltered list:

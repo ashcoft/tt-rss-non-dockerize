@@ -111,6 +111,14 @@ function compileComponent(relativePath) {
     if (id.includes('useSmoothProgress')) {
       return { useSmoothProgress: () => ({ value: ref(0), snapTo: () => {} }) };
     }
+    // Media permissions are not exercised by the dialog render tests.
+    if (id.includes('utils/articleMedia')) {
+      return {
+        canInlineMedia: () => false,
+        mediaDisabled: () => false,
+        youtubeEnclosureIds: () => [],
+      };
+    }
     // The Pinia stores pull in a large dependency graph that this renderer
     // does not need; a minimal stub is enough for the dialog under test.
     if (id === '../../stores' || id === '../stores') {

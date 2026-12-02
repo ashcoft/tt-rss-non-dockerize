@@ -6,6 +6,7 @@ import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
 
@@ -125,12 +126,10 @@ const tagSuggestions = ref<string[]>([]);
 const saving = ref(false);
 
 /** Whether the reader's settings disable media entirely. */
-const mediaDisabled = computed(() => props.article.enclosuresMediaDisabled === true);
+const mediaDisabled = computed(() => articleMediaDisabled(props.article));
 
 /** Whether enclosure media may be rendered inline for this article. */
-const canInlineMedia = computed(
-  () => props.article.enclosuresCanInline !== false && !props.article.enclosuresInlineTextOnly
-);
+const canInlineMedia = computed(() => articleCanInlineMedia(props.article));
 
 /** Attachments the backend reports, with duplicate videos/images collapsed. */
 const attachments = computed(() => {
@@ -171,9 +170,7 @@ const attachments = computed(() => {
 });
 
 /** First YouTube enclosure, used to render a player and suppress its poster. */
-const youtubeEnclosureId = computed(() =>
-  attachments.value.find((enc) => enc.youtubeId)?.youtubeId ?? null
-);
+const youtubeEnclosureId = computed(() => youtubeEnclosureIds(props.article)[0] ?? null);
 
 /** True when the body already renders images, so a preview would duplicate them. */
 const contentHasImages = computed(() => contentHasAnyImage(props.article.content));
