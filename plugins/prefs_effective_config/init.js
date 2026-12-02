@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   const escape = (value) => window.App?.escapeHtml ? window.App.escapeHtml(value) : String(value ?? '');
 
@@ -6,7 +7,7 @@
       const values = param.should_redact
         ? `<td class="redacted gray">redacted</td><td class="redacted gray">${escape(param.env_val)}</td><td class="redacted gray">${escape(param.default_val)}</td>`
         : `<td class="${[param.env_val, param.default_val].includes(param.effective_val) ? 'green' : 'red'}">${escape(param.effective_val)}</td>` +
-          `<td class="${param.effective_val == param.env_val ? 'green' : 'red'}">${escape(param.env_val)}</td>` +
+          `<td class="${param.effective_val === param.env_val ? 'green' : 'red'}">${escape(param.env_val)}</td>` +
           `<td class="gray">${escape(param.default_val)}</td>`;
       return `<tr title="${escape(param.doc_comment)}">` +
         `<td><span class="envvar_prefix">${escape(reply.envvar_prefix)}</span>${escape(param.name)}</td>` +

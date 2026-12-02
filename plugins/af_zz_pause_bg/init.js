@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   window.addEventListener('focus', () => {
     document.querySelectorAll('video').forEach((video) => {

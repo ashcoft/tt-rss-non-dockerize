@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   const unpreload = (video) => video.setAttribute('preload', 'none');
   const unpreloadAll = (root) => { if (root) root.querySelectorAll('video').forEach(unpreload); };

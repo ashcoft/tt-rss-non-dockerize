@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   if (!window.PluginHost) return;
   PluginHost.register(PluginHost.HOOK_ARTICLE_RENDERED_CDM, (article) => {

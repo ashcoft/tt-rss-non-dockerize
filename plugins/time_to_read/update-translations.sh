@@ -13,10 +13,10 @@ update_lang() {
 	fi
 }
 
-LANGS=`find locale -name 'time_to_read.po'`
+LANGS=$(find locale -name 'time_to_read.po')
 
 for lang in $LANGS; do
 	echo Updating $lang...
-	PO_BASENAME=`echo $lang | sed s/.po//`
+	PO_BASENAME=$(echo $lang | sed s/.po//)
 	update_lang $PO_BASENAME
 done

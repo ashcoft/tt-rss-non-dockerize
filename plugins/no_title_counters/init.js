@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   const resetTitle = () => { if (document.title !== 'Tiny Tiny RSS') document.title = 'Tiny Tiny RSS'; };
   if (!window.PluginHost) return;

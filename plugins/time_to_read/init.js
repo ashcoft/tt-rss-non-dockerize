@@ -1,3 +1,4 @@
+/* global PluginHost, App, Article, Headlines, Feeds, Notify, xhr, PluginDialog, __ */
 (function () {
   const WORDS_PER_MINUTE = 200;
   const injectPrompt = (row) => {
