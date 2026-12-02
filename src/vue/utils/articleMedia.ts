@@ -15,9 +15,9 @@ export interface MediaEnclosure {
 export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
   article.enclosuresCanInline === true && !article.enclosuresInlineTextOnly;
 
-/** Whether the reader's settings disable media entirely. */
+/** Whether the reader's settings disable media entirely; missing flags fail closed. */
 export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
-  article.enclosuresMediaDisabled === true;
+  article.enclosuresMediaDisabled !== false;
 
 /** YouTube ids to inline, excluding duplicates and videos already in the body. */
 export const youtubeEnclosureIds = (

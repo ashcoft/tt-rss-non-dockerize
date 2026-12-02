@@ -86,8 +86,9 @@ export const contentHasAnyImage = (content: string): boolean =>
   content.match(/<img\b/i) !== null;
 
 /**
- * Remove iframes from hosts we do not frame and repeated images. Exported with
- * an explicit seen-set so the behavior is testable without a browser DOM.
+ * Remove disallowed iframes and duplicate images, and strip all media when
+ * `mediaDisabled` is set. Exported with an explicit seen-set so the behavior is
+ * testable without a browser DOM.
  */
 export const sanitizeArticleElement = (
   currentNode: Node,
@@ -160,7 +161,10 @@ export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   return (html.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
-/** Sanitize article HTML, keep safe embeds, and collapse duplicate images. */
+/**
+ * Sanitize article HTML, keep safe embeds, collapse duplicate images, and strip
+ * iframes/video/audio/images when `mediaDisabled` is set.
+ */
 export const sanitizeArticleHtml = (content: string, mediaDisabled = false): string => {
   if (!content) return '';
 

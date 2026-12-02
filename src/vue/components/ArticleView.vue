@@ -357,7 +357,7 @@ const sanitizedContent = computed(() =>
       </header>
 
       <!-- Content is sanitized client-side using DOMPurify for XSS prevention -->
-      <div class="article-body content" @click="onBodyClick">
+      <div v-if="!zoomOpen" class="article-body content" @click="onBodyClick">
         <img
           v-if="articlePreviewImage"
           :src="articlePreviewImage"

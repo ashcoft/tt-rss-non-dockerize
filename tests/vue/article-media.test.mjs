@@ -44,9 +44,10 @@ test('canInlineMedia requires explicit permission and no text-only mode', () => 
   assert.equal(canInlineMedia({}), false);
 });
 
-test('mediaDisabled follows the explicit reader setting', () => {
+test('mediaDisabled fails closed when the flag is missing', () => {
   assert.equal(mediaDisabled({ enclosuresMediaDisabled: true }), true);
-  assert.equal(mediaDisabled({}), false);
+  assert.equal(mediaDisabled({ enclosuresMediaDisabled: false }), false);
+  assert.equal(mediaDisabled({}), true);
 });
 
 test('youtubeEnclosureIds dedupes videos and skips ones already in the body', () => {

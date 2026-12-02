@@ -117,13 +117,34 @@ test('sanitizeArticleHtml scopes the hook to one call', () => {
 });
 
 test('sanitizeArticleElement drops media when media is disabled', () => {
-  const iframe = makeNode({ src: 'https://www.youtube.com/embed/lhKYkBj2kg4' });
-  sanitizeArticleElement(iframe, 'iframe', new Set(), true);
-  assert.equal(iframe.removed, true);
+  for (const tagName of ['iframe', 'img', 'video', 'audio']) {
+    const node = makeNode({ src: 'https://cdn.example/media' });
+    sanitizeArticleElement(node, tagName, new Set(), true);
+    assert.equal(node.removed, true, `${tagName} should be removed`);
+  }
+});
 
-  const image = makeNode({ src: 'https://cdn.example/a.jpg' });
-  sanitizeArticleElement(image, 'img', new Set(), true);
-  assert.equal(image.removed, true);
+test('sanitizeArticleHtml passes mediaDisabled to the hook', () => {
+  const removed = [];
+  const originalAdd = domPurify.addHook;
+  const originalRemove = domPurify.removeHook;
+
+  domPurify.addHook = (_name, hook) => {
+    const node = makeNode({ src: 'https://www.youtube.com/embed/lhKYkBj2kg4' });
+    node.parentNode = { removeChild: () => removed.push('iframe') };
+    hook(node, { tagName: 'iframe' });
+  };
+  domPurify.removeHook = () => {};
+
+  try {
+    sanitizeArticleHtml('<p>one</p>', true);
+    assert.deepEqual(removed, ['iframe']);
+  } finally {
+    if (originalAdd === undefined) delete domPurify.addHook;
+    else domPurify.addHook = originalAdd;
+    if (originalRemove === undefined) delete domPurify.removeHook;
+    else domPurify.removeHook = originalRemove;
+  }
 });
 
 test('contentHasImage matches the exact image URL', () => {
