@@ -138,7 +138,7 @@
         <template #activator="{ props }">
           <v-btn v-bind="props" class="sort-button" variant="text" :title="`Order by: ${sortLabel}`">
             {{ sortLabel }}
-            <v-icon end>mdi-chevron-down</v-icon>
+            <v-icon end class="sort-icon">mdi-chevron-down</v-icon>
           </v-btn>
         </template>
         <v-list>
@@ -550,7 +550,7 @@ const handleAction = (command: string, payload?: string | number | object) => {
     font-size: 0 !important;
   }
 
-  .sort-button :deep(.v-icon) {
+  .sort-button .sort-icon {
     margin: 0 !important;
   }
 }
