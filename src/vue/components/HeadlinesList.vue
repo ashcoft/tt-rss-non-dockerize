@@ -1654,48 +1654,79 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
-/* Phone layout: compact rows without the right-hand metadata strip. The theme
-   sets these columns and areas with an id-qualified selector, so the phone
-   overrides need `!important` to actually collapse the row. */
+/* Phone layout, proportional to the legacy Feedly client: feed and date on
+   the first row, the headline across the full width below it. The theme sets
+   these columns with id-qualified selectors, so the phone overrides need
+   matching specificity and `!important`. */
 @media (max-width: 900px) {
-  .headlines-list-content > .v-list-item,
-  .headlines-list-content > .cdm > .header {
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item,
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
-      "left title"
-      "left tags" !important;
-    grid-template-columns: auto minmax(0, 1fr) !important;
-    grid-template-rows: auto auto !important;
-    padding: 4px 6px;
+      "left feed updated updated"
+      "title title title title"
+      "tags tags tags tags" !important;
+    grid-template-columns: auto minmax(0, 1fr) auto auto !important;
+    grid-template-rows: auto auto auto !important;
+    gap: 2px 6px !important;
+    min-height: 0 !important;
+    padding: 4px 6px !important;
   }
 
-  .hl-title {
-    white-space: normal;
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .feed,
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .updated,
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .updated-wrap,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .feed,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .updated,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .updated-wrap {
+    display: inline-flex !important;
+    min-width: 0 !important;
   }
 
-  .headlines-list-content > .cdm > .header > .feed,
-  .headlines-list-content > .cdm > .header > .updated,
-  .headlines-list-content > .cdm > .header > .updated-wrap,
-  .headlines-list-content > .cdm > .header > .right,
-  .headlines-list-content > .v-list-item > .feed,
-  .headlines-list-content > .v-list-item > .updated,
-  .headlines-list-content > .v-list-item > .updated-wrap,
-  .headlines-list-content > .v-list-item > .right {
+  /* The action cluster does not fit beside the feed pill and date. */
+  #content-wrap#content-wrap .headlines-list-content .right {
     display: none !important;
   }
 
-  /* The theme parks the action cluster in its own `actions` area, which no
-     longer exists in the phone template. */
-  .headlines-list-content > .cdm > .header > .left,
-  .headlines-list-content > .v-list-item > .left {
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .left,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .left {
     grid-area: left !important;
     align-self: center;
   }
 
-  .headlines-list-content > .cdm > .header > .title,
-  .headlines-list-content > .v-list-item > .title {
-    grid-row-start: auto !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-title,
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .titleWrap,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .hl-title,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .titleWrap {
+    grid-area: title !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 2px 0 0 !important;
+    padding: 0 !important;
+    white-space: normal !important;
+  }
+
+  #content-wrap#content-wrap .headlines-list-content .hl-title-link {
+    flex: 1 1 auto !important;
+    white-space: normal !important;
+  }
+
+  #content-wrap#content-wrap .headlines-list-content .hl-feed {
+    max-width: 42vw !important;
+  }
+
+  #content-wrap#content-wrap .headlines-list-content .hl-updated {
+    font-size: 0.72rem !important;
+  }
+
+  #content-wrap#content-wrap .headlines-list-content .cdm > .headline-content {
+    padding: 8px 0 12px !important;
+  }
+
+  #content-wrap#content-wrap .headlines-list-content > .cdm {
+    margin-bottom: 10px !important;
   }
 
   .hl-icon {
@@ -1704,10 +1735,6 @@ const sanitizePreview = (headline: Headline): string => {
 
   .hl-icon.mobile-readability {
     display: inline-flex;
-  }
-
-  .cdm > .headline-content {
-    padding-left: 8px;
   }
 
   .bulk-bar {

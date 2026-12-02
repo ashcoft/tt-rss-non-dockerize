@@ -136,7 +136,7 @@
 
       <v-menu>
         <template #activator="{ props }">
-          <v-btn v-bind="props" class="sort-button" variant="text" title="Order by">
+          <v-btn v-bind="props" class="sort-button" variant="text" :title="`Order by: ${sortLabel}`">
             {{ sortLabel }}
             <v-icon end>mdi-chevron-down</v-icon>
           </v-btn>
@@ -527,8 +527,8 @@ const handleAction = (command: string, payload?: string | number | object) => {
   }
 
   .view-mode {
-    min-width: 112px;
-    max-width: 112px;
+    min-width: 96px;
+    max-width: 104px;
   }
 
   .view-mode :deep(.v-field__input) {
@@ -540,10 +540,18 @@ const handleAction = (command: string, payload?: string | number | object) => {
     font-size: 13px;
   }
 
+  /* Icon-only: the label does not fit next to the view selector and the
+     actions menu on a phone. The menu still carries every sort option. */
   .sort-button {
-    min-width: 0;
-    padding: 0 6px;
-    font-size: 12px;
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+  }
+
+  .sort-button :deep(.v-icon) {
+    margin: 0 !important;
   }
 }
 </style>
