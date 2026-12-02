@@ -6,7 +6,6 @@ import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
-import { isInteractiveArticleTarget } from '../utils/articleInteraction';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
 
@@ -236,7 +235,11 @@ const printArticle = () => {
 /** Clicking the body/image opens the original site, but links and text
  * selections keep their normal behaviour. */
 const onBodyClick = (event: MouseEvent) => {
-  if (isInteractiveArticleTarget(event.target)) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target.closest('a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]')
+  ) return;
   if (window.getSelection()?.toString()) return;
   openOriginal();
 };

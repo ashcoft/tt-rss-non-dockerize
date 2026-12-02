@@ -584,7 +584,6 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
-import { isInteractiveArticleTarget } from '../utils/articleInteraction';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -938,7 +937,11 @@ const onFeedPillClick = (event: MouseEvent, headline: Headline) => {
 
 /** Clicking the inline body/image opens the original article, not the row. */
 const onContentClick = (event: MouseEvent, headline: Headline) => {
-  if (isInteractiveArticleTarget(event.target)) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target.closest('a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]')
+  ) return;
   if (window.getSelection()?.toString()) return;
   event.stopPropagation();
   openOriginal(headline);
