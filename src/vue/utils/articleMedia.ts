@@ -15,7 +15,8 @@ export interface MediaEnclosure {
 export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
   article.enclosuresCanInline === true && !article.enclosuresInlineTextOnly;
 
-/** Video enclosures may still inline when per-feed image hiding is on. */
+/** Video enclosures may still inline when per-feed image hiding is on.
+ *  `enclosuresCanInline` is already false when bw_limit or STRIP_IMAGES is set. */
 export const canInlineVideo = (article: ArticleMediaFlags): boolean =>
   article.enclosuresCanInline === true;
 
@@ -30,10 +31,14 @@ export const youtubeEnclosureIds = (
   if (!canInlineVideo(article)) return [];
 
   const ids: string[] = [];
+  // A body iframe only replaces the enclosure player when the sanitizer keeps
+  // it; with media disabled it is stripped, so the enclosure must remain.
+  const bodyRendersVideo = !mediaDisabled(article);
 
   for (const enclosure of article.enclosures ?? []) {
     const id = enclosure.youtube_id || youtubeVideoId(enclosure.content_url);
-    if (id && !ids.includes(id) && !contentHasYoutubeIframe(article.content, id)) {
+    const inBody = id !== null && bodyRendersVideo && contentHasYoutubeIframe(article.content, id);
+    if (id && !ids.includes(id) && !inBody) {
       ids.push(id);
     }
   }

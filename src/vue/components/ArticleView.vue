@@ -144,7 +144,7 @@ const attachments = computed(() => {
 
     if (youtubeId) {
       if (seenVideos.has(youtubeId)) continue;
-      if (canInlineVideo.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
+      if (canInlineVideo.value && !mediaDisabled.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
       seenVideos.add(youtubeId);
     } else if (enc.content_type.startsWith('image/')) {
       const key = enc.content_url;

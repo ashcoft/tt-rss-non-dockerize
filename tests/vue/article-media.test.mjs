@@ -60,6 +60,7 @@ test('youtubeEnclosureIds dedupes videos and skips ones already in the body', ()
   const article = {
     content: `<iframe src="https://www.youtube.com/embed/${idB}"></iframe>`,
     enclosuresCanInline: true,
+    enclosuresMediaDisabled: false,
     enclosures: [
       { content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` },
       { content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` },
@@ -89,4 +90,18 @@ test('youtubeEnclosureIds returns nothing when video inlining is off', () => {
   };
 
   assert.deepEqual(youtubeEnclosureIds(article), []);
+});
+
+test('youtubeEnclosureIds keeps the enclosure when media sanitizing removes the body iframe', () => {
+  const article = {
+    content: `<iframe src="https://www.youtube.com/embed/${idB}"></iframe>`,
+    enclosuresCanInline: true,
+    enclosuresMediaDisabled: true,
+    enclosures: [
+      { content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` },
+      { content_url: `https://i1.ytimg.com/vi/${idB}/hqdefault.jpg` },
+    ],
+  };
+
+  assert.deepEqual(youtubeEnclosureIds(article), [idA, idB]);
 });
