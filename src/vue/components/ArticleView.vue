@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasYoutubeIframe, isInteractiveArticleTarget, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
 
@@ -124,6 +124,11 @@ const tagDraft = ref<string[]>([...(props.article.tags ?? [])]);
 const tagSuggestions = ref<string[]>([]);
 const saving = ref(false);
 
+/** Whether enclosure media may be rendered inline for this article. */
+const canInlineMedia = computed(
+  () => props.article.enclosuresCanInline !== false && !props.article.enclosuresInlineTextOnly
+);
+
 /** Attachments the backend reports, with duplicate videos/images collapsed. */
 const attachments = computed(() => {
   const seenVideos = new Set<string>();
@@ -143,7 +148,8 @@ const attachments = computed(() => {
     const youtubeId = enc.youtube_id || youtubeVideoId(enc.content_url);
 
     if (youtubeId) {
-      if (seenVideos.has(youtubeId) || contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
+      if (seenVideos.has(youtubeId)) continue;
+      if (canInlineMedia.value && contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
       seenVideos.add(youtubeId);
     } else if (enc.content_type.startsWith('image/')) {
       const key = enc.content_url;
@@ -175,7 +181,7 @@ const contentHasImages = computed(() => contentHasAnyImage(props.article.content
  */
 const articlePreviewImage = computed(() => {
   const preview = props.article.image_preview;
-  if (!preview) return '';
+  if (!preview || !canInlineMedia.value) return '';
   if (youtubeEnclosureId.value) return '';
   const previewVideoId = youtubeVideoId(preview);
   if (previewVideoId && contentHasYoutubeIframe(props.article.content, previewVideoId)) return '';
@@ -229,8 +235,7 @@ const printArticle = () => {
 /** Clicking the body/image opens the original site, but links and text
  * selections keep their normal behaviour. */
 const onBodyClick = (event: MouseEvent) => {
-  const target = event.target as HTMLElement;
-  if (target.closest('a')) return;
+  if (isInteractiveArticleTarget(event.target)) return;
   if (window.getSelection()?.toString()) return;
   openOriginal();
 };
@@ -369,7 +374,7 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
       <div v-if="attachments.length > 0" class="article-attachments">
         <h3>Attachments</h3>
         <div v-for="(enc, index) in attachments" :key="index" class="attachment">
-          <div v-if="enc.youtubeId" class="embed-responsive">
+          <div v-if="enc.youtubeId && canInlineMedia" class="embed-responsive">
             <iframe
               :src="`https://www.youtube-nocookie.com/embed/${enc.youtubeId}`"
               title="YouTube video player"
@@ -380,10 +385,10 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
               sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             ></iframe>
           </div>
-          <audio v-else-if="enc.content_type.startsWith('audio/')" :src="enc.content_url" controls />
-          <video v-else-if="enc.content_type.startsWith('video/')" :src="enc.content_url" controls />
+          <audio v-else-if="enc.content_type.startsWith('audio/') && canInlineMedia" :src="enc.content_url" controls />
+          <video v-else-if="enc.content_type.startsWith('video/') && canInlineMedia" :src="enc.content_url" controls />
           <img
-            v-else-if="enc.isImage && !contentHasImages"
+            v-else-if="enc.isImage && !contentHasImages && canInlineMedia"
             :src="enc.content_url"
             class="attachment-image"
             alt=""

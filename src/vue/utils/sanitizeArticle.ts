@@ -84,8 +84,6 @@ export const contentHasImage = (html: string, url: string): boolean => {
 export const contentHasAnyImage = (content: string): boolean =>
   content.match(/<img\b/i) !== null;
 
-let seenImages = new Set<string>();
-
 /**
  * Remove iframes from hosts we do not frame and repeated images. Exported with
  * an explicit seen-set so the behavior is testable without a browser DOM.
@@ -93,7 +91,7 @@ let seenImages = new Set<string>();
 export const sanitizeArticleElement = (
   currentNode: Node,
   tagName: string,
-  seen: Set<string> = seenImages
+  seen: Set<string> = new Set()
 ): void => {
   const element = currentNode as Element;
 
@@ -110,14 +108,6 @@ export const sanitizeArticleElement = (
     else seen.add(key);
   }
 };
-
-const articleSanitizeHook = (node: Node, data: { tagName: string }): void => {
-  sanitizeArticleElement(node, data.tagName);
-};
-
-if (typeof DOMPurify.addHook === 'function') {
-  DOMPurify.addHook('uponSanitizeElement', articleSanitizeHook);
-}
 
 /**
  * Extract a YouTube video id from watch, short, embed, or thumbnail URLs.
@@ -163,11 +153,27 @@ export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   return (html.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
+const INTERACTIVE_SELECTOR =
+  'a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]';
+
+/** True when a click should operate the content instead of opening the article. */
+export const isInteractiveArticleTarget = (target: EventTarget | null): boolean =>
+  typeof HTMLElement !== 'undefined' &&
+  target instanceof HTMLElement &&
+  target.closest(INTERACTIVE_SELECTOR) !== null;
+
 /** Sanitize article HTML, keep safe embeds, and collapse duplicate images. */
 export const sanitizeArticleHtml = (content: string): string => {
   if (!content) return '';
 
-  seenImages = new Set();
+  const seen = new Set<string>();
+  const hook = (node: Node, data: { tagName: string }): void => {
+    sanitizeArticleElement(node, data.tagName, seen);
+  };
+  const canHook =
+    typeof DOMPurify.addHook === 'function' && typeof DOMPurify.removeHook === 'function';
+
+  if (canHook) DOMPurify.addHook('uponSanitizeElement', hook);
 
   try {
     return DOMPurify.sanitize(content, {
@@ -176,6 +182,6 @@ export const sanitizeArticleHtml = (content: string): string => {
       ALLOW_DATA_ATTR: false,
     });
   } finally {
-    seenImages = new Set();
+    if (canHook) DOMPurify.removeHook('uponSanitizeElement', hook);
   }
 };

@@ -583,7 +583,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasYoutubeIframe, isInteractiveArticleTarget, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -937,8 +937,7 @@ const onFeedPillClick = (event: MouseEvent, headline: Headline) => {
 
 /** Clicking the inline body/image opens the original article, not the row. */
 const onContentClick = (event: MouseEvent, headline: Headline) => {
-  const target = event.target as HTMLElement;
-  if (target.closest('a')) return;
+  if (isInteractiveArticleTarget(event.target)) return;
   if (window.getSelection()?.toString()) return;
   event.stopPropagation();
   openOriginal(headline);
@@ -952,8 +951,14 @@ const isExpanded = (headline: Headline): boolean => {
 /** True when the inline article body already renders images. */
 const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(headline.content);
 
+/** Whether enclosure media may be rendered inline for this headline. */
+const canInlineMedia = (headline: Headline): boolean =>
+  headline.enclosuresCanInline !== false && !headline.enclosuresInlineTextOnly;
+
 /** YouTube ids for a headline's video enclosures, without duplicates. */
 const headlineYoutubeEmbeds = (headline: Headline): string[] => {
+  if (!canInlineMedia(headline)) return [];
+
   const ids: string[] = [];
 
   for (const enclosure of headline.enclosures ?? []) {
@@ -979,6 +984,7 @@ const previewIsEmbeddedVideo = (headline: Headline): boolean => {
  * does not already include it. An inline YouTube player replaces its poster. */
 const showImagePreview = (headline: Headline): boolean =>
   Boolean(headline.image_preview) &&
+  canInlineMedia(headline) &&
   !(isExpanded(headline) && headlineYoutubeEmbeds(headline).length > 0) &&
   !(isExpanded(headline) && previewIsEmbeddedVideo(headline)) &&
   (!isExpanded(headline) || !contentHasImage(headline));
@@ -1492,7 +1498,8 @@ const sanitize = sanitizeArticleHtml;
   object-fit: cover;
 }
 
-@media (width <= 600px) {
+/* stylelint-disable-next-line media-feature-range-notation -- max-width for older Safari */
+@media (max-width: 600px) {
   .headline-image-preview {
     float: none;
     display: block;
