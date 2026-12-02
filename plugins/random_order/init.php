@@ -14,7 +14,7 @@ class Random_Order extends Plugin {
 
 	function hook_headlines_custom_sort_override($order) {
 		if ($order == "random_order") {
-			return [ "RANDOM()", false ];
+			return [ "RANDOM()", true ];
 		} else {
 			return [ "", false ];
 		}

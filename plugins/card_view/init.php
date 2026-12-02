@@ -8,7 +8,7 @@ class Card_View extends Plugin {
 	}
 
    function init($host) {
-		$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this);
+		$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this, 160);
 	}
 
 	function hook_render_article_cdm($article) {
@@ -17,6 +17,10 @@ class Card_View extends Plugin {
 			$article["content"], // unsanitized
 			$article["site_url"] ?? "", // could be null if archived article
 			$article);
+
+		if (get_pref(Prefs::STRIP_IMAGES) || !empty($article["hide_images"])) {
+		        $flavor_image = "";
+		}
 
 		$article["flavor"] = ["image" => $flavor_image, "stream" => $flavor_stream, "kind" => $flavor_kind];
 

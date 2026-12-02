@@ -770,6 +770,7 @@ class Af_Img_Phash extends Plugin {
                 UrlHelper::fetch([
                         "url" => $valid,
                         "timeout" => 5,
+                        "max_size" => 4096,
                         "useragent" => $useragent ? $useragent : Config::get_user_agent(),
                 ]);
 

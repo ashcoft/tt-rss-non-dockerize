@@ -37,8 +37,9 @@ TTRSS_AUTH_OIDC_CLIENT_USERNAME_CLAIM=preferred_username
 
 ```yml
 identity_providers:
-...
-- id: test-ttrss
+  oidc:
+    clients:
+      - id: test-ttrss
         secret: your-secret-token
         public: false
         scopes:

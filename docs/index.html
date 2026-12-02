@@ -135,7 +135,7 @@
     <tr><td>PHP</td><td>8.2 or newer (8.3 is what the image uses). Needs <code>pdo_pgsql</code>, <code>intl</code>, <code>mbstring</code>, <code>curl</code>, <code>gd</code>, <code>iconv</code>, <code>xml</code>, <code>zip</code>, <code>pcntl</code>, <code>posix</code>, <code>openssl</code>, <code>sodium</code>, <code>exif</code>, <code>fileinfo</code>.</td></tr>
     <tr><td>Database</td><td>PostgreSQL (16 in <code>docker-compose.yml</code>); PostgreSQL is the only supported backend.</td></tr>
     <tr><td>Web server</td><td>nginx or Apache with PHP-FPM.</td></tr>
-    <tr><td>Composer 2</td><td>Only needed if you clone the repository; release tarballs already contain <code>vendor/</code>.</td></tr>
+    <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies; release tarballs already contain the core <code>vendor/</code>.</td></tr>
     <tr><td>Node.js 24 + pnpm 9</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
   </tbody>
 </table>

@@ -19,7 +19,7 @@ Plugin is in development, I suggest testing your import first on a separate test
 Using docker compose:
 
 ```
-docker compose exec -u app -w /var/www/html/tt-rss app php82 ./update.php --data_user test --data_export /tmp/test.zip
+docker compose exec -w /var/www/html app php ./update.php --data_user test --data_export /tmp/test.zip
 docker compose cp app:/tmp/test.zip .
 ```
 

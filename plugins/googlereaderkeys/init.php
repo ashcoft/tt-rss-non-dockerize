@@ -23,7 +23,7 @@ class GoogleReaderKeys extends Plugin {
 		$hotkeys["r"]		= "feed_refresh";
 		$hotkeys["m"]		= "toggle_unread";
 		$hotkeys["o"]		= "toggle_expand";
-		$hotkeys["\r|Enter"]	= "toggle_expand";
+		$hotkeys["(13)|Enter"]	= "toggle_expand";
 		$hotkeys["?"]		= "help_dialog";
 		$hotkeys[" |Space"]	= "next_article_noscroll";
 		$hotkeys["(38)|Up"]	= "article_scroll_up";
