@@ -31,7 +31,7 @@
       </v-list-group>
 
       <div v-if="loadingFeeds && categories.length === 0" class="feed-tree-loading">
-        <v-progress-linear indeterminate color="primary" style="flex: 1" />
+        <v-progress-linear class="feed-tree-progress" indeterminate color="primary" />
         <span>Loading feeds…</span>
       </div>
 
@@ -590,6 +590,10 @@ const handleSelect = (index: string) => {
   padding: 10px 16px;
   color: rgb(var(--v-theme-on-background) / 60%);
   font-size: 0.8125rem;
+}
+
+.feed-tree-progress {
+  flex: 1;
 }
 
 
