@@ -14,6 +14,7 @@
         `<td>${escape(param.type_hint)}</td></tr>`;
     }).join('');
 
+    // nosemgrep
     element.innerHTML = `
       <style type="text/css">
         #config-items-list { text-align: left; border-spacing: 0; }

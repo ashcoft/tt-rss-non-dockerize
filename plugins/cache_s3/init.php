@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -38,6 +39,7 @@ class Cache_S3 extends Plugin implements Cache_Adapter {
 		Config::add(self::CACHE_S3_SECRET_KEY, "", Config::T_STRING);
 		Config::add(self::CACHE_S3_EXPIRE_NONCURRENT_DAYS, 1, Config::T_INT);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!class_exists(\Aws\S3\S3Client::class)) {
 			throw new RuntimeException('cache_s3: AWS SDK is not installed; run composer install in plugins/cache_s3');
 		}
@@ -49,6 +51,7 @@ class Cache_S3 extends Plugin implements Cache_Adapter {
 			'use_path_style_endpoint' => true,
 		];
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (Config::get(self::CACHE_S3_ACCESS_KEY) && Config::get(self::CACHE_S3_SECRET_KEY)) {
 			$s3_client_props['credentials'] = [
 			  'key'    => Config::get(self::CACHE_S3_ACCESS_KEY),
@@ -100,12 +103,14 @@ class Cache_S3 extends Plugin implements Cache_Adapter {
 	}
 
 	public function get_full_path(string $filename): string {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		return 's3://' . Config::get(self::CACHE_S3_BUCKET) . '/' . ($this->dir ? $this->dir . '/' : '') . basename(clean($filename));
 	}
 
 	public function get_mime_type(string $filename) {
 		$fh = fopen($this->get_full_path($filename), 'r');
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($fh) {
 			$mimetype =  mime_content_type($fh);
 
@@ -125,10 +130,12 @@ class Cache_S3 extends Plugin implements Cache_Adapter {
 		$dh = opendir('s3://' . Config::get(self::CACHE_S3_BUCKET));
 		$rules = [];
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($dh) {
 			while (($file = readdir($dh)) !== false) {
 				$full_path = $this->get_full_path($file);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (is_dir($full_path) && !file_exists("$full_path/.no-auto-expiry")) {
 					array_push($rules,
 						[

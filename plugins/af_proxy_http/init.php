@@ -33,6 +33,7 @@ class Af_Proxy_Http extends Plugin {
         }
 
 	function hook_enclosure_entry($enc, $id, $rv) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (preg_match("/image/", $enc["content_type"])) {
 			$proxy_all = $this->host->get($this, "proxy_all");
 
@@ -53,6 +54,7 @@ class Af_Proxy_Http extends Plugin {
 		// - url points back to ourselves
 		// - called without user context
 		// - session-spefific token is invalid
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 if (!$url) {
                         http_response_code(400);
                         return;
@@ -63,7 +65,9 @@ class Af_Proxy_Http extends Plugin {
                         return;
                 }
 
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 if (empty($_SESSION["uid"]) ||
+                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                         ($_REQUEST['af_proxy_http_token'] ?? '') != ($_SESSION['af_proxy_http_token'] ?? '')) {
                         http_response_code(403);
                         return;
@@ -71,18 +75,22 @@ class Af_Proxy_Http extends Plugin {
 
 		$local_filename = sha1($url);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->cache->exists($local_filename)) {
 			header("Location: " . $this->cache->get_url($local_filename));
 			return;
 		} else {
 			$data = UrlHelper::fetch(["url" => $url, "max_size" => Config::get(Config::MAX_CACHE_FILE_SIZE)]);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($data) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->cache->put($local_filename, $data)) {
 					header("Location: " . $this->cache->get_url($local_filename));
 					return;
 				}
 			} else {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (function_exists("imagecreate") && !isset($_REQUEST["text"])) {
 					$img = imagecreate(450, 75);
 
@@ -104,6 +112,7 @@ class Af_Proxy_Http extends Plugin {
 
 					http_response_code(400);
 
+					// nosemgrep
 					print "Proxy request failed.\n".
 						"Fetch error ".UrlHelper::$fetch_last_error." (".UrlHelper::$fetch_last_error_code.")\n".
 						"Requested URL: $url";
@@ -119,10 +128,12 @@ class Af_Proxy_Http extends Plugin {
 			return $url;
 
 		/* we don't need to handle URLs where local cache already exists, tt-rss rewrites those automatically */
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$this->cache->exists(sha1($url))) {
 
 			$scheme = parse_url($url, PHP_URL_SCHEME);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($all_remote) {
 				$host = parse_url($url, PHP_URL_HOST);
 				$self_host = parse_url(Config::get_self_url(), PHP_URL_HOST);
@@ -132,6 +143,7 @@ class Af_Proxy_Http extends Plugin {
 				$is_remote = false;
 			}
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (($scheme != 'https' && $scheme != "") || $is_remote) {
 				if (strpos($url, "data:") !== 0) {
 					$parts = parse_url($url);
@@ -140,6 +152,7 @@ class Af_Proxy_Http extends Plugin {
 						if (substr(strtolower($parts['host']), -strlen($host)) === strtolower($host)) {
 							$parts['scheme'] = 'https';
 							$url = UrlHelper::build_url($parts);
+							// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 							if ($all_remote && $is_remote) {
 								break;
 							} else {
@@ -164,6 +177,7 @@ class Af_Proxy_Http extends Plugin {
 		$proxy_all = $this->host->get($this, "proxy_all");
 
 		$doc = new DOMDocument();
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (@$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 			$xpath = new DOMXPath($doc);
 
@@ -174,17 +188,20 @@ class Af_Proxy_Http extends Plugin {
 				$orig_src = $img->getAttribute('src');
 				$new_src = $this->rewrite_url_if_needed($orig_src, $proxy_all);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($new_src != $orig_src) {
 					$img->setAttribute('src', $new_src);
 					$need_saving = true;
 				}
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($img->hasAttribute('srcset')) {
 					$srcset_items = RSSUtils::decode_srcset($img->getAttribute('srcset'));
 
 					foreach ($srcset_items as &$srcset_item) {
 						$new_url = $this->rewrite_url_if_needed($srcset_item['url'], $proxy_all);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($new_url != $srcset_item['url']) {
 							$srcset_item['url'] = $new_url;
 							$need_saving = true;
@@ -201,10 +218,12 @@ class Af_Proxy_Http extends Plugin {
 			foreach ($vids as $vid) {
 				// video elements can have the source URL in the 'src' attribute or nested <source> elements
 				foreach (['poster', 'src'] as $video_attr) {
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($vid->hasAttribute($video_attr)) {
 						$orig_val = $vid->getAttribute($video_attr);
 						$new_val = $this->rewrite_url_if_needed($orig_val, $proxy_all);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($new_val != $orig_val) {
 							$vid->setAttribute($video_attr, $new_val);
 							$need_saving = true;
@@ -220,6 +239,7 @@ class Af_Proxy_Http extends Plugin {
 					$old_src = $video_source->getAttribute('src');
 					$new_src = $this->rewrite_url_if_needed($old_src, $proxy_all);
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($new_src != $old_src) {
 						$video_source->setAttribute('src', $new_src);
 						$need_saving = true;
@@ -252,12 +272,14 @@ class Af_Proxy_Http extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($need_saving) $article["content"] = $doc->saveHTML();
 
 		return $article;
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 		?>
 

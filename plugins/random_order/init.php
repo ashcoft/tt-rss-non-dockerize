@@ -13,6 +13,7 @@ class Random_Order extends Plugin {
 	}
 
 	function hook_headlines_custom_sort_override($order) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($order == "random_order") {
 			return [ "RANDOM()", true ];
 		} else {

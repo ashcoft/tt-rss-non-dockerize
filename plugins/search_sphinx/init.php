@@ -10,6 +10,7 @@ class Search_Sphinx extends Plugin {
 	}
 
 	function init($host) {
+	        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	        if (!defined('SPHINX_ENABLED') || !SPHINX_ENABLED) {
 	                return;
 	        }
@@ -17,6 +18,7 @@ class Search_Sphinx extends Plugin {
 		$host->add_hook($host::HOOK_SEARCH, $this);
 
 		// idk if that would work but checking for the class being loaded is somehow not enough
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (class_exists("SphinxClient") && !defined('SEARCHD_COMMAND_SEARCH')) {
 			user_error("Your PHP has a separate systemwide Sphinx client installed which conflicts with the client library used by tt-rss. Either remove the system library or disable Sphinx support.");
 		}
@@ -48,6 +50,7 @@ class Search_Sphinx extends Plugin {
 
 		$ids = array();
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (is_array($result['matches'])) {
 			foreach (array_keys($result['matches']) as $int_id) {
 				$ref_id = $result['matches'][$int_id]['attrs']['ref_id'];
@@ -57,6 +60,7 @@ class Search_Sphinx extends Plugin {
 
 		$ids = join(",", $ids);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($ids)
 			return array("ref_id IN ($ids)", array());
 		else

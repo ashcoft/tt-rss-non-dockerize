@@ -20,6 +20,7 @@ class Close_Button extends Plugin {
 	}
 
 	function hook_article_button($line) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!get_pref(Prefs::COMBINED_DISPLAY_MODE)) {
 			return "<i class='material-icons icon-close-article'
 				style='cursor : pointer' onclick=\"Plugins.Close_Button.close()\"

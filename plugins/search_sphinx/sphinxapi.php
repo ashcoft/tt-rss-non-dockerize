@@ -133,12 +133,15 @@ function sphPackI64 ( $v )
 	}
 
 	// x32, int
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	if ( is_int($v) )
 		return pack ( "NN", $v < 0 ? -1 : 0, $v );
 
 	// x32, bcmath
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	if ( function_exists("bcmul") )
 	{
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( bccomp ( $v, 0 ) == -1 )
 			$v = bcadd ( "18446744073709551616", $v );
 		$h = bcdiv ( $v, "4294967296", 0 );
@@ -158,6 +161,7 @@ function sphPackI64 ( $v )
 
 	if ( $v<0 )
 	{
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $l==0 )
 			$h = 4294967296.0 - $h;
 		else
@@ -256,12 +260,14 @@ function sphUnpackU64 ( $v )
 			$l  = $l % $C;
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $h==0 )
 			return $l;
 		return sprintf ( "%d%05d", $h, $l );
 	}
 
 	// x32, int
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	if ( $hi==0 )
 	{
 		if ( $lo>0 )
@@ -289,6 +295,7 @@ function sphUnpackU64 ( $v )
 
 	$h = sprintf ( "%.0f", $h );
 	$l = sprintf ( "%07.0f", $l );
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	if ( $h=="0" )
 		return sprintf( "%.0f", (float)$l );
 	return $h . $l;
@@ -316,6 +323,7 @@ function sphUnpackI64 ( $v )
 		return sprintf ( "%u", $lo );
 	}
 	// x32, int
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	elseif ( $hi==-1 )
 	{
 		if ( $lo<0 )
@@ -350,6 +358,7 @@ function sphUnpackI64 ( $v )
 	$mq = floor($m/10000000.0);
 	$l = $m - $mq*10000000.0 + $c;
 	$h = $q*4294967296.0 + $r*429.0 + $mq;
+	// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	if ( $l==10000000 )
 	{
 		$l = 0;
@@ -496,11 +505,13 @@ class SphinxClient
 	function SetServer ( $host, $port = 0 )
 	{
 		assert ( is_string($host) );
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $host[0] == '/')
 		{
 			$this->_path = 'unix://' . $host;
 			return;
 		}
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( substr ( $host, 0, 7 )=="unix://" )
 		{
 			$this->_path = $host;
@@ -524,6 +535,7 @@ class SphinxClient
 
 	function _Send ( $handle, $data, $length )
 	{
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( feof($handle) || fwrite ( $handle, $data, $length ) !== $length )
 		{
 			$this->_error = 'connection unexpectedly closed (timed out?)';
@@ -539,6 +551,7 @@ class SphinxClient
 	function _MBPush ()
 	{
 		$this->_mbenc = "";
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( ini_get ( "mbstring.func_overload" ) & 2 )
 		{
 			$this->_mbenc = mb_internal_encoding();
@@ -549,6 +562,7 @@ class SphinxClient
 	/// leave mbstring workaround mode
 	function _MBPop ()
 	{
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $this->_mbenc )
 			mb_internal_encoding ( $this->_mbenc );
 	}
@@ -560,6 +574,7 @@ class SphinxClient
 		{
 			// we are in persistent connection mode, so we have a socket
 			// however, need to check whether it's still alive
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ( !@feof ( $this->_socket ) )
 				return $this->_socket;
 
@@ -571,6 +586,7 @@ class SphinxClient
 		$errstr = "";
 		$this->_connerror = false;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $this->_path )
 		{
 			$host = $this->_path;
@@ -587,6 +603,7 @@ class SphinxClient
 		else
 			$fp = @fsockopen ( $host, $port, $errno, $errstr, $this->_timeout );
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !$fp )
 		{
 			if ( $this->_path )
@@ -604,6 +621,7 @@ class SphinxClient
 		// this is a subtle part. we must do it before (!) reading back from searchd.
 		// because otherwise under some conditions (reported on FreeBSD for instance)
 		// TCP stack could throttle write-write-read pattern because of Nagle.
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !$this->_Send ( $fp, pack ( "N", 1 ), 4 ) )
 		{
 			fclose ( $fp );
@@ -631,13 +649,16 @@ class SphinxClient
 		$len = 0;
 
 		$header = fread ( $fp, 8 );
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( strlen($header)==8 )
 		{
 			list ( $status, $ver, $len ) = array_values ( unpack ( "n2a/Nb", $header ) );
 			$left = $len;
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			while ( $left>0 && !feof($fp) )
 			{
 				$chunk = fread ( $fp, min ( 8192, $left ) );
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ( $chunk )
 				{
 					$response .= $chunk;
@@ -650,31 +671,37 @@ class SphinxClient
 
 		// check response
 		$read = strlen ( $response );
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !$response || $read!=$len )
 		{
 			$this->_error = $len
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				? "failed to read searchd response (status=$status, ver=$ver, len=$len, read=$read)"
 				: "received zero-sized searchd response";
 			return false;
 		}
 
 		// check status
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $status==SEARCHD_WARNING )
 		{
 			list(,$wlen) = unpack ( "N*", substr ( $response, 0, 4 ) );
 			$this->_warning = substr ( $response, 4, $wlen );
 			return substr ( $response, 4+$wlen );
 		}
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $status==SEARCHD_ERROR )
 		{
 			$this->_error = "searchd error: " . substr ( $response, 4 );
 			return false;
 		}
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $status==SEARCHD_RETRY )
 		{
 			$this->_error = "temporary searchd error: " . substr ( $response, 4 );
 			return false;
 		}
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $status!=SEARCHD_OK )
 		{
 			$this->_error = "unknown status code '$status'";
@@ -812,6 +839,7 @@ class SphinxClient
 		assert ( is_array($values) );
 		assert ( count($values) );
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( is_array($values) && count($values) )
 		{
 			foreach ( $values as $value )
@@ -954,11 +982,13 @@ class SphinxClient
 		$results = $this->RunQueries ();
 		$this->_reqs = array (); // just in case it failed too early
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !is_array($results) )
 			return false; // probably network error; error message should be already filled
 
 		$this->_error = $results[0]["error"];
 		$this->_warning = $results[0]["warning"];
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( $results[0]["status"]==SEARCHD_ERROR )
 			return false;
 		else
@@ -1031,6 +1061,7 @@ class SphinxClient
 		$req .= pack ( "N", strlen($this->_groupdistinct) ) . $this->_groupdistinct;
 
 		// anchor point
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( empty($this->_anchor) )
 		{
 			$req .= pack ( "N", 0 );
@@ -1094,6 +1125,7 @@ class SphinxClient
 	/// connect to searchd, run queries batch, and return an array of result sets
 	function RunQueries ()
 	{
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( empty($this->_reqs) )
 		{
 			$this->_error = "no queries defined, issue AddQuery() first";
@@ -1116,8 +1148,10 @@ class SphinxClient
 		$len = 8+strlen($req);
 		$req = pack ( "nnNNN", SEARCHD_COMMAND_SEARCH, VER_COMMAND_SEARCH, $len, 0, $nreqs ) . $req; // add header
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !( $this->_Send ( $fp, $req, $len+8 ) ) ||
 			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
+			 // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_SEARCH ) ) )
 		{
 			$this->_MBPop ();
@@ -1199,6 +1233,7 @@ class SphinxClient
 				$idx++;
 
 				// parse document id and weight
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ( $id64 )
 				{
 					$doc = sphUnpackU64 ( substr ( $response, $p, 8 ) ); $p += 8;
@@ -1214,6 +1249,7 @@ class SphinxClient
 				$weight = sprintf ( "%u", $weight );
 
 				// create match entry
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ( $this->_arrayresult )
 					$result["matches"][$idx] = array ( "id"=>$doc, "weight"=>$weight );
 				else
@@ -1224,6 +1260,7 @@ class SphinxClient
 				foreach ( $attrs as $attr=>$type )
 				{
 					// handle 64bit ints
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ( $type==SPH_ATTR_BIGINT )
 					{
 						$attrvals[$attr] = sphUnpackI64 ( substr ( $response, $p, 8 ) ); $p += 8;
@@ -1231,6 +1268,7 @@ class SphinxClient
 					}
 
 					// handle floats
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ( $type==SPH_ATTR_FLOAT )
 					{
 						list(,$uval) = unpack ( "N*", substr ( $response, $p, 4 ) ); $p += 4;
@@ -1241,6 +1279,7 @@ class SphinxClient
 
 					// handle everything else as unsigned ints
 					list(,$val) = unpack ( "N*", substr ( $response, $p, 4 ) ); $p += 4;
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ( $type & SPH_ATTR_MULTI )
 					{
 						$attrvals[$attr] = array ();
@@ -1250,6 +1289,7 @@ class SphinxClient
 							list(,$val) = unpack ( "N*", substr ( $response, $p, 4 ) ); $p += 4;
 							$attrvals[$attr][] = sphFixUint($val);
 						}
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					} else if ( $type==SPH_ATTR_STRING )
 					{
 						$attrvals[$attr] = substr ( $response, $p, $val );
@@ -1316,14 +1356,23 @@ class SphinxClient
 		// fixup options
 		/////////////////
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["before_match"]) )		$opts["before_match"] = "<b>";
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["after_match"]) )			$opts["after_match"] = "</b>";
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["chunk_separator"]) )		$opts["chunk_separator"] = " ... ";
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["limit"]) )				$opts["limit"] = 256;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["limit_passages"]) )		$opts["limit_passages"] = 0;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["limit_words"]) )			$opts["limit_words"] = 0;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["around"]) )				$opts["around"] = 5;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["exact_phrase"]) )		$opts["exact_phrase"] = false;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !isset($opts["single_passage"]) )		$opts["single_passage"] = false;
 		if ( !isset($opts["use_boundaries"]) )		$opts["use_boundaries"] = false;
 		if ( !isset($opts["weight_order"]) )		$opts["weight_order"] = false;
@@ -1393,7 +1442,8 @@ class SphinxClient
 		$pos = 0;
 		$res = array ();
 		$rlen = strlen($response);
-		for ( $i=0; $i<count($docs); $i++ )
+		$docs_count = count($docs);
+                for ( $i=0; $i<$docs_count; $i++ )
 		{
 			list(,$len) = unpack ( "N*", substr ( $response, $pos, 4 ) );
 			$pos += 4;

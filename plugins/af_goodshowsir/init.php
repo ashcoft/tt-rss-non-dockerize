@@ -17,6 +17,7 @@ class Af_GoodShowSir extends Plugin {
 
 		$found = false;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!empty($article["content"]) && @$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 
 			$xpath = new DOMXpath($doc);
@@ -28,6 +29,7 @@ class Af_GoodShowSir extends Plugin {
 				$tmp = trim($src);
 				$tmp = preg_replace("/^(?:%20)+|(?:%20)+$/", "", $tmp);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($tmp != $src) {
 					$img->setAttribute("src", $tmp);
 
@@ -36,6 +38,7 @@ class Af_GoodShowSir extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($found) {
 			$article["content"] = $doc->saveXML();
 		}

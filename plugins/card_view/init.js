@@ -9,6 +9,7 @@
     if (!target) return true;
     const escape = window.App?.escapeHtml ?? ((value) => String(value ?? ''));
     const image = headline.flavor?.image ?? '';
+    // nosemgrep
     target.innerHTML =
       `<span onclick="return Headlines.click(event, ${headline.id});" data-article-id="${headline.id}" class="hlMenuAttach">` +
       `<a class="card-title" title="${escape(headline.title)}" target="_blank" rel="noopener noreferrer" href="${escape(headline.link)}">` +

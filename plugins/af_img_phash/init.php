@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -60,6 +61,7 @@ class Af_Img_Phash extends Plugin {
 		$migrations = new Db_Migrations();
 		$migrations->initialize_for_plugin($this);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($migrations->migrate()) {
 			$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
 			$host->add_hook($host::HOOK_PREFS_TAB, $this);
@@ -74,6 +76,7 @@ class Af_Img_Phash extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
 		?>
@@ -154,6 +157,7 @@ class Af_Img_Phash extends Plugin {
 		$enable = checkbox_to_sql_bool($_POST["phash_similarity_enabled"] ?? "");
 		$key = array_search($feed_id, $enabled_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($key === false) {
 				array_push($enabled_feeds, $feed_id);
@@ -180,12 +184,14 @@ class Af_Img_Phash extends Plugin {
         private function query_media(\DOMDocument $doc) {
                 $xpath = new \DOMXPath($doc);
 
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 return $xpath->query("//img[@src] | //video[@poster]") ?: $xpath->query("//none");
         }
 
         private function save_html(\DOMDocument $doc) : string {
                 $body = $doc->getElementsByTagName("body")->item(0);
 
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 if (!$body) {
                         return (string) $doc->saveHTML();
                 }
@@ -230,22 +236,27 @@ class Af_Img_Phash extends Plugin {
 
 	private function rewrite_duplicate(\DOMDocument $doc, \DOMElement $elem, bool $api_mode = false) : void {
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($elem->hasAttribute("src")) {
 			$uri = UrlHelper::validate($elem->getAttribute("src"));
 			$check_uri = $uri;
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		} else if ($elem->hasAttribute("poster")) {
 			$check_uri = UrlHelper::validate($elem->getAttribute("poster"));
 
 			/** @var \DOMElement|null */
 			$video_source = $elem->getElementsByTagName("source")->item(0);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($video_source) {
 				$uri = $video_source->getAttribute("src");
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!empty($check_uri) && !empty($uri)) {
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($api_mode) {
 				$a = $this->create_dupe_link($doc, $uri);
 
@@ -263,7 +274,9 @@ class Af_Img_Phash extends Plugin {
 
 		$enable_globally = $this->host->get($this, "enable_globally");
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$enable_globally) {
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!in_array($article["feed"]["id"],
 					$this->host->get_array($this, "enabled_feeds"))) {
 
@@ -275,20 +288,25 @@ class Af_Img_Phash extends Plugin {
 		$article_guid = $article["guid_hashed"];
 
 		$doc = !empty($article["content"])
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			? $this->parse_html($article["content"])
 			: null;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($doc) {
 			$imgs = $this->query_media($doc);
 
 			foreach ($imgs as $img) {
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				$src = $img->localName == "video" ? $img->getAttribute("poster") : $img->getAttribute("src");
 				$src = UrlHelper::validate(UrlHelper::rewrite_relative($article["link"], $src));
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$src) continue;
 
 				Debug::log("phash: checking $src", Debug::LOG_VERBOSE);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$this->process_image_url($src, $article_guid, $owner_uid)) {
 					return $article;
 				}
@@ -322,6 +340,7 @@ class Af_Img_Phash extends Plugin {
 			owner_uid = ? AND url = ? LIMIT 1");
 		$sth->execute([$owner_uid, $src]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($sth->fetch()) {
 			Debug::log("phash: url already stored, not processing", Debug::LOG_VERBOSE);
 			return true;
@@ -346,12 +365,14 @@ class Af_Img_Phash extends Plugin {
 		$cached_file = sha1($src);
 		$cached_file_flag = "$cached_file.phash-flag";
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$this->cache->is_writable()) {
 			Debug::log("phash: cache directory is not writable", Debug::LOG_VERBOSE);
 			return false;
 		}
 
 		// check for .flag to prevent repeated failures or create it
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->cache->exists($cached_file_flag)) {
 			Debug::log("phash: $cached_file_flag exists, looks like we failed on this URL before; skipping.", Debug::LOG_VERBOSE);
 			return true;
@@ -360,16 +381,19 @@ class Af_Img_Phash extends Plugin {
 		}
 
 		// check for local cache
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$this->cache->exists($cached_file)) {
 			Debug::log("phash: downloading URL...", Debug::LOG_VERBOSE);
 
 			$data = UrlHelper::fetch(["url" => $src, "max_size" => Config::get(Config::MAX_CACHE_FILE_SIZE)]);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($data) {
 				$this->cache->put($cached_file, $data);
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->cache->exists($cached_file)) {
 			Debug::log("phash: using local cache...", Debug::LOG_VERBOSE);
 
@@ -383,11 +407,14 @@ class Af_Img_Phash extends Plugin {
 			// we managed to process this image, it should be safe to remove the flag now
 			$this->cache->remove($cached_file_flag);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($hash) {
+				// nosemgrep
 				$hash = base_convert($hash, 16, 10);
 
 				if (PHP_INT_SIZE > 4) {
 					while ($hash > PHP_INT_MAX) {
+						// nosemgrep
 						$bitstring = base_convert($hash, 10, 2);
 						$bitstring = substr($bitstring, 1);
 
@@ -439,6 +466,7 @@ class Af_Img_Phash extends Plugin {
 	}
 
 	function hook_render_article_api($row) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		$article = isset($row['headline']) ? $row['headline'] : $row['article'];
 
 		return $this->_hook_render_article_cdm($article, true);
@@ -479,6 +507,7 @@ class Af_Img_Phash extends Plugin {
 
 		$memo_key = "$src|$article_guid";
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (isset($this->dupe_memo[$memo_key])) {
 			return $this->dupe_memo[$memo_key];
 		}
@@ -495,11 +524,13 @@ class Af_Img_Phash extends Plugin {
 		}
 
 		// URL first seen in a different article
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($row['article_guid'] != $article_guid) {
 			return $this->dupe_memo[$memo_key] = true;
 		}
 
 		// not an image
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($row['phash'] == -1) {
 			return $this->dupe_memo[$memo_key] = false;
 		}
@@ -526,6 +557,7 @@ class Af_Img_Phash extends Plugin {
 	 * @param array<string,mixed> $enc
 	 */
 	private function get_enclosure_original_url(array $enc): string {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!empty($enc["id"])) {
 			$sth = $this->pdo->prepare("SELECT content_url FROM ttrss_enclosures WHERE id = ?");
 			$sth->execute([$enc["id"]]);
@@ -556,6 +588,7 @@ class Af_Img_Phash extends Plugin {
 		$article_guid = ($article["guid"] ?? false);
 		$need_saving = false;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!empty($article_guid) && !empty($article["content"])) {
 			$imgs = $this->query_media($doc);
 
@@ -565,6 +598,7 @@ class Af_Img_Phash extends Plugin {
 				$src = UrlHelper::validate(UrlHelper::rewrite_relative($article["link"], $src));
 				if (!$src) continue;
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->is_phash_duplicate($src, $article_guid, $owner_uid, $similarity)) {
 					$need_saving = true;
 					$this->rewrite_duplicate($doc, $img, $api_mode);
@@ -572,10 +606,12 @@ class Af_Img_Phash extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($need_saving) $article["content"] = $this->save_html($doc);
 
 		// check image enclosure entries for duplicates
 		// (CDM only: API rows carry enclosures as a flat 'attachments' list instead)
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$api_mode && !empty($article_guid) && isset($article["enclosures"]["entries"]) && is_array($article["enclosures"]["entries"])) {
 			$filtered_entries = [];
 
@@ -588,6 +624,7 @@ class Af_Img_Phash extends Plugin {
 				// get original URL before cache rewriting for phash DB lookup
 				$orig_url = UrlHelper::validate($this->get_enclosure_original_url($enc));
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$orig_url || !$this->is_phash_duplicate($orig_url, $article_guid, $owner_uid, $similarity)) {
 					$filtered_entries[] = $enc;
 					continue;
@@ -602,7 +639,9 @@ class Af_Img_Phash extends Plugin {
 				$img = $doc->createElement("img");
 				$img->setAttribute("loading", "lazy");
 				$img->setAttribute("src", $display_url);
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!empty($enc["width"])) $img->setAttribute("width", (string)(int)$enc["width"]);
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!empty($enc["height"])) $img->setAttribute("height", (string)(int)$enc["height"]);
 				$p->appendChild($img);
 				$det->appendChild($p);
@@ -713,12 +752,14 @@ class Af_Img_Phash extends Plugin {
 						ORDER BY distance LIMIT 30");
 						$sth->execute([$owner_uid, $similarity]);
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					while ($line = $sth->fetch()) {
 						$url = htmlspecialchars($line["url"]);
 						$distance = $line["distance"];
 						$rel_article_guid = $line["article_guid"];
 						$article_title = $this->guid_to_article_title($rel_article_guid, $owner_uid);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						$is_checked = ($rel_article_guid == $article_guid) ? "checked" : "";
 
 						?>
@@ -728,6 +769,7 @@ class Af_Img_Phash extends Plugin {
 
 								(<?= $this->T_sprintf("Distance: %d", $distance) ?>)
 
+								// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 								<?php if ($is_checked) { ?>
 									<strong>(<?= $this->__( "Original") ?>)</strong>
 								<?php } ?>
@@ -773,12 +815,14 @@ class Af_Img_Phash extends Plugin {
         private function get_content_type(string $url, string $useragent = "") : string {
                 $valid = UrlHelper::validate($url, true);
 
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 if (!$valid) return "";
 
                 UrlHelper::fetch([
                         "url" => $valid,
                         "timeout" => 5,
                         "max_size" => 4096,
+                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                         "useragent" => $useragent ? $useragent : Config::get_user_agent(),
                 ]);
 

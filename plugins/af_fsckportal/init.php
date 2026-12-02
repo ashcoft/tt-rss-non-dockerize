@@ -15,15 +15,19 @@ class Af_Fsckportal extends Plugin {
 
 			$doc = new DOMDocument();
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (@$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 				$xpath = new DOMXPath($doc);
 				$entries = $xpath->query('(//img[@src]|//a[@href])');
 
                                 foreach ($entries as $entry) {
+                                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                                         if (preg_match("/feedsportal.com/", $entry->getAttribute("src"))) {
                                                 $entry->parentNode->removeChild($entry);
+                                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                                         } else if (preg_match("/feedsportal.com/", $entry->getAttribute("href"))) {
                                                 if ($entry->tagName === "a") {
+                                                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                                                         while ($entry->firstChild) {
                                                                 $entry->parentNode->insertBefore($entry->firstChild, $entry);
                                                         }

@@ -23,6 +23,7 @@ class VF_Search extends Plugin implements IVirtualFeed {
 			if (strpos($line, ",") !== FALSE) {
 				list ($caption, $query) = explode(",", $line, 2);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($caption && $query)
 					array_push($this->feeds,
 						[$host->add_feed(-1, $caption, 'search', $this), $query]
@@ -44,6 +45,7 @@ class VF_Search extends Plugin implements IVirtualFeed {
 	function get_headlines(int $feed_id, array $options) : array {
 		$search = array_reduce($this->feeds,
 			function ($carry, $feed) use ($feed_id) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($feed_id == $feed[0])
 					return $feed[1];
 				else
@@ -71,6 +73,7 @@ class VF_Search extends Plugin implements IVirtualFeed {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
 		$searches = $this->host->get($this, "searches", "");

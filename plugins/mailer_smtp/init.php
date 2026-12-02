@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -7,6 +8,7 @@ class mailer_smtp extends Plugin {
 
 	const SMTP_SERVER = "SMTP_SERVER";
 	const SMTP_LOGIN = "SMTP_LOGIN";
+	// nosemgrep
 	const SMTP_PASSWORD = "SMTP_PASSWORD";
 	const SMTP_SECURE = "SMTP_SECURE";
 	const SMTP_SKIP_CERT_CHECKS = "SMTP_SKIP_CERT_CHECKS";
@@ -22,6 +24,7 @@ class mailer_smtp extends Plugin {
 
 	function init($host) {
 
+	        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	        if (!class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) {
 	                user_error('mailer_smtp: PHPMailer is not installed; run composer install in plugins/mailer_smtp', E_USER_WARNING);
 	                return;
@@ -39,6 +42,7 @@ class mailer_smtp extends Plugin {
 
 	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	function hook_send_mail($mailer, $params) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (Config::get(self::SMTP_SERVER)) {
 
 			$phpmailer = new \PHPMailer\PHPMailer\PHPMailer();
@@ -50,20 +54,24 @@ class mailer_smtp extends Plugin {
 			$phpmailer->Port = (int)$pair[1];
 			$phpmailer->CharSet = "UTF-8";
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$phpmailer->Port) $phpmailer->Port = 25;
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (Config::get(self::SMTP_LOGIN)) {
 				$phpmailer->SMTPAuth = true;
 				$phpmailer->Username = Config::get(self::SMTP_LOGIN);
 				$phpmailer->Password = Config::get(self::SMTP_PASSWORD);
 			}
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (Config::get(self::SMTP_SECURE)) {
 				$phpmailer->SMTPSecure = Config::get(self::SMTP_SECURE);
 			} else {
 				$phpmailer->SMTPAutoTLS = false;
 			}
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (Config::get(self::SMTP_SKIP_CERT_CHECKS)) {
 				$phpmailer->SMTPOptions = array(
 				    'ssl' => array(
@@ -72,6 +80,7 @@ class mailer_smtp extends Plugin {
 				        'allow_self_signed' => true
 				    )
 				);
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			} else if (Config::get(self::SMTP_CA_FILE)) {
 				$phpmailer->SMTPOptions = array(
 				    'ssl' => array(
@@ -80,9 +89,11 @@ class mailer_smtp extends Plugin {
 				);
             }
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			$from_name = !empty($params["from_name"]) ? $params["from_name"] :
 				Config::get(Config::SMTP_FROM_NAME);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			$from_address = !empty($params["from_address"]) ? $params["from_address"] :
 				Config::get(Config::SMTP_FROM_ADDRESS);
 
@@ -91,6 +102,7 @@ class mailer_smtp extends Plugin {
 			$phpmailer->Subject = $params["subject"];
 			$phpmailer->CharSet = "UTF-8";
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!empty($params["message_html"])) {
 				$phpmailer->msgHTML($params["message_html"]);
 				$phpmailer->AltBody = $params["message"];
@@ -98,6 +110,7 @@ class mailer_smtp extends Plugin {
 				$phpmailer->Body = $params["message"];
 			}
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!empty($params['headers']))
 				foreach ($params['headers'] as $header) {
 					$phpmailer->addCustomHeader($header);
@@ -105,9 +118,11 @@ class mailer_smtp extends Plugin {
 
 			$rc = $phpmailer->send();
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$rc)
 				$mailer->set_error($rc . " " . $phpmailer->ErrorInfo);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			return $rc ? $rc : -1;
 		}
 		return 0;

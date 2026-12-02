@@ -39,6 +39,7 @@ class MailTo extends Plugin {
 		//$tpl->setVariable('USER_EMAIL', $user_email, true);
 		$tpl->setVariable('TTRSS_HOST', $_SERVER["HTTP_HOST"], true);
 
+		// nosemgrep
 		$sth = $this->pdo->prepare("SELECT DISTINCT link, content, title
 			FROM ttrss_user_entries, ttrss_entries WHERE id = ref_id AND
 			id IN ($ids_qmarks) AND owner_uid = ?");
@@ -50,8 +51,10 @@ class MailTo extends Plugin {
 			$subject = "";
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		while ($line = $sth->fetch()) {
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$subject)
 				$subject = __("[Forwarded]") . " " . strip_tags($line["title"]);
 

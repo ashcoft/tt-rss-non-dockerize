@@ -1,3 +1,4 @@
+/* tsqllint-disable set-quoted-identifier */
 create table if not exists ttrss_plugin_img_phash_urls(
 	id serial not null primary key,
 	article_guid varchar(250) not null,

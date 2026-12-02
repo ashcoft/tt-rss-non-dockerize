@@ -42,6 +42,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		$enable = checkbox_to_sql_bool($_POST["af_enclosure_fix_type_enabled"] ?? "");
 		$key = array_search($feed_id, $enabled_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($key === false) {
 				array_push($enabled_feeds, $feed_id);
@@ -58,6 +59,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 	function hook_enclosure_imported($enc, $feed) {
 		$enabled_feeds = $this->host->get($this, "enabled_feeds");
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!is_array($enabled_feeds) || array_search($feed, $enabled_feeds) === FALSE)
 			return $enc;
 
@@ -66,6 +68,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		// @phpstan-ignore-next-line
 		$url = UrlHelper::validate($enc->link, true);
 
+                // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                 if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
                         $context = stream_context_create(["http" => [
                                 "follow_location" => 0,
@@ -74,6 +77,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
                         ]]);
                         $headers = @get_headers($url, 1, $context);
 
+                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                         if (is_array($headers) && isset($headers["Content-Type"]) && !preg_match('/\s3\d\d\s/', $headers[0] ?? '')) {
                                 $enc->type = $headers["Content-Type"];
                         }

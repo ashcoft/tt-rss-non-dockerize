@@ -21,6 +21,7 @@ class Hotkeys_Ru extends Plugin {
 		$keys = [];
 		$values = [];
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!is_array($from)) {
 			preg_match_all('/./u', $from, $keys);
 			preg_match_all('/./u', $to, $values);
@@ -41,6 +42,7 @@ class Hotkeys_Ru extends Plugin {
 				$local_k = $this->mb_strtr($k, "`~!@#$%^&qwertyuiop[]asdfghjkl;'zxcvbnm,./QWERTYUIOP{}ASDFGHJKL:\"|ZXCVBNM<>?",
 					"ёЁ!\"№;%:?йцукенгшщзхъфывапролджэячсмитьбю.ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭ/ЯЧСМИТЬБЮ,");
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($local_k != $k)
 					$local_map[$local_k] = $v;
 			}

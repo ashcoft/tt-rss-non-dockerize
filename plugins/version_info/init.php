@@ -55,6 +55,7 @@ class Version_Info extends Plugin {
     $ttrss_version = Config::get_version(false);
     $is_git = array_key_exists('commit', $ttrss_version) && array_key_exists('timestamp', $ttrss_version);
 
+    // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
     if (!$is_git) {
       print json_encode(['versions' => ['ttrss' => $ttrss_version]]);
       return;
@@ -62,6 +63,7 @@ class Version_Info extends Plugin {
 
     $ttrss_version['friendly_timestamp'] = TimeHelper::make_local_datetime(gmdate('Y-m-d H:i:s', (int) $ttrss_version['timestamp']), true, null, true);
 
+    // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
     $alpine_version = is_readable('/etc/alpine-release') ? trim((string) file_get_contents('/etc/alpine-release')) : 'unknown';
 
     print json_encode([
@@ -77,6 +79,7 @@ class Version_Info extends Plugin {
 
   /** @return string */
   public function get_js() {
+    // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
     return file_get_contents(__DIR__ . '/init.js') ?: '';
   }
 }

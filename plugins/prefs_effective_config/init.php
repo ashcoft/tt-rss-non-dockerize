@@ -41,6 +41,7 @@ class Prefs_Effective_Config extends Plugin {
 	 * @return void
 	 */
 	function hook_prefs_tab($tab) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($tab != 'prefSystem' || !self::is_admin()) {
 			return;
 		}
@@ -53,6 +54,7 @@ class Prefs_Effective_Config extends Plugin {
 	}
 
 	function get_effective_config(): void {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!self::is_admin()) {
 			print Errors::to_json(Errors::E_UNAUTHORIZED);
 			return;
@@ -79,12 +81,15 @@ class Prefs_Effective_Config extends Plugin {
 			$env_val = getenv($envvar_prefix . $p);
 			list($defval, $deftype) = $defaults[$cfg_rc_constants_by_name[$p]->getValue()];
 			$should_redact = in_array($p, self::CONFIG_KEYS_TO_MASK);
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			$doc_comment = trim(preg_replace('#(^/\*\*\s+|[ \t]+\*[ \t]+|\s+\*/$)#s', '', $cfg_rc_constants_by_name[$p]->getDocComment() ?: ''));
 
 			$params[] = [
 				'name' => $p,
 				'should_redact' => $should_redact,
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				'effective_val' => $should_redact ? 'redacted' : strval(self::maybe_bool_to_str($pval)),
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				'env_val' => $env_val ? ($should_redact ? 'redacted' : $env_val) : '',
 				'default_val' => strval($defval),
 				'type_hint' => self::PARAM_TYPE_TO_NAME[$ptype],

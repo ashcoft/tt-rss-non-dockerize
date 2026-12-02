@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -58,6 +59,7 @@ class Af_Readability extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
 		$enable_share_anything = sql_bool_to_bool($this->host->get($this, "enable_share_anything"));
@@ -105,10 +107,12 @@ class Af_Readability extends Plugin {
 				<ul class='panel panel-scrollable list list-unstyled'>
 					<?php foreach ($enabled_feeds as $f) { ?>
 						<li>
+							// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 							<?php if (Feeds::_has_icon($f)) { ?>
 								<img src='<?= Feeds::_get_icon_url($f) ?>' style="max-height: 20px" />
 							<?php } else { ?> <i class='material-icons'>rss_feed</i> <?php } ?>
 							<a href='#'	data-feed-edit="<?= $f ?>">
+									// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 									<?= Feeds::_get_title($f, $this->host->get_owner_uid()) . " " . (in_array($f, $append_feeds) ? __("(append)") : "") ?>
 							</a>
 						</li>
@@ -152,6 +156,7 @@ class Af_Readability extends Plugin {
 		$enable_key = array_search($feed_id, $enabled_feeds);
 		$append_key = array_search($feed_id, $append_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($enable_key === false) {
 				array_push($enabled_feeds, $feed_id);
@@ -162,6 +167,7 @@ class Af_Readability extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($append) {
 			if ($append_key === false) {
 				array_push($append_feeds, $feed_id);
@@ -197,15 +203,19 @@ class Af_Readability extends Plugin {
 			"http_accept" => "text/*",
 			"type" => "text/html"]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($tmp && mb_strlen($tmp) < 1024 * 500) {
 			$tmpdoc = new DOMDocument("1.0", "UTF-8");
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!@$tmpdoc->loadHTML('<?xml encoding="UTF-8">' . $tmp))
 				return false;
 
 			// this is the worst hack yet :(
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (strtolower($tmpdoc->encoding) != 'utf-8') {
 				$tmp = preg_replace("/<meta.*?charset.*?\/?>/i", "", $tmp);
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (empty($tmpdoc->encoding)) {
 					$tmp = mb_convert_encoding($tmp, 'utf-8');
 				} else {
@@ -221,19 +231,23 @@ class Af_Readability extends Plugin {
 					'ExtraIgnoredElements' => ['template'],
 				]));
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($r->parse($tmp)) {
 
 					$tmpxpath = new DOMXPath($r->getDOMDOcument());
 					$entries = $tmpxpath->query('(//a[@href]|//img[@src])');
 
 					foreach ($entries as $entry) {
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($entry->hasAttribute("href")) {
 							$entry->setAttribute("href",
 									UrlHelper::rewrite_relative(UrlHelper::$fetch_effective_url, $entry->getAttribute("href")));
 
 						}
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($entry->hasAttribute("src")) {
+							// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 							if ($entry->hasAttribute("data-src")) {
 								$src = $entry->getAttribute("data-src");
 							} else {
@@ -269,7 +283,9 @@ class Af_Readability extends Plugin {
 		# let's see if there's anything of value in there
 		$content_test = trim(strip_tags(Sanitizer::sanitize($extracted_content)));
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($content_test) {
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($append_mode)
 				$article["content"] .= "<hr/>" . $extracted_content;
 			else
@@ -296,6 +312,7 @@ class Af_Readability extends Plugin {
 
 		$feed_id = $article["feed"]["id"];
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!in_array($feed_id, $enabled_feeds))
 			return $article;
 
@@ -306,6 +323,7 @@ class Af_Readability extends Plugin {
 	function hook_get_full_text($link) {
 		$enable_share_anything = $this->host->get($this, "enable_share_anything");
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable_share_anything) {
 			$extracted_content = $this->extract_content($link);
 

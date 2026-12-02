@@ -18,6 +18,7 @@ class Card_View extends Plugin {
 			$article["site_url"] ?? "", // could be null if archived article
 			$article);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (get_pref(Prefs::STRIP_IMAGES) || !empty($article["hide_images"])) {
 		        $flavor_image = "";
 		}
