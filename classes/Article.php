@@ -303,7 +303,7 @@ class Article extends Handler_Protected {
 
 	/**
 	 * @param int $id article id
-	 * @return array{'formatted': string, 'entries': array<int, array<string, mixed>>, 'preview_entries': array<int, array<string, mixed>>}
+	 * @return array{formatted: string, entries: array<int, array<string, mixed>>, preview_entries: array<int, array<string, mixed>>, can_inline: bool, inline_text_only: bool, media_disabled: bool}
 	 */
 	static function _format_enclosures(int $id, bool $always_display_enclosures, string $article_content, bool $hide_images = false): array {
 		$enclosures = self::_get_enclosures($id, with_original_url: true);
@@ -382,7 +382,7 @@ class Article extends Handler_Protected {
 					$params = [];
 					parse_str($source_query, $params);
 
-					if (is_string($params['v'] ?? null) === true && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
+					if (is_string($params['v'] ?? null) === true && preg_match('/^[\w-]{11}\z/', $params['v']) === 1) {
 						$video_id = $params['v'];
 					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
 						$video_id = $matches[1];
