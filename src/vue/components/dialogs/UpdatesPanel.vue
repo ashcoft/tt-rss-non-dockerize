@@ -24,10 +24,11 @@
       Checking for updates...
     </v-alert>
 
-    <v-card v-if="updateRunning" variant="tonal" class="update-card mb-3">
+    <v-card v-if="showUpdateCard" variant="tonal" class="update-card mb-3">
       <v-card-text>
         <div class="d-flex align-center mb-3">
-          <v-progress-circular indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <v-progress-circular v-if="!updateComplete" indeterminate size="24" width="2" color="primary" class="mr-3" />
+          <v-icon v-else icon="mdi-check-circle" color="success" size="24" class="mr-3" />
           <div class="min-width-0">
             <div class="text-subtitle-1 font-weight-medium">
               Updating to {{ statusTag }}
@@ -37,12 +38,13 @@
             </div>
           </div>
           <v-spacer />
-          <div class="update-percent">{{ progress }}%</div>
+          <div class="update-percent">{{ progressPercent }}%</div>
         </div>
 
         <v-progress-linear
           :model-value="progress"
           :height="12"
+          :transition="false"
           rounded
           striped
           color="primary"
@@ -56,7 +58,7 @@
       </v-card-text>
     </v-card>
 
-    <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset" type="success" variant="tonal" class="mb-3 update-result">
+    <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
       <div class="font-weight-medium">Update complete</div>
       <div>{{ updateStatus.message }}</div>
       <div v-if="updateStatus.backup_file" class="text-caption mt-1">
@@ -193,9 +195,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
+import { useSmoothProgress } from '../../composables/useSmoothProgress';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -209,10 +212,70 @@ const startingUpdate = ref(false);
 const updateStatus = ref<CoreUpdateStatus | null>(null);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollFailures = 0;
+let pollSequence = 0;
 
 const pluginNames = computed(() => info.value?.plugins ?? []);
 const updateRunning = computed(() => updateStatus.value?.state === 'running');
-const progress = computed(() => updateStatus.value?.progress ?? 0);
+const progressTarget = computed(() =>
+  updateStatus.value?.state === 'success'
+    ? 100
+    : updateStatus.value?.progress ?? 0
+);
+const { value: progress, snapTo: snapProgress } = useSmoothProgress(progressTarget);
+const updateComplete = computed(
+  () => updateStatus.value?.state === 'success' && progress.value >= 100
+);
+// Hold the displayed percentage below 100 until the bar actually finishes, so
+// the number never claims completion while the spinner is still visible.
+const progressPercent = computed(() =>
+  updateComplete.value ? 100 : Math.min(99, Math.round(progress.value))
+);
+
+/**
+ * Apply a status response. A panel opened after the update finished snaps the
+ * bar to 100 instead of replaying the whole animation.
+ */
+const applyStatus = (status: CoreUpdateStatus) => {
+  if (updateStatus.value === null && status.state === 'success') {
+    snapProgress(100);
+  }
+  updateStatus.value = status;
+};
+
+// Keep the card on screen while a successful update finishes its last stretch
+// and briefly at 100%, then let the success notice take over.
+const successSettled = ref(false);
+let successTimer: ReturnType<typeof setTimeout> | null = null;
+const clearSuccessTimer = () => {
+  if (successTimer !== null) {
+    clearTimeout(successTimer);
+    successTimer = null;
+  }
+};
+watch(
+  [() => updateStatus.value?.state, progress],
+  ([state, value]) => {
+    if (state === 'success' && value >= 100) {
+      if (successTimer === null) {
+        successTimer = setTimeout(() => {
+          successSettled.value = true;
+          successTimer = null;
+        }, 600);
+      }
+      return;
+    }
+    clearSuccessTimer();
+    successSettled.value = false;
+  },
+  { immediate: true }
+);
+const showUpdateCard = computed(
+  () =>
+    updateRunning.value ||
+    (updateStatus.value?.state === 'success' &&
+      progressTarget.value >= 100 &&
+      !successSettled.value)
+);
 const statusTag = computed(() => updateStatus.value?.tag || info.value?.changeset?.id || '');
 
 const publishedLabel = computed(() => {
@@ -282,20 +345,33 @@ const pruneStaleStatus = (): void => {
 
 const stopPolling = () => {
   if (pollTimer) {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = null;
   }
 };
 
+/** Schedule the next status request only after the current one finishes. */
+const scheduleNextPoll = () => {
+  stopPolling();
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    void pollUpdate();
+  }, 1200);
+};
+
 const finishUpdate = async (status: CoreUpdateStatus) => {
   stopPolling();
-  updateStatus.value = status;
+  applyStatus(status);
   pruneStaleStatus();
 
   if (!updateStatus.value) return;
 
   if (status.state === 'success') {
     message.value = '';
+    // The release is installed, so the old pending changeset is stale. Clear
+    // it before the post-update check so the success notice is not replaced by
+    // an "update available" offer while that request is in flight.
+    if (info.value) info.value = { ...info.value, changeset: null };
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
@@ -304,28 +380,34 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
 };
 
 const pollUpdate = async () => {
+  const requestId = ++pollSequence;
   try {
     const response = await api.getCoreUpdateStatus();
+    // A slower earlier request must not overwrite a newer status.
+    if (requestId !== pollSequence) return;
+
     if (response.status !== 0) {
       pollFailures++;
-      if (pollFailures >= 15 && updateStatus.value?.state === 'running') {
+      if (pollFailures >= 15) {
         stopPolling();
-        message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
-        messageType.value = 'info';
+        if (updateStatus.value?.state === 'running') {
+          message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
+          messageType.value = 'info';
+        }
+        return;
       }
+      scheduleNextPoll();
       return;
     }
 
     pollFailures = 0;
-    updateStatus.value = response.content;
+    applyStatus(response.content);
     pruneStaleStatus();
 
     if (!updateStatus.value) return;
 
     if (response.content.state === 'running') {
-      if (!pollTimer) {
-        pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
-      }
+      scheduleNextPoll();
       return;
     }
 
@@ -334,6 +416,14 @@ const pollUpdate = async () => {
     }
   } catch (err) {
     console.error('Failed to read the update status:', err);
+    pollFailures++;
+    if (pollFailures < 15) {
+      scheduleNextPoll();
+    } else if (updateStatus.value?.state === 'running') {
+      stopPolling();
+      message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
+      messageType.value = 'info';
+    }
   }
 };
 
@@ -369,13 +459,14 @@ const startUpdate = async () => {
       return;
     }
 
-    updateStatus.value = response.content;
+    // Invalidate any status poll that was already in flight.
+    pollSequence++;
+    applyStatus(response.content);
     pollFailures = 0;
     confirmOpen.value = false;
 
     if (response.content.state === 'running') {
       stopPolling();
-      pollTimer = setInterval(() => { void pollUpdate(); }, 1200);
       void pollUpdate();
     } else if (response.content.state === 'failed') {
       message.value = response.content.message || 'Could not start the core update.';
@@ -415,7 +506,10 @@ onMounted(async () => {
   await pollUpdate();
 });
 
-onUnmounted(stopPolling);
+onUnmounted(() => {
+  stopPolling();
+  clearSuccessTimer();
+});
 </script>
 
 <style scoped>
