@@ -112,8 +112,8 @@ const decodeEntities = (value: string, markup: boolean): string =>
     }
   );
 
-const normalizeHeadingText = (value: string): string =>
-  decodeEntities(value.replace(HTML_TAG, ' '), true).replace(/\s+/g, ' ').trim().toLowerCase();
+const normalizeHeadingText = (source: string): string =>
+  decodeEntities(source.replace(HTML_TAG, ' '), true).replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Only a leading duplicate is safe to remove; later headings are content. */
 const MAX_TITLE_HEADING_OFFSET = 2000;
@@ -125,20 +125,20 @@ const MAX_TITLE_PREVIEW_OFFSET = 80;
  * body with the title as an `<h1>`/`<h3>`, which the reader already shows above
  * the content.
  */
-export const stripDuplicateTitleHtml = (html: string, title: string): string => {
-  const wanted = normalizeHeadingText(title ?? '');
-  if (!html || !wanted) return html;
+export const stripDuplicateTitleHtml = (source: string, title: string): string => {
+  const wanted = normalizeHeadingText(title);
+  if (!source || !wanted) return source;
 
   HEADING_TAG.lastIndex = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = HEADING_TAG.exec(html)) !== null) {
+  while ((match = HEADING_TAG.exec(source)) !== null) {
     if (match.index > MAX_TITLE_HEADING_OFFSET) break;
     if (normalizeHeadingText(match[2]) !== wanted) continue;
-    return html.slice(0, match.index) + html.slice(match.index + match[0].length);
+    return source.slice(0, match.index) + source.slice(match.index + match[0].length);
   }
 
-  return html;
+  return source;
 };
 
 /**
@@ -147,7 +147,7 @@ export const stripDuplicateTitleHtml = (html: string, title: string): string => 
  * already shown as the row title.
  */
 export const stripDuplicateTitleFromText = (text: string, title: string): string => {
-  const wanted = normalizeHeadingText(title ?? '');
+  const wanted = normalizeHeadingText(title);
   if (!text || !wanted) return text;
 
   const normalized = decodeEntities(text, false).replace(/\s+/g, ' ').trim();
