@@ -41,6 +41,8 @@ class Remember_Previous extends Plugin {
   });
 
   PluginHost.register(PluginHost.HOOK_PARAMS_LOADED, () => {
+    if (window.location.hash) return;
+
     const previous = readCookie(COOKIE_NAME);
     if (!/^-?\d+,[01]$/.test(previous)) return;
 

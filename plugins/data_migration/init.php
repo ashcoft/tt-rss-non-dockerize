@@ -257,7 +257,7 @@ class Data_Migration extends Plugin {
 				    $export_filter_qpart
 					ref_id = ttrss_entries.id AND
 					ttrss_user_entries.owner_uid = ?
-				ORDER BY ttrss_entries.id LIMIT $batch_size OFFSET $offset");
+				ORDER BY ttrss_entries.id, ttrss_user_entries.int_id LIMIT $batch_size OFFSET $offset");
 
 		$sth->execute([$owner_uid]);
 

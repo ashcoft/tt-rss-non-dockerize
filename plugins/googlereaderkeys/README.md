@@ -48,7 +48,7 @@ are:
 | o         | toggle_expand                    |
 | Enter     | toggle_expand                    |
 | ?         | help_dialog                      |
-| Space     | next_article                     |
+| Space     | next_article_noscroll            |
 | Up        | article_scroll_up                |
 | Down      | article_scroll_down              |
 

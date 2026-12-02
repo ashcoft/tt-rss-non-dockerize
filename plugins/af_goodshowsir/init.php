@@ -17,7 +17,7 @@ class Af_GoodShowSir extends Plugin {
 
 		$found = false;
 
-		if (!empty($article["content"]) && @$doc->loadHTML($article["content"])) {
+		if (!empty($article["content"]) && @$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 
 			$xpath = new DOMXpath($doc);
 			$images = $xpath->query('(//img[contains(@src, \'goodshowsir.co.uk\')])');
@@ -26,7 +26,7 @@ class Af_GoodShowSir extends Plugin {
 				$src = $img->getAttribute("src");
 
 				$tmp = trim($src);
-				$tmp = str_replace("%20", "", $tmp);
+				$tmp = preg_replace("/^(?:%20)+|(?:%20)+$/", "", $tmp);
 
 				if ($tmp != $src) {
 					$img->setAttribute("src", $tmp);

@@ -44,7 +44,10 @@ class Article_Headline_Toggle extends Plugin {
 
       const element = document.getElementById(`RROW-${id}`);
       if (element?.classList.contains('active')) {
-        if (event.target.tagName === 'A') return true;
+        if (event.target.tagName === 'A') {
+          window.Article.openInNewWindow(id);
+          return false;
+        }
         window.Article.cdmUnsetActive(event);
       } else {
         window.Article.setActive(id);

@@ -66,14 +66,18 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		// @phpstan-ignore-next-line
 		$url = UrlHelper::validate($enc->link, true);
 
-		if ($url) {
-		        $context = stream_context_create(["http" => ["follow_location" => 0, "timeout" => 5]]);
-		        $headers = @get_headers($url, 1, $context);
+                if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
+                        $context = stream_context_create(["http" => [
+                                "follow_location" => 0,
+                                "timeout" => 5,
+                                "user_agent" => Config::get_user_agent(),
+                        ]]);
+                        $headers = @get_headers($url, 1, $context);
 
-		        if (is_array($headers) && isset($headers["Content-Type"])) {
-		                $enc->type = $headers["Content-Type"];
-		        }
-		}
+                        if (is_array($headers) && isset($headers["Content-Type"]) && !preg_match('/\s3\d\d\s/', $headers[0] ?? '')) {
+                                $enc->type = $headers["Content-Type"];
+                        }
+                }
 
 
 		return $enc;

@@ -19,5 +19,5 @@
 }
 
 .cdm.Unread .content-inner a.card-title {
-   color : black;
+   color : rgb(var(--v-theme-on-surface));
 }

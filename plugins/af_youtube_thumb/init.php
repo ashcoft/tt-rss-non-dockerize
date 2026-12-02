@@ -75,7 +75,7 @@ class Af_Youtube_Thumb extends Plugin {
 		$doc = new DOMDocument();
 		$need_saving = false;
 
-		if (!empty($article["content"]) && @$doc->loadHTML($article["content"])) {
+		if (!empty($article["content"]) && @$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 			$xpath = new DOMXPath($doc);
 			$iframes = $xpath->query("//iframe[@src]");
 
@@ -99,7 +99,7 @@ class Af_Youtube_Thumb extends Plugin {
 
 					$a = $doc->createElement("a");
 					$a->setAttribute("target", "_blank");
-					$a->setAttribute("href", $url);
+					$a->setAttribute("href", "https://www.youtube.com/watch?v=" . rawurlencode($vid_id));
 
 					$a->appendChild($div);
 

@@ -71,6 +71,8 @@ class Api_Resize_Media extends Plugin {
 
 			//		print "$o_file : $t_file : $o_height * $o_width -> $t_height * $t_width<br>";
 
+			$t_width = max(1, (int) $t_width);
+			$t_height = max(1, (int) $t_height);
 			$t_im = imageCreateTrueColor($t_width, $t_height);
 			$need_stamp = false;
 

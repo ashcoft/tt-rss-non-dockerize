@@ -317,6 +317,7 @@ export const sanitizeArticleHtml = (content: string, mediaDisabled = false): str
       ALLOWED_TAGS,
       ALLOWED_ATTR,
       ALLOW_DATA_ATTR: false,
+      ADD_ATTR: ['data-check-url'],
     });
   } finally {
     if (canHook) DOMPurify.removeHook('uponSanitizeElement', hook);

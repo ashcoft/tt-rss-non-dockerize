@@ -9,7 +9,7 @@
         });
         return;
       }
-      window.xhr.post('backend.php', { op: 'pref-prefs', method: 'activateprofile', id: value }, () => {
+      window.xhr.post('backend.php', { op: 'Pref_Prefs', method: 'activateprofile', id: value }, () => {
         window.location.reload();
       });
     },

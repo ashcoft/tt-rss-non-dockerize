@@ -22,6 +22,11 @@ class mailer_smtp extends Plugin {
 
 	function init($host) {
 
+	        if (!class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) {
+	                user_error('mailer_smtp: PHPMailer is not installed; run composer install in plugins/mailer_smtp', E_USER_WARNING);
+	                return;
+	        }
+
 		Config::add(self::SMTP_SERVER, "", Config::T_STRING);
 		Config::add(self::SMTP_LOGIN, "", Config::T_STRING);
 		Config::add(self::SMTP_PASSWORD, "", Config::T_STRING);

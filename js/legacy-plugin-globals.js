@@ -88,8 +88,7 @@
       .catch(function (err) { console.warn('plugin xhr failed', err); });
   };
 
-  scope.xhr = scope.xhr || {
-    json: function (url, params, callback) {
+  scope.xhr.json = scope.xhr.json || function (url, params, callback) {
       const body = new URLSearchParams();
 
       Object.keys(params || {}).forEach(function (key) {
@@ -103,7 +102,6 @@
           if (typeof callback === 'function') callback(data);
         })
         .catch(function (err) { console.warn('plugin xhr failed', err); });
-    }
   };
 
 

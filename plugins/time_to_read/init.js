@@ -3,7 +3,7 @@
   const injectPrompt = (row) => {
     const content = row.querySelector('.content-inner');
     const titleWrap = row.querySelector('.titleWrap');
-    if (!content || !titleWrap) return;
+    if (!content || !titleWrap || titleWrap.querySelector('.time-to-read')) return;
     const words = content.textContent.trim().split(/\s+/).filter(Boolean).length;
     const minutes = Math.round(words / WORDS_PER_MINUTE);
     if (minutes <= 1) return;

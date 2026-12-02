@@ -131,6 +131,10 @@ class Af_Readability_Legacy extends Plugin {
 	}
 
 	function hook_prefs_save_feed($feed_id) {
+	        if (!array_key_exists("af_readability_legacy_enabled", $_POST)) {
+	                return;
+	        }
+
 		$enabled_feeds = $this->host->get($this, "enabled_feeds");
 		if (!is_array($enabled_feeds)) $enabled_feeds = array();
 
@@ -159,7 +163,6 @@ class Af_Readability_Legacy extends Plugin {
 
 	public function extract_content($url) {
 
-		global $fetch_effective_url;
 
 		$tmp = fetch_file_contents([
 			"url" => $url,
@@ -189,13 +192,13 @@ class Af_Readability_Legacy extends Plugin {
 					foreach ($entries as $entry) {
 						if ($entry->hasAttribute("href")) {
 							$entry->setAttribute("href",
-									rewrite_relative_url($fetch_effective_url, $entry->getAttribute("href")));
+									rewrite_relative_url(UrlHelper::$fetch_effective_url, $entry->getAttribute("href")));
 
 						}
 
 						if ($entry->hasAttribute("src")) {
 							$entry->setAttribute("src",
-									rewrite_relative_url($fetch_effective_url, $entry->getAttribute("src")));
+									rewrite_relative_url(UrlHelper::$fetch_effective_url, $entry->getAttribute("src")));
 
 						}
 					}

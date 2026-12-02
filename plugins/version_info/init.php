@@ -62,7 +62,7 @@ class Version_Info extends Plugin {
 
     $ttrss_version['friendly_timestamp'] = TimeHelper::make_local_datetime(gmdate('Y-m-d H:i:s', (int) $ttrss_version['timestamp']), true, null, true);
 
-    $alpine_version = trim(file_get_contents('/etc/alpine-release') ?: 'unknown');
+    $alpine_version = is_readable('/etc/alpine-release') ? trim((string) file_get_contents('/etc/alpine-release')) : 'unknown';
 
     print json_encode([
       'versions' => [

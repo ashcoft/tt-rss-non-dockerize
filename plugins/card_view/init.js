@@ -13,7 +13,7 @@
       `<a class="card-title" title="${escape(headline.title)}" target="_blank" rel="noopener noreferrer" href="${escape(headline.link)}">` +
       `${escape(headline.title)}</a></span>` +
       `<img src="${escape(image)}">` +
-      `<p class="text-muted text-small">${String(headline.content_preview ?? '').replace('&mdash;', '')}</p>`;
+      `<p class="text-muted text-small">${escape(String(headline.content_preview ?? '').replace('&mdash;', ''))}</p>`;
     return true;
   });
 })();

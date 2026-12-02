@@ -19,13 +19,19 @@ class Af_Fsckportal extends Plugin {
 				$xpath = new DOMXPath($doc);
 				$entries = $xpath->query('(//img[@src]|//a[@href])');
 
-				foreach ($entries as $entry) {
-					if (preg_match("/feedsportal.com/", $entry->getAttribute("src"))) {
-						$entry->parentNode->removeChild($entry);
-					} else if (preg_match("/feedsportal.com/", $entry->getAttribute("href"))) {
-						$entry->parentNode->removeChild($entry);
-					}
-				}
+                                foreach ($entries as $entry) {
+                                        if (preg_match("/feedsportal.com/", $entry->getAttribute("src"))) {
+                                                $entry->parentNode->removeChild($entry);
+                                        } else if (preg_match("/feedsportal.com/", $entry->getAttribute("href"))) {
+                                                if ($entry->tagName === "a") {
+                                                        while ($entry->firstChild) {
+                                                                $entry->parentNode->insertBefore($entry->firstChild, $entry);
+                                                        }
+                                                }
+
+                                                $entry->parentNode->removeChild($entry);
+                                        }
+                                }
 
 				$article["content"] = $doc->saveHTML();
 		}

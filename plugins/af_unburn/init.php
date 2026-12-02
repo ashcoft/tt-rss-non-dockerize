@@ -28,10 +28,9 @@ class Af_Unburn extends Plugin {
 				$url = UrlHelper::validate($article["link"], true);
 				$real_url = false;
 
-				if ($url) {
-				        UrlHelper::fetch(["url" => $url, "timeout" => 5]);
-				        $real_url = UrlHelper::$fetch_effective_url;
-				}
+                                if ($url && UrlHelper::fetch(["url" => $url, "timeout" => 5]) !== false) {
+                                        $real_url = UrlHelper::$fetch_effective_url;
+                                }
 
 				if ($real_url) {
 					/* remove the rest of it */

@@ -27,4 +27,4 @@ TTRSS_SMTP_SECURE=tls
 
 If you don't use `.env`, migrate `config.php` values as follows:
 
-`define('SMTP_SERVER', 'hostname');` &rarr; `putenv('TTRSS_SMTP_SERVER=hostname);`
+`define('SMTP_SERVER', 'hostname');` &rarr; `putenv('TTRSS_SMTP_SERVER=hostname');`

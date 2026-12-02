@@ -30,9 +30,7 @@ class Af_Proxy_Http extends Plugin {
 
 		$host->add_hook($host::HOOK_PREFS_TAB, $this);
 
-		if (empty($_SESSION['af_proxy_http_token']))
-			$_SESSION['af_proxy_http_token'] = bin2hex(get_random_bytes(16));
-	}
+        }
 
 	function hook_enclosure_entry($enc, $id, $rv) {
 		if (preg_match("/image/", $enc["content_type"])) {
@@ -55,13 +53,21 @@ class Af_Proxy_Http extends Plugin {
 		// - url points back to ourselves
 		// - called without user context
 		// - session-spefific token is invalid
-		if (
-			strpos($url, Config::get_self_url()) === 0 ||
-			empty($_SESSION["uid"]) ||
-			$_REQUEST['af_proxy_http_token'] != $_SESSION['af_proxy_http_token']) {
-			header("Location: $url");
-			return;
-		}
+                if (!$url) {
+                        http_response_code(400);
+                        return;
+                }
+
+                if (strpos($url, Config::get_self_url()) === 0) {
+                        header("Location: $url");
+                        return;
+                }
+
+                if (empty($_SESSION["uid"]) ||
+                        ($_REQUEST['af_proxy_http_token'] ?? '') != ($_SESSION['af_proxy_http_token'] ?? '')) {
+                        http_response_code(403);
+                        return;
+                }
 
 		$local_filename = sha1($url);
 

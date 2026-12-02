@@ -37,6 +37,8 @@
     if (!root) return;
 
     state.rows = [...document.querySelectorAll('div[id*=RROW]')];
+    state.resizeObserver?.disconnect();
+    state.mutationObserver?.disconnect();
     state.intersectionObserver?.disconnect();
     state.intersectionObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => fitRow(entry.target));

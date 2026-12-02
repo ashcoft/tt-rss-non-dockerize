@@ -13,3 +13,6 @@ create index ttrss_plugin_img_phash_urls_url_idx on ttrss_plugin_img_phash_urls(
 
 drop index if exists ttrss_plugin_img_phash_urls_created_idx;
 create index ttrss_plugin_img_phash_urls_created_idx on ttrss_plugin_img_phash_urls (created_at);
+
+drop index if exists ttrss_plugin_img_phash_urls_owner_idx;
+create index ttrss_plugin_img_phash_urls_owner_idx on ttrss_plugin_img_phash_urls(owner_uid);
