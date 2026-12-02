@@ -520,7 +520,7 @@ onUnmounted(() => {
   max-height: 240px;
   overflow: auto;
   border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
+  background: rgb(var(--v-theme-on-surface) / 0.06);
   font-family: inherit;
   font-size: 0.8125rem;
   line-height: 1.45;

@@ -1,3 +1,5 @@
 # Upstream tt-rss plugins are vendored as-is and are maintained upstream.
 exclude_paths:
-  - plugins/**
+  - "plugins/"
+exclude_patterns:
+  - "plugins/"
