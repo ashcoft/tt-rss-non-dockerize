@@ -12,7 +12,8 @@
   const getColumns = () => {
     const frame = document.getElementById('headlines-frame');
     if (!frame) return 1;
-    return window.getComputedStyle(frame).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const grid = frame.querySelector('.headlines-grid') ?? frame;
+    return window.getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length;
   };
   const fitRow = (row) => {
     if (!row || row.hasAttribute('data-content')) return;

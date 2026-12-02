@@ -177,8 +177,13 @@ class Af_Psql_Trgm extends Plugin {
 
 	function hook_article_filter($article) {
 
-		$res = $this->pdo->query("select 'similarity'::regproc");
-		if (!$res || !$res->fetch()) return $article;
+	        try {
+	                $res = $this->pdo->query("select 'similarity'::regproc");
+	                $available = $res && $res->fetch();
+	        } catch (PDOException $e) {
+	                $available = false;
+	        }
+	        if (!$available) return $article;
 
 		$enable_globally = $this->host->get($this, "enable_globally");
 

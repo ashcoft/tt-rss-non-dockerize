@@ -56,7 +56,7 @@ class Version_Info extends Plugin {
     $is_git = array_key_exists('commit', $ttrss_version) && array_key_exists('timestamp', $ttrss_version);
 
     if (!$is_git) {
-      print $ttrss_version['version'];
+      print json_encode(['versions' => ['ttrss' => $ttrss_version]]);
       return;
     }
 

@@ -1,5 +1,5 @@
 (function () {
-  const resetTitle = () => { document.title = 'Tiny Tiny RSS'; };
+  const resetTitle = () => { if (document.title !== 'Tiny Tiny RSS') document.title = 'Tiny Tiny RSS'; };
   if (!window.PluginHost) return;
   PluginHost.register(PluginHost.HOOK_INIT_COMPLETE, () => {
     window.App.updateTitle = resetTitle;

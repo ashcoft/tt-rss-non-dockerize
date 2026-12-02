@@ -6,4 +6,5 @@
 ### Installation
 
 - Git clone to ``plugins.local/af_img_phash``
+- Run `composer install --working-dir=plugins.local/af_img_phash --no-dev` (required; the hashing library is loaded from `vendor/`)
 - Enable in feed editor for specific feeds (after enabling the plugin)

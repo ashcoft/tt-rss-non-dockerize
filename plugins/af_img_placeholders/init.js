@@ -8,7 +8,7 @@
     img.style.minWidth = '300px';
     img.style.minHeight = '300px';
     img.addEventListener('load', () => { img.style.minWidth = ''; img.style.minHeight = ''; }, { once: true });
-    img.addEventListener('error', () => { img.style.backgroundColor = ''; img.style.backgroundImage = ''; }, { once: true });
+    img.addEventListener('error', () => { img.style.backgroundColor = ''; img.style.backgroundImage = ''; img.style.minWidth = ''; img.style.minHeight = ''; }, { once: true });
   };
   const setPlaceholders = (root) => { if (root) root.querySelectorAll('img').forEach(setPlaceholder); };
   if (!window.PluginHost) return;

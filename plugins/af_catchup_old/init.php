@@ -38,7 +38,7 @@ class Af_Catchup_Old extends Plugin {
 				break;
 		}
 
-		if ($cutoff_timestamp) {
+		if ($cutoff_timestamp && (int) $article["timestamp"] > 0) {
 			Debug::log(sprintf("[af_catchup_old] article timestamp: %s, cutoff timestamp: %s ",
 				date("Y-m-d H:i:s", $article["timestamp"]),
 				date("Y-m-d H:i:s", $cutoff_timestamp)));

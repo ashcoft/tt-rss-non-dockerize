@@ -34,7 +34,9 @@ class Article_Headline_Toggle extends Plugin {
     // Do nothing if the user is forcing the expanded view.
     if (window.App.getInitParam('cdm_expanded')) return;
 
-    window.Headlines.click = (event) => {
+    window.Headlines.click = (event, _id, inBody) => {
+      if (inBody) return true;
+
       const row = event.target.closest('[data-article-id]');
       const id = row?.dataset.articleId;
 

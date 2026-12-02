@@ -222,9 +222,13 @@ export function syncLegacyInitParams(params: AnyRecord): void {
 }
 
 /** Keep `App.global_unread` and `Feeds.getUnread()` in step with the counters. */
-export function syncLegacyCounters(unread: Record<number, number>, globalUnread: number): void {
+export function syncLegacyCounters(
+  unread: Record<number, number>,
+  globalUnread: number,
+  special: Record<number, number> = {}
+): void {
   unreadByFeed.clear();
-  for (const [id, value] of Object.entries(unread)) {
+  for (const [id, value] of Object.entries({ ...unread, ...special })) {
     unreadByFeed.set(Number(id), Number(value));
   }
   legacyApp().global_unread = globalUnread;

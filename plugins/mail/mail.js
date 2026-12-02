@@ -33,7 +33,9 @@
     init: function () {
       if (!window.PluginHost) return;
       PluginHost.register(PluginHost.HOOK_HEADLINE_TOOLBAR_SELECT_MENU_ITEM2, (action) => {
-        if (action === 'Plugins.Mail.send()') send();
+        const selected = Array.isArray(action) ? action[0] : action;
+        if (selected !== 'Plugins.Mail.send()') return false;
+        send();
         return true;
       });
     },

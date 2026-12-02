@@ -42,7 +42,7 @@ class Af_Video_Fill_Poster extends Plugin {
 
 			foreach ($videos as $video) {
 				if (!$video->hasAttribute("poster")) {
-					$source = $xpath->query("//source[@src]", $video)->item(0);
+					$source = $xpath->query(".//source[@src]", $video)->item(0);
 
 					if ($source) {
 						$video_url = $source->getAttribute("src");

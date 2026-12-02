@@ -10,6 +10,10 @@ class Search_Sphinx extends Plugin {
 	}
 
 	function init($host) {
+	        if (!defined('SPHINX_ENABLED') || !SPHINX_ENABLED) {
+	                return;
+	        }
+
 		$host->add_hook($host::HOOK_SEARCH, $this);
 
 		// idk if that would work but checking for the class being loaded is somehow not enough

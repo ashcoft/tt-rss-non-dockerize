@@ -573,7 +573,7 @@ class RPC extends Handler_Protected {
 	 * Latest published release, cached for an hour so several admins polling do
 	 * not hit the unauthenticated GitHub API limit.
 	 *
-	 * @return array{tag_name: string, html_url: string, published_at: string}|null
+	 * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
 	 */
 	private static function _get_latest_release(bool $force = false): ?array {
 		$cache_file = 'latest_release_stable.json';
@@ -602,7 +602,7 @@ class RPC extends Handler_Protected {
 	}
 
 	/**
-	 * @return array{tag_name: string, html_url: string, published_at: string}|null
+	 * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
 	 */
 	private static function _fetch_latest_stable_release(): ?array {
 		$content = UrlHelper::fetch([
@@ -619,7 +619,7 @@ class RPC extends Handler_Protected {
 
 	/**
 	 * @param array<string, mixed> $release
-	 * @return array{tag_name: string, html_url: string, published_at: string}|null
+	 * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
 	 */
 	private static function _normalize_release(array $release): ?array {
 		$tag = $release['tag_name'] ?? null;
@@ -631,6 +631,7 @@ class RPC extends Handler_Protected {
 			'tag_name' => $tag,
 			'html_url' => is_string($release['html_url'] ?? null) ? $release['html_url'] : '',
 			'published_at' => is_string($release['published_at'] ?? null) ? $release['published_at'] : '',
+			'body' => is_string($release['body'] ?? null) ? $release['body'] : '',
 		];
 	}
 

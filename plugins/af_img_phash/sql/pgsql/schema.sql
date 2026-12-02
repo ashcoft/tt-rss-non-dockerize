@@ -1,5 +1,5 @@
 create table if not exists ttrss_plugin_img_phash_urls(
-	id serial not null,
+	id serial not null primary key,
 	article_guid varchar(250) not null,
 	url text not null,
 	owner_uid integer not null references ttrss_users(id) on delete CASCADE,

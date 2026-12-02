@@ -2,7 +2,7 @@
   background : transparent;
 }
 
-@media (prefers-color-scheme: dark) {
+body:has(.v-application[class*="Night"]) {
   /* Tomorrow Night Theme */
   /* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
   /* Original theme - https://github.com/chriskempson/tomorrow-theme */
@@ -80,7 +80,7 @@
   }
 }
 
-@media (prefers-color-scheme: light) {
+body:has(.v-application:not([class*="Night"])) {
   /* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
 
   /* Tomorrow Comment */

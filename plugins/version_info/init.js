@@ -11,16 +11,25 @@
       }
       const versions = reply.versions;
       const escape = window.App.escapeHtml ?? ((value) => String(value ?? ''));
+      const ttrss = versions.ttrss ?? {};
+      const ttrssText = ttrss.commit
+        ? `<a target="_blank" rel="noreferrer noopener" href="https://github.com/tt-rss/tt-rss/commit/${escape(ttrss.commit)}">${escape(ttrss.version)} (${escape(ttrss.friendly_timestamp)})</a>`
+        : escape(ttrss.version);
+      const phpText = versions.php
+        ? `<a target="_blank" rel="noreferrer noopener" href="https://www.php.net/ChangeLog-${escape(versions.php.PHP_MAJOR_VERSION)}.php#${escape(versions.php.PHP_VERSION)}">${escape(versions.php.PHP_VERSION)}</a>`
+        : '';
+      const alpineText = versions.alpine
+        ? `<a target="_blank" rel="noreferrer noopener" href="https://git.alpinelinux.org/aports/log/?h=v${escape(versions.alpine)}">${escape(versions.alpine)}</a>`
+        : '';
+      const dbText = versions.db
+        ? `<a target="_blank" rel="noreferrer noopener" href="https://www.postgresql.org/docs/release/">${escape(versions.db)}</a>`
+        : '';
       dialog.attr('content', `
         <div id="version-info">
-          <strong>tt-rss:</strong> <a target="_blank" rel="noreferrer noopener" href="https://github.com/tt-rss/tt-rss/commit/${escape(versions.ttrss.commit)}">
-          ${escape(versions.ttrss.version)} (${escape(versions.ttrss.friendly_timestamp)})</a>
-          <br>
-          <strong>PHP:</strong> <a target="_blank" rel="noreferrer noopener" href="https://www.php.net/ChangeLog-${escape(versions.php.PHP_MAJOR_VERSION)}.php#${escape(versions.php.PHP_VERSION)}">${escape(versions.php.PHP_VERSION)}</a>
-          <br>
-          <strong>Alpine Linux:</strong> <a target="_blank" rel="noreferrer noopener" href="https://git.alpinelinux.org/aports/log/?h=v${escape(versions.alpine)}">${escape(versions.alpine)}</a>
-          <br>
-          <strong>Database:</strong> <a target="_blank" rel="noreferrer noopener" href="https://www.postgresql.org/docs/release/">${escape(versions.db)}</a>
+          <strong>tt-rss:</strong> ${ttrssText}
+          ${phpText ? `<br><strong>PHP:</strong> ${phpText}` : ''}
+          ${alpineText ? `<br><strong>Alpine Linux:</strong> ${alpineText}` : ''}
+          ${dbText ? `<br><strong>Database:</strong> ${dbText}` : ''}
         </div>
         <hr>
         <a href="#" class="version-info-copy">${window.__('Copy to clipboard')}</a>

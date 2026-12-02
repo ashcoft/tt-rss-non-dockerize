@@ -36,6 +36,10 @@ class Names_to_Tags extends Plugin {
    }
 
    function hook_prefs_save_feed($feed_id) {
+           if (!array_key_exists("names_to_tags_enabled", $_POST)) {
+                   return;
+           }
+
 		$enabled_feeds = $this->host->get_array($this, "enabled_feeds");
 
 		$enable = checkbox_to_sql_bool($_POST["names_to_tags_enabled"] ?? "");

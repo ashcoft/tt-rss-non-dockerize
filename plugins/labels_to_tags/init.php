@@ -26,7 +26,7 @@ class Labels_To_Tags extends Plugin {
 				array_push($line['tags'], $label[1]); // the name of the label is in [1]
 			}
 
-			$line['tags'] = array_unique($line['tags']);
+			$line['tags'] = array_values(array_unique($line['tags']));
 		}
 
 		return $line;

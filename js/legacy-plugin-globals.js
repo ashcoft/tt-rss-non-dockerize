@@ -184,7 +184,15 @@
     actions.appendChild(close);
 
     overlay.addEventListener('click', function (event) {
-      if (event.target === overlay) self.hide();
+      const target = event.target;
+      if (target === overlay || (target instanceof Element && target.closest('[data-dialog-close]'))) {
+        self.hide();
+      }
+    });
+
+    overlay.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (typeof self.options.execute === 'function') self.options.execute.call(self);
     });
 
     document.body.appendChild(overlay);

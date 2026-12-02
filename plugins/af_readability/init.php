@@ -180,7 +180,7 @@ class Af_Readability extends Plugin {
 		switch ($action) {
 			case "action_inline":
 				return $this->process_article($article, false);
-			case "action_append":
+			case "action_inline_append":
 				return $this->process_article($article, true);
 		}
 		return $article;

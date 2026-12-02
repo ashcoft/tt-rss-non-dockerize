@@ -42,15 +42,23 @@ class Post_Delay extends Plugin {
 	private function cache_push(int $feed_id, FeedItem $item, DOMNode $node) : bool {
 		$entry = ORM::for_table('ttrss_plugin_post_delay_cache')->create();
 
+		$item_timestamp = (int) $item->get_date();
+		if (!$item_timestamp) $item_timestamp = time();
+
 		$entry->set([
 			'feed_id' => $feed_id,
 			'link' => $item->get_link(),
 			'comments' => $item->get_comments_url(),
 			'item' => $node->ownerDocument->saveXML($node),
-			'orig_ts' => date("Y-m-d H:i:s", $item->get_date())
+		        'orig_ts' => date("Y-m-d H:i:s", $item_timestamp)
 		]);
 
 		return $entry->save();
+	}
+
+	private function is_allowed_url(string $url) : bool {
+	        return UrlHelper::validate($url, true) !== false
+	                && !UrlHelper::has_disallowed_ip($url, true, false);
 	}
 
 	/** force-remove all leftover data from cache */
@@ -104,7 +112,9 @@ class Post_Delay extends Plugin {
 								$entry->link, $entry->comments, $entry->orig_ts), Debug::LOG_EXTENDED);
 
 			if ($skip_removed) {
-				UrlHelper::fetch(["url" => $entry->link]);
+				if ($this->is_allowed_url($entry->link)) {
+				        UrlHelper::fetch(["url" => $entry->link]);
+				}
 
 				if (UrlHelper::$fetch_last_error_code >= 400) {
 					$skip_post = "[link:4xx-or-5xx]";
@@ -112,7 +122,9 @@ class Post_Delay extends Plugin {
 				}
 
 				if (strlen($entry->comments) > 0) {
-					UrlHelper::fetch(["url" => $entry->comments]);
+					if ($this->is_allowed_url($entry->comments)) {
+					        UrlHelper::fetch(["url" => $entry->comments]);
+					}
 
 					if (UrlHelper::$fetch_last_error_code >= 400) {
 						$skip_post = "[comments:4xx-or-5xx]";
@@ -202,15 +214,15 @@ class Post_Delay extends Plugin {
 							date("Y-m-d H:i:s", $cutoff_timestamp)), Debug::LOG_EXTENDED);
 
 						if ($this->cache_exists($feed_id, $item->get_link())) {
-							Debug::log("[delay] already stored.", Debug::LOG_EXTENDED);
+						        Debug::log("[delay] already stored, leaving duplicate in feed.", Debug::LOG_EXTENDED);
 						} else {
-							Debug::log("[delay] storing in the backlog.", Debug::LOG_EXTENDED);
+						        Debug::log("[delay] storing in the backlog.", Debug::LOG_EXTENDED);
 
-							$this->cache_push($feed_id, $item, $entry);
+						        if ($this->cache_push($feed_id, $item, $entry)) {
+						                $entry->parentNode->removeChild($entry);
+						                ++$num_delayed;
+						        }
 						}
-
-						$entry->parentNode->removeChild($entry);
-						++$num_delayed;
 					}
 				}
 

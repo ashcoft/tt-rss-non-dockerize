@@ -1,6 +1,6 @@
 <?php
 class Prefs_Effective_Config extends Plugin {
-	private const CONFIG_KEYS_TO_MASK = ['DB_PASS'];
+	private const CONFIG_KEYS_TO_MASK = ['DB_PASS', 'ENCRYPTION_KEY'];
 	private const PARAM_TYPE_TO_NAME = [
 		Config::T_BOOL => 'boolean',
 		Config::T_STRING => 'string',
