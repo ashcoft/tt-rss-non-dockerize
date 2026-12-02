@@ -1,9 +1,10 @@
 ---
 exclude_paths:
-  - tests_functional/**
+  - tests_functional/
+  - plugins/
   - plugins/**
-  - vendor/**
-  - node_modules/**
+  - vendor/
+  - node_modules/
 
 languages:
   - typescript
