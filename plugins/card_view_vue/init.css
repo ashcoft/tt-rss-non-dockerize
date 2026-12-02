@@ -1,0 +1,37 @@
+#headlines-frame.card-view-vue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+}
+
+#headlines-frame.card-view-vue > .cdm {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(var(--v-theme-on-background) / 12%);
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 1px 2px rgb(var(--v-theme-on-background) / 6%);
+}
+
+#headlines-frame.card-view-vue > .cdm > .header {
+  border-bottom: 1px solid rgb(var(--v-theme-on-background) / 8%);
+}
+
+#headlines-frame.card-view-vue > .cdm > .content {
+  padding: 8px 0 12px !important;
+}
+
+#headlines-frame.card-view-vue > .cdm > .content .content-inner {
+  margin: 0 10px;
+}
+
+@media (width <= 900px) {
+  #headlines-frame.card-view-vue {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px;
+  }
+}
