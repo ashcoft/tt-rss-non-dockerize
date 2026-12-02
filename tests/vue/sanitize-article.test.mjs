@@ -18,23 +18,26 @@ function loadModule() {
   });
 
   const module = { exports: {} };
+  const domPurify = { sanitize: (html) => html };
   const localRequire = (id) => {
     if (id === 'dompurify') {
-      return { __esModule: true, default: { sanitize: (html) => html } };
+      return { __esModule: true, default: domPurify };
     }
     throw new Error(`Unexpected module: ${id}`);
   };
 
   new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
-  return module.exports;
+  return { ...module.exports, domPurify };
 }
 
 const {
   contentHasAnyImage,
   contentHasImage,
   contentHasYoutubeIframe,
+  domPurify,
   isAllowedEmbedUrl,
   sanitizeArticleElement,
+  sanitizeArticleHtml,
   youtubeVideoId,
 } = loadModule();
 
@@ -88,6 +91,28 @@ test('sanitizeArticleElement removes exact duplicate images', () => {
   assert.equal(first.removed, undefined);
   assert.equal(second.removed, true);
   assert.equal(other.removed, undefined);
+});
+
+test('sanitizeArticleHtml scopes the hook to one call', () => {
+  const added = [];
+  const removed = [];
+  const originalAdd = domPurify.addHook;
+  const originalRemove = domPurify.removeHook;
+
+  domPurify.addHook = (_name, hook) => added.push(hook);
+  domPurify.removeHook = (_name, hook) => removed.push(hook);
+
+  try {
+    assert.equal(sanitizeArticleHtml('<p>one</p>'), '<p>one</p>');
+    assert.equal(added.length, 1);
+    assert.equal(removed.length, 1);
+    assert.equal(added[0], removed[0], 'the per-call hook must be removed');
+  } finally {
+    if (originalAdd === undefined) delete domPurify.addHook;
+    else domPurify.addHook = originalAdd;
+    if (originalRemove === undefined) delete domPurify.removeHook;
+    else domPurify.removeHook = originalRemove;
+  }
 });
 
 test('contentHasImage matches the exact image URL', () => {
