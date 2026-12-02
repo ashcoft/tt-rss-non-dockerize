@@ -766,11 +766,17 @@ const syncFeedHash = (feedId: number | string, isCat: boolean) => {
   }
 };
 
-/** Open the hash-selected view, falling back to Fresh articles. */
+/** Open the hash-selected view, falling back to Fresh articles. Virtual feeds
+ *  other than Fresh are deliberately not restored after a reload. */
 const openInitialFeed = async () => {
   if (feedsStore.currentFeedId !== null) return;
 
-  const target = parseFeedHash() ?? { feedId: DEFAULT_FEED_ID, isCat: false };
+  const hash = parseFeedHash();
+  const target =
+    hash && (hash.isCat || hash.feedId > 0 || hash.feedId === FEED_FRESH)
+      ? hash
+      : { feedId: DEFAULT_FEED_ID, isCat: false };
+
   feedsStore.selectFeed(target.feedId, target.isCat);
   syncFeedHash(target.feedId, target.isCat);
   await headlinesStore.loadHeadlines(target.feedId, target.isCat);
@@ -2129,12 +2135,15 @@ body.flat.ttrss_index #main {
    the reading pane covers the screen instead of sitting beside the list. */
 @media (max-width: 900px) {
   .app-header {
-    min-height: 52px;
-    padding: 0.125rem 0.25rem;
+    min-height: 44px;
+    padding: 0 2px;
   }
 
   .nav-toggle {
     display: inline-flex;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
   }
 
   .sidebar-splitter,
