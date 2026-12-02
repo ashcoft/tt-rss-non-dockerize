@@ -317,13 +317,13 @@ class Bookmarklets extends Plugin {
 
 			<h3><?= __("Drag the link below to your browser toolbar, open the feed you're interested in in your browser and click on the link to subscribe to it.") ?></h3>
 
-			<label class='dijitButton'>
+			<label class='plugin-bookmarklet'>
 				<a href="<?= $bm_subscribe_url ?>"><?= __('Subscribe in Tiny Tiny RSS') ?></a>
 			</label>
 
 			<h3><?= __("Use this bookmarklet to publish arbitrary pages using Tiny Tiny RSS") ?></h3>
 
-			<label class='dijitButton'>
+			<label class='plugin-bookmarklet'>
 				<a href="<?= $bm_share_url ?>"><?= __('Share with Tiny Tiny RSS') ?></a>
 			</label>
 

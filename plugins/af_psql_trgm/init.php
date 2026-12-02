@@ -64,11 +64,16 @@ class Af_Psql_Trgm extends Plugin {
 			title="<i class='material-icons'>extension</i> <?= __('Mark similar articles as read (af_psql_trgm)') ?>">
 
 			<?php
-			$res = $this->pdo->query("select 'similarity'::regproc");
+                        try {
+                                $res = $this->pdo->query("select 'similarity'::regproc");
+                                $available = $res && $res->fetch();
+                        } catch (PDOException $e) {
+                                $available = false;
+                        }
 
-			if (!$res || !$res->fetch()) {
-				print_error("pg_trgm extension not found.");
-			} ?>
+                        if (!$available) {
+                                print_error("pg_trgm extension not found.");
+                        } ?>
 
 			<form>
 

@@ -79,6 +79,21 @@ function onPluginDialogClick(event: Event): void {
   }
 }
 
+/** Dispatch a plugin button implemented in the plugin's own Vue-safe JS. */
+function runClientPluginButton(plugin: string, method: string, id: number): boolean {
+  const namespace = (window as unknown as {
+    Plugins?: Record<string, Record<string, unknown>>;
+  }).Plugins?.[plugin];
+  const handler = namespace?.[method];
+
+  if (typeof handler === 'function') {
+    (handler as (value: number) => void).call(namespace, id);
+    return true;
+  }
+
+  return false;
+}
+
 async function runPluginButton(button: { plugin: string; method: string; title: string }): Promise<void> {
   // The share plugin's legacy JS owned its dialog; the Vue app does the same.
   if (button.plugin.toLowerCase() === 'share' && button.method === 'shareArticle') {
@@ -103,6 +118,8 @@ async function runPluginButton(button: { plugin: string; method: string; title: 
     }
     return;
   }
+
+  if (runClientPluginButton(button.plugin, button.method, props.article.id)) return;
 
   pluginBusy.value = true;
   try {

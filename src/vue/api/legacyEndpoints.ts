@@ -2422,7 +2422,7 @@ export interface UpdateInfo {
   /** Version currently running. */
   current_version: string;
   /** Latest published release, when the check is enabled and succeeded. */
-  latest_release: { tag_name: string; html_url: string; published_at: string } | null;
+  latest_release: { tag_name: string; html_url: string; published_at: string; body: string } | null;
   /** Set only when the latest release is newer than the running version. */
   changeset: { id: string; timestamp: number; compare_url: string } | null;
   /** Local plugin names that have updates. */
@@ -2457,6 +2457,7 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
           tag_name: asString((releaseRaw as Record<string, unknown>).tag_name),
           html_url: asString((releaseRaw as Record<string, unknown>).html_url),
           published_at: asString((releaseRaw as Record<string, unknown>).published_at),
+          body: asString((releaseRaw as Record<string, unknown>).body),
         }
       : null;
 

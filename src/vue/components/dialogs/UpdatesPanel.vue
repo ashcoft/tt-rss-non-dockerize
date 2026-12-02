@@ -95,6 +95,7 @@
       <div>
         A newer release <strong>{{ info.changeset.id }}</strong> is available.
       </div>
+      <pre v-if="info.latest_release?.body" class="release-notes">{{ info.latest_release.body }}</pre>
       <div class="d-flex align-center flex-wrap ga-2 mt-3">
         <v-btn size="small" color="primary" variant="flat" @click="confirmOpen = true">
           Update now
@@ -102,7 +103,7 @@
         <v-btn
           size="small"
           variant="text"
-          :href="info.changeset.compare_url"
+          :href="info.latest_release?.html_url || info.changeset.compare_url"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -513,6 +514,18 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.release-notes {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
 .plugin-list {
   margin: 0;
   padding-left: 18px;

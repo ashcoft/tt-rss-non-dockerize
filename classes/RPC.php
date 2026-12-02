@@ -1237,8 +1237,8 @@ class RPC extends Handler_Protected {
 
 				$title = $section;
 
-				if (preg_match('/<div\b[^>]*\btitle="([^"]*)"/i', $html, $match)) {
-					$title = trim(strip_tags($match[1]));
+				if (preg_match('/<div\b[^>]*\btitle=(?:"([^"]*)"|\'([^\']*)\')/i', $html, $match)) {
+					$title = trim(strip_tags($match[1] !== '' ? $match[1] : ($match[2] ?? '')));
 				}
 
 				$tabs[] = [

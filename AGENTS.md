@@ -146,6 +146,28 @@ When adding a dispatch site, mirror the argument shape from the Dojo client
 counters get the flat `{id, kind, counter, ...}` list, rows get the DOM node,
 feed hooks get `[feed, is_cat]`.
 
+## Bundled plugins
+
+`plugins/` vendors the core plugins plus the tt-rss project's separate
+`tt-rss-plugin-*` repositories (53 of them, directory names derive from the
+class name, e.g. `af_readability`, `article_headline_toggle`). Their UI is
+Vue-native: plugin JS registers `window.PluginHost` hooks and uses the globals
+in `js/legacy-plugin-globals.js`/`src/vue/utils/legacyPlugins.ts`; no
+Dojo/Dijit/Dojox module is loaded or required. Plugin preference markup must be
+plain HTML (`<form>`, `<input>`, `<textarea>`, `\Controls\*` helpers); never
+emit `dojoType`, `<script type="dojo/method">`, or `dijit` classes.
+
+`\Controls\pluginhandler_tags()` writes the handler to `plugin_method`, not
+`method`, because DOMPurify strips `name="method"` inside a form (DOM
+clobbering) and `PluginSurface` would otherwise have no handler to call.
+
+Plugins with their own Composer packages (`af_readability`, `af_img_phash`,
+`auth_oidc`, `cache_s3`, `mailer_smtp`) load their autoloader only when
+`vendor/autoload.php` exists. `plugins/*/vendor` is gitignored; the Dockerfile
+builds those vendors in the `plugin-vendor` stage and the docs tell native
+users to run `composer install --working-dir=plugins/<name>`. `cache_s3`
+warns and skips `init()` when the AWS SDK is absent.
+
 ## Distribution surfaces
 
 - `main` is the Vue app. The pre-migration Dojo client is kept on the `legacy`
@@ -168,7 +190,7 @@ feed hooks get `[feed, is_cat]`.
 - `docker-compose.yml` is the reference deployment: PostgreSQL plus the app and
   an `updater` service running `update_daemon2.php`.
 
-## Bundled plugins
+### Plugin API version
 
 `PluginHost::API_VERSION` is 2 while `Plugin::api_version()` defaults to
 `API_VERSION_COMPAT` (1), so a bundled plugin that forgets to declare
