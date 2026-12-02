@@ -1,4 +1,5 @@
-#headlines-frame.card-view-vue {
+/* stylelint-disable color-function-alias-notation -- Vuetify theme vars are comma-separated RGB */
+#headlines-frame.card-view-vue .headlines-list-content {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   align-items: start;
@@ -6,30 +7,30 @@
   padding: 12px;
 }
 
-#headlines-frame.card-view-vue > .cdm {
+#headlines-frame.card-view-vue .headlines-list-content > .cdm {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgb(var(--v-theme-on-background) / 12%);
+  border: 1px solid rgba(var(--v-theme-on-background), 0.12);
   border-radius: 8px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 1px 2px rgb(var(--v-theme-on-background) / 6%);
+  box-shadow: 0 1px 2px rgba(var(--v-theme-on-background), 0.06);
 }
 
-#headlines-frame.card-view-vue > .cdm > .header {
-  border-bottom: 1px solid rgb(var(--v-theme-on-background) / 8%);
+#headlines-frame.card-view-vue .headlines-list-content > .cdm > .header {
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.08);
 }
 
-#headlines-frame.card-view-vue > .cdm > .content {
+#headlines-frame.card-view-vue .headlines-list-content > .cdm > .content {
   padding: 8px 0 12px !important;
 }
 
-#headlines-frame.card-view-vue > .cdm > .content .content-inner {
+#headlines-frame.card-view-vue .headlines-list-content > .cdm > .content .content-inner {
   margin: 0 10px;
 }
 
 @media (width <= 900px) {
-  #headlines-frame.card-view-vue {
+  #headlines-frame.card-view-vue .headlines-list-content {
     grid-template-columns: 1fr;
     gap: 8px;
     padding: 8px;

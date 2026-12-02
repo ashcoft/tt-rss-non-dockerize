@@ -2,6 +2,7 @@
 class Card_View_Vue extends Plugin { // NOSONAR -- tt-rss derives the plugin name from the directory
 
     public function init($host): void {
+        // Required by Plugin; this plugin only ships CSS/JS.
     }
 
     public function about() {
