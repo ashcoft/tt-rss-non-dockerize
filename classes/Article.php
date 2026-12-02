@@ -385,11 +385,11 @@ class Article extends Handler_Protected {
 				if (in_array($source_host, [
 						'youtube.com', 'www.youtube.com', 'm.youtube.com',
 						'youtube-nocookie.com', 'www.youtube-nocookie.com',
-				], true)) {
+				], true) === true) {
 					$params = [];
 					parse_str($source_query, $params);
 
-					if (!empty($params['v']) && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
+					if (empty($params['v']) === false && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
 						$video_id = $params['v'];
 					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
 						$video_id = $matches[1];
