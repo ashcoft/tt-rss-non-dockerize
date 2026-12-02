@@ -428,7 +428,7 @@ class Article extends Handler_Protected {
 	/**
 	 * @return array{can_inline: bool, inline_text_only: bool, media_disabled: bool}
 	 */
-	static function get_enclosure_flags(bool $always_display_enclosures, string $article_content, bool $hide_images): array {
+	public static function get_enclosure_flags(bool $always_display_enclosures, string $article_content, bool $hide_images): array {
 		$can_inline = isset($_SESSION["uid"]) &&
 			empty($_SESSION["bw_limit"]) &&
 			!Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) &&
