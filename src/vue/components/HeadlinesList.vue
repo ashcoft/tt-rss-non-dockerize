@@ -1047,7 +1047,9 @@ const onContentClick = (event: MouseEvent, headline: Headline) => {
   event.stopPropagation();
 
   const pluginClick = pluginHeadlinesClick();
-  if (pluginClick && pluginClick(event, headline.id, true) === false) return;
+  if (pluginClick) {
+    if (pluginClick(event, headline.id, true) !== true) return;
+  }
 
   openOriginal(headline);
 };
@@ -1139,7 +1141,7 @@ const onTitleClick = (event: MouseEvent, headline: Headline) => {
 
   const pluginClick = pluginHeadlinesClick();
   if (pluginClick) {
-    if (pluginClick(event, headline.id, false) === false) event.preventDefault();
+    if (pluginClick(event, headline.id, false) !== true) event.preventDefault();
     return;
   }
 

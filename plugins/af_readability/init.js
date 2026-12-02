@@ -1,5 +1,5 @@
 (function () {
-  const originals = new Map();
+  const originals = new WeakMap();
   const contentFor = (id) => {
     const selector = window.App?.isCombinedMode()
       ? `.cdm[data-article-id="${id}"] .content-inner`
