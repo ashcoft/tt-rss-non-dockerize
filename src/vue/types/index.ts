@@ -82,7 +82,7 @@ export interface Headline {
   }>;
   /** Whether enclosure media may be rendered inline. */
   enclosuresCanInline?: boolean;
-  /** Whether only text enclosures may be inlined (Do not embed media). */
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
   enclosuresInlineTextOnly?: boolean;
   /** Whether the reader's settings disable media entirely. */
   enclosuresMediaDisabled?: boolean;
@@ -126,7 +126,7 @@ export interface Article {
   }>;
   /** Whether enclosure media may be rendered inline. */
   enclosuresCanInline?: boolean;
-  /** Whether only text enclosures may be inlined (Do not embed media). */
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
   enclosuresInlineTextOnly?: boolean;
   /** Whether the reader's settings disable media entirely. */
   enclosuresMediaDisabled?: boolean;

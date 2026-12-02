@@ -99,7 +99,7 @@ export interface AdaptedHeadline {
   image_preview: string;
   /** Whether enclosure media may be rendered inline. */
   enclosuresCanInline: boolean;
-  /** Whether only text enclosures may be inlined (Do not embed media). */
+  /** True when "Do not embed media" turns off inline enclosure media, so enclosures render as links. */
   enclosuresInlineTextOnly: boolean;
   /** Whether the reader's settings disable media entirely. */
   enclosuresMediaDisabled: boolean;
@@ -579,9 +579,7 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
       };
     }),
     image_preview: asString(line.image_preview),
-    enclosuresCanInline: enclosuresObject.can_inline === undefined
-      ? true
-      : asBoolean(enclosuresObject.can_inline),
+    enclosuresCanInline: asBoolean(enclosuresObject.can_inline),
     enclosuresInlineTextOnly: asBoolean(enclosuresObject.inline_text_only),
     enclosuresMediaDisabled: asBoolean(enclosuresObject.media_disabled),
     feed_bg_color: asString(line.feed_bg_color),

@@ -332,31 +332,17 @@ class Article extends Handler_Protected {
 			$enclosures_formatted, $enclosures, $id, $always_display_enclosures, $article_content, $hide_images);
 
 		if (!empty($enclosures_formatted)) {
-			return [
-					'formatted' => $enclosures_formatted,
-					'entries' => [],
-					'preview_entries' => []
-			];
+			return array_merge([
+				'formatted' => $enclosures_formatted,
+				'entries' => [],
+				'preview_entries' => []
+			], self::get_enclosure_flags($always_display_enclosures, $article_content, $hide_images));
 		}
 
-		$rv = [
+		$rv = array_merge([
 			'formatted' => '',
 			'entries' => []
-		];
-
-		$rv['can_inline'] = isset($_SESSION["uid"]) &&
-									empty($_SESSION["bw_limit"]) &&
-									!Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) &&
-									($always_display_enclosures || !preg_match("/<img/i", $article_content));
-
-						$rv['inline_text_only'] = $hide_images && $rv['can_inline'];
-
-					// Distinct from can_inline: this is true only when the reader's
-					// settings disable media, not when an inline body already has an image.
-					$rv['media_disabled'] = !isset($_SESSION["uid"]) ||
-							!empty($_SESSION["bw_limit"]) ||
-							(bool) Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) ||
-							$hide_images;
+		], self::get_enclosure_flags($always_display_enclosures, $article_content, $hide_images));
 
 		foreach ($enclosures as $enc) {
 
@@ -437,6 +423,25 @@ class Article extends Handler_Protected {
 		}
 
 		return $rv;
+	}
+
+	/**
+	 * @return array{can_inline: bool, inline_text_only: bool, media_disabled: bool}
+	 */
+	static function get_enclosure_flags(bool $always_display_enclosures, string $article_content, bool $hide_images): array {
+		$can_inline = isset($_SESSION["uid"]) &&
+			empty($_SESSION["bw_limit"]) &&
+			!Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) &&
+			($always_display_enclosures || !preg_match("/<img/i", $article_content));
+
+		return [
+			'can_inline' => (bool) $can_inline,
+			'inline_text_only' => (bool) ($hide_images && $can_inline),
+			'media_disabled' => !isset($_SESSION["uid"]) ||
+				!empty($_SESSION["bw_limit"]) ||
+				(bool) Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) ||
+				$hide_images,
+		];
 	}
 
 	/**
