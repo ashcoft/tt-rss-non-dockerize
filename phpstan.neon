@@ -11,6 +11,62 @@ parameters:
         - lib
         - node_modules (?)
         - plugins.local
+        # Upstream tt-rss plugins are vendored as-is. Their legacy code is not
+        # held to this repository's PHPStan baseline; the core plugins above
+        # remain checked.
+        - plugins/af_catchup_old
+        - plugins/af_enclosure_fix_type
+        - plugins/af_fontanka
+        - plugins/af_fsckportal
+        - plugins/af_goodshowsir
+        - plugins/af_img_phash
+        - plugins/af_img_placeholders
+        - plugins/af_proxy_http
+        - plugins/af_readability
+        - plugins/af_readability_legacy
+        - plugins/af_unburn
+        - plugins/af_video_fill_poster
+        - plugins/af_youtube_thumb
+        - plugins/af_zz_noautoplay
+        - plugins/af_zz_nopreload
+        - plugins/af_zz_pause_bg
+        - plugins/api_content_lang
+        - plugins/api_resize_media
+        - plugins/article_headline_toggle
+        - plugins/auth_oidc
+        - plugins/cache_s3
+        - plugins/card_view
+        - plugins/cdm_no_move_on_expand
+        - plugins/close_button
+        - plugins/data_migration
+        - plugins/favicon_unread
+        - plugins/googlereaderkeys
+        - plugins/grid_masonry
+        - plugins/highlightjs
+        - plugins/hl_legacy
+        - plugins/hotkeys_ru
+        - plugins/labels_to_tags
+        - plugins/lj_no_lastmodified
+        - plugins/mail
+        - plugins/mailer_smtp
+        - plugins/mailto
+        - plugins/names_to_tags
+        - plugins/nginx_xaccel
+        - plugins/no_title_counters
+        - plugins/no_url_hashes
+        - plugins/post_delay
+        - plugins/prefs_effective_config
+        - plugins/profile_chooser
+        - plugins/random_order
+        - plugins/remember_previous
+        - plugins/scored_oldest_first
+        - plugins/search_button
+        - plugins/search_sphinx
+        - plugins/time_to_read
+        - plugins/ui_gravatar
+        - plugins/version_info
+        - plugins/vf_search
+        - plugins/vf_shared
         - tests
         - tests_functional
         - tests_integration
