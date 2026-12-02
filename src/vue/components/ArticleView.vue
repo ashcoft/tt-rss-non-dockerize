@@ -140,13 +140,13 @@ const attachments = computed(() => {
   }> = [];
 
   for (const enc of props.article.enclosures ?? []) {
-    const youtubeId = youtubeVideoId(enc.content_url);
+    const youtubeId = enc.youtube_id || youtubeVideoId(enc.content_url);
 
     if (youtubeId) {
-      if (seenVideos.has(youtubeId)) continue;
+      if (seenVideos.has(youtubeId) || contentHasYoutubeIframe(props.article.content, youtubeId)) continue;
       seenVideos.add(youtubeId);
     } else if (enc.content_type.startsWith('image/')) {
-      const key = enc.content_url.split(/[?#]/)[0];
+      const key = enc.content_url;
       if (seenImages.has(key)) continue;
       seenImages.add(key);
     }
@@ -373,6 +373,7 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
             <iframe
               :src="`https://www.youtube-nocookie.com/embed/${enc.youtubeId}`"
               title="YouTube video player"
+              loading="lazy"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowfullscreen
               referrerpolicy="strict-origin-when-cross-origin"

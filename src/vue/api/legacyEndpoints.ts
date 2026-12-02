@@ -68,6 +68,8 @@ export interface AdaptedEnclosure {
   duration: string;
   width: number;
   height: number;
+  /** YouTube id resolved by the backend, including cached enclosures. */
+  youtube_id: string;
 }
 
 export interface AdaptedHeadline {
@@ -563,6 +565,7 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
         duration: asString(enc.duration),
         width: asNumber(enc.width),
         height: asNumber(enc.height),
+        youtube_id: asString(enc.youtube_id),
       };
     }),
     image_preview: asString(line.image_preview),
@@ -617,9 +620,6 @@ export async function getHeadlines(
     // "ForceUpdate" makes the backend refresh the feed before listing.
     m: options.forceUpdate ? 'ForceUpdate' : '',
     fid: options.firstId ?? 0,
-    // Feeds/view resets $_SESSION['hasSandbox']; send it so sanitized article
-    // content keeps plugin iframes (YouTube, Vimeo).
-    has_sandbox: supportsSandbox() ? 1 : 0,
   });
 
   const body = requireBody(response, 'Feeds/view');

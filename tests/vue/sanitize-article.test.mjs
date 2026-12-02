@@ -34,7 +34,6 @@ const {
   contentHasImage,
   contentHasYoutubeIframe,
   isAllowedEmbedUrl,
-  sameImageUrl,
   sanitizeArticleElement,
   youtubeVideoId,
 } = loadModule();
@@ -52,6 +51,11 @@ test('youtubeVideoId recognises watch, short, embed and thumbnail URLs', () => {
   assert.equal(youtubeVideoId(`https://www.youtube-nocookie.com/embed/${id}`), id);
   assert.equal(youtubeVideoId(`https://i1.ytimg.com/vi/${id}/hqdefault.jpg`), id);
   assert.equal(youtubeVideoId('https://example.com/video'), null);
+  assert.equal(
+    youtubeVideoId(`https://evil.example/?next=youtube.com/watch?v=${id}`),
+    null,
+    'a YouTube-looking path on another host must not become a player',
+  );
 });
 
 test('isAllowedEmbedUrl only accepts known video hosts', () => {
@@ -71,11 +75,11 @@ test('sanitizeArticleElement keeps YouTube iframes and drops others', () => {
   assert.equal(safe.removed, undefined);
 });
 
-test('sanitizeArticleElement removes duplicate images by path', () => {
+test('sanitizeArticleElement removes exact duplicate images', () => {
   const seen = new Set();
   const first = makeNode({ src: 'https://cdn.example/a.jpg?w=100' });
-  const second = makeNode({ src: 'https://cdn.example/a.jpg?w=500' });
-  const other = makeNode({ src: 'https://cdn.example/b.jpg' });
+  const second = makeNode({ src: 'https://cdn.example/a.jpg?w=100' });
+  const other = makeNode({ src: 'https://cdn.example/a.jpg?w=500' });
 
   sanitizeArticleElement(first, 'img', seen);
   sanitizeArticleElement(second, 'img', seen);
@@ -86,22 +90,17 @@ test('sanitizeArticleElement removes duplicate images by path', () => {
   assert.equal(other.removed, undefined);
 });
 
-test('contentHasImage ignores plain links to the image', () => {
+test('contentHasImage matches the exact image URL', () => {
   const image = 'https://cdn.example/a.jpg';
   assert.equal(contentHasImage(`<a href="${image}">${image}</a>`, image), false);
-  assert.equal(contentHasImage(`<p><img src="${image}?w=200"></p>`, image), true);
+  assert.equal(contentHasImage(`<p><img src="${image}?w=200"></p>`, image), false);
+  assert.equal(contentHasImage(`<p><img src="${image}"></p>`, image), true);
 });
 
 test('contentHasAnyImage detects inline images only', () => {
   assert.equal(contentHasAnyImage('<p>text</p>'), false);
   assert.equal(contentHasAnyImage('<a href="https://cdn.example/a.jpg">image</a>'), false);
   assert.equal(contentHasAnyImage('<img src="https://cdn.example/a.jpg">'), true);
-});
-
-test('sameImageUrl ignores query strings and empty values', () => {
-  assert.equal(sameImageUrl('https://cdn.example/a.jpg?w=100', 'https://cdn.example/a.jpg?w=500'), true);
-  assert.equal(sameImageUrl('https://cdn.example/a.jpg', 'https://cdn.example/b.jpg'), false);
-  assert.equal(sameImageUrl('', ''), false);
 });
 
 test('contentHasYoutubeIframe only matches an actual iframe', () => {

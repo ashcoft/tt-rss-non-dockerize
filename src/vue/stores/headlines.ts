@@ -69,6 +69,7 @@ export interface Article {
     duration: string;
     width: number;
     height: number;
+    youtube_id?: string;
   }>;
   image_preview?: string;
   feed_bg_color?: string;

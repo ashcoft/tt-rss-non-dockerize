@@ -377,6 +377,18 @@ class Article extends Handler_Protected {
 
 				$enc['original_url'] = $source_url;
 
+				$video_id = UrlHelper::url_to_youtube_vid($source_url);
+
+				if ($video_id === false && preg_match(
+						'#(?:i\d?\.ytimg\.com|img\.youtube\.com)/vi/([\w-]{11})/#i',
+						$source_url, $matches)) {
+					$video_id = $matches[1];
+				}
+
+				if ($video_id !== false) {
+					$enc['youtube_id'] = $video_id;
+				}
+
 				$rv['entries'][] = $enc;
 			}
 		}
