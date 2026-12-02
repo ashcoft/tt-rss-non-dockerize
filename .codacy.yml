@@ -1,8 +1,15 @@
 ---
+# Vendored upstream plugins and the inherited legacy Dojo client are not part
+# of this fork's first-party code-quality gate. Core PHP/JS is covered by
+# PHPStan, ESLint, PHPUnit and CodeQL.
 exclude_paths:
-  - tests_functional/**
-  - vendor/**
-  - node_modules/**
+  - tests_functional/
+  - plugins/
+  - plugins/**
+  - js/
+  - vendor/
+  - node_modules/
+  - dist/
 
 languages:
   - typescript
