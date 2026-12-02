@@ -32,11 +32,14 @@
   };
   const init = () => {
     if (!window.App?.isCombinedMode?.() || !window.App?.getInitParam?.('cdm_expanded') || !window.App?.getInitParam?.('cdm_enable_grid')) return;
+    const root = document.getElementById('headlines-frame');
+    if (!root) return;
+
     state.rows = [...document.querySelectorAll('div[id*=RROW]')];
     state.intersectionObserver?.disconnect();
     state.intersectionObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => fitRow(entry.target));
-    }, { root: document.getElementById('headlines-frame') });
+    }, { root });
 
     state.rows.forEach((row) => {
       state.resizeObserver.observe(row);

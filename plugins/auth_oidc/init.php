@@ -147,8 +147,12 @@ class Auth_OIDC extends Auth_Base {
 	}
 
 	function hook_loginform_additional_buttons() {
-		print \Controls\button_tag(T_sprintf('Log in with %s', Config::get(self::AUTH_OIDC_NAME)), '',
-			['class' => '', 'onclick' => 'Plugins.Auth_OIDC.login("'.htmlspecialchars($this->host->get_public_method_url($this, "oidc_login")).'")']);
+		$url = htmlspecialchars($this->host->get_public_method_url($this, "oidc_login"));
+
+		print '<a class="alt-primary" style="display:inline-block;padding:8px 16px;margin-top:8px"'
+			. ' href="' . $url . '">'
+			. T_sprintf('Log in with %s', Config::get(self::AUTH_OIDC_NAME))
+			. '</a>';
 	}
 
 	function hook_post_logout($login, $user_id) {

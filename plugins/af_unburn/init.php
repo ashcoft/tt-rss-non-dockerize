@@ -25,24 +25,13 @@ class Af_Unburn extends Plugin {
 		  		strpos($article["link"], "/~r/") !== false ||
 				strpos($article["link"], "feedsportal.com") !== false)) {
 
-				$ch = curl_init($article["link"]);
+				$url = UrlHelper::validate($article["link"], true);
+				$real_url = false;
 
-				curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-				curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-				curl_setopt($ch, CURLOPT_HEADER, true);
-				curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-				curl_setopt($ch, CURLOPT_NOBODY, true);
-				curl_setopt($ch, CURLOPT_USERAGENT, Config::get_user_agent());
-
-				if (Config::get(Config::HTTP_PROXY)) {
-					curl_setopt($ch, CURLOPT_PROXY, Config::get(Config::HTTP_PROXY));
+				if ($url) {
+				        UrlHelper::fetch(["url" => $url, "timeout" => 5]);
+				        $real_url = UrlHelper::$fetch_effective_url;
 				}
-
-				@curl_exec($ch);
-
-				$real_url = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-
-				curl_close($ch);
 
 				if ($real_url) {
 					/* remove the rest of it */

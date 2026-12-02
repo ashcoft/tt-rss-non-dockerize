@@ -15,7 +15,7 @@ class Af_Video_Fill_Poster extends Plugin {
 
 	function init($host) {
 		$this->host = $host;
-		$this->cache = new DiskCache("images");
+		$this->cache = DiskCache::instance("images");
 
 		$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
 	}
@@ -50,28 +50,28 @@ class Af_Video_Fill_Poster extends Plugin {
 						$thumb_filename = $local_filename . "-POSTER";
 
 						if ($this->cache->exists($thumb_filename)) {
-							$video->setAttribute("poster", $this->cache->getUrl($thumb_filename));
+							$video->setAttribute("poster", $this->cache->get_url($thumb_filename));
 							$need_saving = true;
 
 						} else {
 							if ($this->cache->exists($local_filename)) {
 								if ($this->ffmpeg_thumbnail(
-									$this->cache->getFullPath($local_filename),
-									$this->cache->getFullPath($thumb_filename))) {
+									$this->cache->get_full_path($local_filename),
+									$this->cache->get_full_path($thumb_filename))) {
 
-									$video->setAttribute("poster", $this->cache->getUrl($thumb_filename));
+									$video->setAttribute("poster", $this->cache->get_url($thumb_filename));
 									$need_saving = true;
 								}
 							} else {
-								$data = fetch_file_contents(["url" => $video_url, "max_size" => MAX_CACHE_FILE_SIZE]);
+								$data = fetch_file_contents(["url" => $video_url, "max_size" => Config::get(Config::MAX_CACHE_FILE_SIZE)]);
 
 								if ($data) {
 									if ($this->cache->put($local_filename, $data)) {
 										if ($this->ffmpeg_thumbnail(
-											$this->cache->getFullPath($local_filename),
-											$this->cache->getFullPath($thumb_filename))) {
+											$this->cache->get_full_path($local_filename),
+											$this->cache->get_full_path($thumb_filename))) {
 
-											$video->setAttribute("poster", $this->cache->getUrl($thumb_filename));
+											$video->setAttribute("poster", $this->cache->get_url($thumb_filename));
 											$need_saving = true;
 										}
 									}

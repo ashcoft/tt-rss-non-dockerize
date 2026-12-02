@@ -1345,7 +1345,7 @@ const openSystemLog = () => {
 
 /** Open the System tab, which hosts the core update panel. */
 const openSystemUpdates = () => {
-  prefsTab.value = 'system';
+  prefsTab.value = 'updates';
   prefsOpen.value = true;
 };
 

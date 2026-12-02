@@ -167,7 +167,39 @@ class Af_Img_Phash extends Plugin {
 		$this->host->set($this, "enabled_feeds", $enabled_feeds);
 	}
 
-	private function create_dupe_link(\Dom\HTMLDocument $doc, string $uri) : \Dom\Element {
+	private function parse_html(string $content) : \DOMDocument {
+                $doc = new \DOMDocument();
+                $previous = libxml_use_internal_errors(true);
+                $doc->loadHTML('<?xml encoding="utf-8" ?>' . $content, LIBXML_NOERROR | LIBXML_NOWARNING);
+                libxml_clear_errors();
+                libxml_use_internal_errors($previous);
+
+                return $doc;
+        }
+
+        private function query_media(\DOMDocument $doc) {
+                $xpath = new \DOMXPath($doc);
+
+                return $xpath->query("//img[@src] | //video[@poster]") ?: $xpath->query("//none");
+        }
+
+        private function save_html(\DOMDocument $doc) : string {
+                $body = $doc->getElementsByTagName("body")->item(0);
+
+                if (!$body) {
+                        return (string) $doc->saveHTML();
+                }
+
+                $html = "";
+
+                foreach ($body->childNodes as $child) {
+                        $html .= $doc->saveHTML($child);
+                }
+
+                return $html;
+        }
+
+        private function create_dupe_link(\DOMDocument $doc, string $uri) : \DOMElement {
 		$a = $doc->createElement("a");
 		$a->appendChild($doc->createTextNode(truncate_middle($uri, 48, "...")));
 		$a->setAttribute("href", $uri);
@@ -177,7 +209,7 @@ class Af_Img_Phash extends Plugin {
 		return $a;
 	}
 
-	private function create_dupe_details(\Dom\HTMLDocument $doc, string $uri, string $check_uri) : \Dom\Element {
+	private function create_dupe_details(\DOMDocument $doc, string $uri, string $check_uri) : \DOMElement {
 		$det = $doc->createElement("details");
 		$sum = $doc->createElement("summary");
 
@@ -196,7 +228,7 @@ class Af_Img_Phash extends Plugin {
 		return $det;
 	}
 
-	private function rewrite_duplicate(\Dom\HTMLDocument $doc, \Dom\Element $elem, bool $api_mode = false) : void {
+	private function rewrite_duplicate(\DOMDocument $doc, \DOMElement $elem, bool $api_mode = false) : void {
 
 		if ($elem->hasAttribute("src")) {
 			$uri = UrlHelper::validate($elem->getAttribute("src"));
@@ -204,7 +236,7 @@ class Af_Img_Phash extends Plugin {
 		} else if ($elem->hasAttribute("poster")) {
 			$check_uri = UrlHelper::validate($elem->getAttribute("poster"));
 
-			/** @var \Dom\Element|null */
+			/** @var \DOMElement|null */
 			$video_source = $elem->getElementsByTagName("source")->item(0);
 
 			if ($video_source) {
@@ -243,11 +275,11 @@ class Af_Img_Phash extends Plugin {
 		$article_guid = $article["guid_hashed"];
 
 		$doc = !empty($article["content"])
-			? \Dom\HTMLDocument::createFromString($article["content"], LIBXML_NOERROR, "UTF-8")
+			? $this->parse_html($article["content"])
 			: null;
 
 		if ($doc) {
-			$imgs = $doc->querySelectorAll("img[src], video[poster]");
+			$imgs = $this->query_media($doc);
 
 			foreach ($imgs as $img) {
 
@@ -514,13 +546,13 @@ class Af_Img_Phash extends Plugin {
 		$similarity = (int) $this->host->get($this, "similarity", $this->default_similarity);
 
 		$doc = !empty($article["content"])
-			? \Dom\HTMLDocument::createFromString($article["content"], LIBXML_NOERROR, "UTF-8")
-			: \Dom\HTMLDocument::createEmpty();
+			? $this->parse_html($article["content"])
+			: new \DOMDocument();
 		$article_guid = ($article["guid"] ?? false);
 		$need_saving = false;
 
 		if (!empty($article_guid) && !empty($article["content"])) {
-			$imgs = $doc->querySelectorAll("img[src], video[poster]");
+			$imgs = $this->query_media($doc);
 
 			foreach ($imgs as $img) {
 
@@ -535,7 +567,7 @@ class Af_Img_Phash extends Plugin {
 			}
 		}
 
-		if ($need_saving) $article["content"] = $doc->saveHtml();
+		if ($need_saving) $article["content"] = $this->save_html($doc);
 
 		// check image enclosure entries for duplicates
 		// (CDM only: API rows carry enclosures as a flat 'attachments' list instead)
@@ -570,7 +602,7 @@ class Af_Img_Phash extends Plugin {
 				$p->appendChild($img);
 				$det->appendChild($p);
 
-				$article["enclosures"]["formatted"] .= $doc->saveHtml($det);
+				$article["enclosures"]["formatted"] .= $doc->saveHTML($det);
 			}
 
 			$article["enclosures"]["entries"] = $filtered_entries;
@@ -668,9 +700,10 @@ class Af_Img_Phash extends Plugin {
 
 					$sth = $this->pdo->prepare("SELECT url, article_guid, ".$this->bitcount_func($phash)." AS distance
 						FROM ttrss_plugin_img_phash_urls WHERE
+						owner_uid = ? AND
 						".$this->bitcount_func($phash)." <= ?
 						ORDER BY distance LIMIT 30");
-					$sth->execute([$similarity]);
+						$sth->execute([$owner_uid, $similarity]);
 
 					while ($line = $sth->fetch()) {
 						$url = htmlspecialchars($line["url"]);
@@ -728,28 +761,19 @@ class Af_Img_Phash extends Plugin {
 		return "bit_count((($phash)::bigint # phash)::bit(64))";
 	}
 
-	/** $useragent defaults to Config::get_user_agent() */
-	private function get_header(string $url, int $header, string $useragent = "") : string {
-		$ret = "";
+        /** $useragent defaults to Config::get_user_agent() */
+        private function get_content_type(string $url, string $useragent = "") : string {
+                $valid = UrlHelper::validate($url, true);
 
-		if (function_exists("curl_init")) {
-			$ch = curl_init($url);
-			curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-			curl_setopt($ch, CURLOPT_HEADER, true);
-			curl_setopt($ch, CURLOPT_NOBODY, true);
-			curl_setopt($ch, CURLOPT_FOLLOWLOCATION, !ini_get("open_basedir"));
-			curl_setopt($ch, CURLOPT_USERAGENT, $useragent ? $useragent : Config::get_user_agent());
+                if (!$valid) return "";
 
-			@curl_exec($ch);
-			$ret = curl_getinfo($ch, $header);
-		}
+                UrlHelper::fetch([
+                        "url" => $valid,
+                        "timeout" => 5,
+                        "useragent" => $useragent ? $useragent : Config::get_user_agent(),
+                ]);
 
-		return $ret;
-	}
-
-	private function get_content_type(string $url, string $useragent = "") : string {
-		return $this->get_header($url, CURLINFO_CONTENT_TYPE, $useragent);
-	}
+                return UrlHelper::$fetch_last_content_type;
+        }
 
 }

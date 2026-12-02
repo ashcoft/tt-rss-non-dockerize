@@ -64,11 +64,17 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		// TODO: php7 compatibility needs to be officially dropped at some point
 
 		// @phpstan-ignore-next-line
-		$headers = get_headers($enc->link, 1);
+		$url = UrlHelper::validate($enc->link, true);
 
-		if (is_array($headers) && isset($headers["Content-Type"])) {
-			$enc->type = $headers["Content-Type"];
+		if ($url) {
+		        $context = stream_context_create(["http" => ["follow_location" => 0, "timeout" => 5]]);
+		        $headers = @get_headers($url, 1, $context);
+
+		        if (is_array($headers) && isset($headers["Content-Type"])) {
+		                $enc->type = $headers["Content-Type"];
+		        }
 		}
+
 
 		return $enc;
 	}

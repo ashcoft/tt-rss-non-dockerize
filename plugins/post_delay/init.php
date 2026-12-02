@@ -104,7 +104,7 @@ class Post_Delay extends Plugin {
 								$entry->link, $entry->comments, $entry->orig_ts), Debug::LOG_EXTENDED);
 
 			if ($skip_removed) {
-				UrlHelper::fetch(["url" => $entry->item]);
+				UrlHelper::fetch(["url" => $entry->link]);
 
 				if (UrlHelper::$fetch_last_error_code >= 400) {
 					$skip_post = "[link:4xx-or-5xx]";
@@ -124,9 +124,8 @@ class Post_Delay extends Plugin {
 			if (!$skip_post) {
 				$tmpdoc = new DOMDocument();
 
-				if ($tmpdoc->loadXML($entry->item)) {
-					$tmpxpath = new DOMXPath($tmpdoc);
-					$imported_entry = $doc->importNode($tmpxpath->query("//entry|//item")->item(0), true);
+				if ($tmpdoc->loadXML($entry->item) && $tmpdoc->documentElement) {
+				        $imported_entry = $doc->importNode($tmpdoc->documentElement, true);
 					$target->appendChild($imported_entry);
 
 					$entry->delete();

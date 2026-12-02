@@ -5,7 +5,7 @@
     class="plugin-surface"
     @click="onClick"
     @change="onChange"
-    @submit.prevent="onSubmit"
+    @submit="onSubmit"
     v-html="sanitizedHtml"
   />
 
@@ -68,10 +68,12 @@ watch(
   }
 );
 
+const PLUGIN_NAMESPACES = new Set(['App', 'Feeds', 'Article', 'Headlines', 'Plugins', 'Notify', 'xhr']);
+
 /** Resolve a dotted window path such as `Feeds.search` and call it. */
 function callPluginPath(path: string, element: HTMLElement): void {
   const parts = path.split('.').filter(Boolean);
-  if (parts.length === 0) return;
+  if (parts.length < 2 || !PLUGIN_NAMESPACES.has(parts[0])) return;
 
   let scope: unknown = window;
   for (const part of parts.slice(0, -1)) {
@@ -135,7 +137,18 @@ async function onSubmit(event: Event): Promise<void> {
   const method = String(data.get('plugin_method') ?? data.get('method') ?? '');
 
   // Forms that target public.php or another endpoint submit natively.
-  if (!plugin || !method) return;
+  if (!plugin || !method) {
+    const action = form.getAttribute('action') ?? '';
+    if (action !== '') {
+      const target = new URL(action, window.location.href);
+      if (target.origin !== window.location.origin) {
+        event.preventDefault();
+        snackbarText.value = 'Plugin form targets another origin.';
+        snackbar.value = true;
+      }
+    }
+    return;
+  }
 
   event.preventDefault();
 
@@ -166,18 +179,7 @@ function onChange(event: Event): void {
   const target = source?.closest<HTMLElement>('[data-plugin-change]');
   if (!target) return;
 
-  const handler = target.getAttribute('data-plugin-change') ?? '';
-  const [namespace, method] = handler.split('.');
-  const plugin = (window as unknown as {
-    Plugins?: Record<string, Record<string, unknown>>;
-  }).Plugins?.[namespace]?.[method];
-
-  if (typeof plugin === 'function') {
-    (plugin as (element: HTMLElement) => void).call(
-      (window as unknown as { Plugins: Record<string, unknown> }).Plugins[namespace],
-      target
-    );
-  }
+  callPluginPath(target.getAttribute('data-plugin-change') ?? '', target);
 }
 
 async function onClick(event: MouseEvent): Promise<void> {

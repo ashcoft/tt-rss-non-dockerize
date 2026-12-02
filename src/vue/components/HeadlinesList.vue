@@ -1047,10 +1047,7 @@ const onContentClick = (event: MouseEvent, headline: Headline) => {
   event.stopPropagation();
 
   const pluginClick = pluginHeadlinesClick();
-  if (pluginClick) {
-    pluginClick(event, headline.id, true);
-    return;
-  }
+  if (pluginClick && pluginClick(event, headline.id, true) === false) return;
 
   openOriginal(headline);
 };
@@ -1118,7 +1115,7 @@ const pluginHeadlinesClick = (): ((event: MouseEvent, id: number, inBody?: boole
     Headlines?: { click?: ((event: MouseEvent, id: number, inBody?: boolean) => unknown) & { __vueDefault?: boolean } };
   }).Headlines?.click;
 
-  return typeof click === 'function' && !click.__vueDefault ? click : null;
+  return typeof click === 'function' && !click.__vueDefault && !click.__vueStub ? click : null;
 };
 
 const onRowClick = (event: MouseEvent, headline: Headline) => {

@@ -1,5 +1,5 @@
 (function () {
-  const ORIG_ATTR = 'data-readability-orig-content';
+  const originals = new Map();
   const contentFor = (id) => {
     const selector = window.App?.isCombinedMode()
       ? `.cdm[data-article-id="${id}"] .content-inner`
@@ -11,16 +11,16 @@
     embed: function (id) {
       const content = contentFor(id);
       if (!content) return;
-      if (content.hasAttribute(ORIG_ATTR)) {
-        content.innerHTML = content.getAttribute(ORIG_ATTR);
-        content.removeAttribute(ORIG_ATTR);
+      if (originals.has(content)) {
+        content.replaceChildren(...originals.get(content));
+        originals.delete(content);
         if (window.App.isCombinedMode()) window.Article?.cdmMoveToId?.(id);
         return;
       }
       window.Notify?.progress?.('Loading, please wait...');
       window.xhr.json('backend.php', window.App.getPhArgs('af_readability', 'embed', { id: id }), (reply) => {
         if (content && reply?.content) {
-          content.setAttribute(ORIG_ATTR, content.innerHTML);
+          originals.set(content, [...content.childNodes].map((node) => node.cloneNode(true)));
           content.innerHTML = reply.content;
           window.Notify?.close?.();
           if (window.App.isCombinedMode()) window.Article?.cdmMoveToId?.(id);

@@ -32,7 +32,7 @@ class Profile_Chooser extends Plugin {
 		}
 
 		echo \Controls\select_hash("profile_chooser", $_SESSION["profile"] ?? "",
-			$dropdown_items, ["style" => "order: 21", "data-plugin-change" => "Profile_Chooser.onChange"]);
+			$dropdown_items, ["style" => "order: 21", "data-plugin-change" => "Plugins.Profile_Chooser.onChange"]);
 	}
 
 	function api_version() {

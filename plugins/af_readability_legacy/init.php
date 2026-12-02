@@ -1,4 +1,8 @@
 <?php
+if (file_exists(__DIR__ . "/vendor/autoload.php")) {
+        require_once __DIR__ . "/vendor/autoload.php";
+}
+
 use andreskrey\Readability\Readability;
 use andreskrey\Readability\Configuration;
 
@@ -31,6 +35,11 @@ class Af_Readability_Legacy extends Plugin {
 
 		if (version_compare(PHP_VERSION, '5.6.0', '<')) {
 			return;
+		}
+
+		if (!class_exists(Readability::class)) {
+		        user_error('af_readability_legacy: andreskrey/readability.php is not installed; run composer install in plugins/af_readability_legacy', E_USER_WARNING);
+		        return;
 		}
 
 		$host->add_hook($host::HOOK_ARTICLE_FILTER, $this);

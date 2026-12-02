@@ -39,8 +39,7 @@ class Cache_S3 extends Plugin implements Cache_Adapter {
 		Config::add(self::CACHE_S3_EXPIRE_NONCURRENT_DAYS, 1, Config::T_INT);
 
 		if (!class_exists(\Aws\S3\S3Client::class)) {
-			user_error('cache_s3: AWS SDK is not installed; run composer install in plugins/cache_s3', E_USER_WARNING);
-			return;
+			throw new RuntimeException('cache_s3: AWS SDK is not installed; run composer install in plugins/cache_s3');
 		}
 
 		$s3_client_props = [

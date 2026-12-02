@@ -348,8 +348,10 @@ class Af_Readability extends Plugin {
 	function embed() : void {
 		$article_id = (int) $_REQUEST["id"];
 
-		$sth = $this->pdo->prepare("SELECT link FROM ttrss_entries WHERE id = ?");
-		$sth->execute([$article_id]);
+		$sth = $this->pdo->prepare("SELECT e.link FROM ttrss_entries e
+		        JOIN ttrss_user_entries ue ON ue.ref_id = e.id
+		        WHERE e.id = ? AND ue.owner_uid = ?");
+		$sth->execute([$article_id, $_SESSION['uid']]);
 
 		$ret = [];
 
