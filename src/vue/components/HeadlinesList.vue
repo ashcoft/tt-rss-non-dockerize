@@ -583,7 +583,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitle, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
@@ -1051,7 +1051,7 @@ const formatDate = (updated: string): string => updated;
 // ArticleView (content is also sanitized server-side).
 const sanitize = sanitizeArticleHtml;
 const sanitizeContent = (headline: Headline): string =>
-  sanitize(stripDuplicateTitle(headline.content, headline.title), mediaDisabled(headline));
+  sanitize(stripDuplicateTitleHtml(headline.content, headline.title), mediaDisabled(headline));
 const sanitizePreview = (headline: Headline): string =>
   sanitize(stripDuplicateTitleFromText(headline.excerpt, headline.title), mediaDisabled(headline));
 </script>

@@ -38,7 +38,7 @@ const {
   isAllowedEmbedUrl,
   sanitizeArticleElement,
   sanitizeArticleHtml,
-  stripDuplicateTitle,
+  stripDuplicateTitleHtml,
   stripDuplicateTitleFromText,
   youtubeVideoId,
 } = loadModule();
@@ -174,7 +174,7 @@ test('contentHasYoutubeIframe only matches an actual iframe', () => {
 test('stripDuplicateTitle removes a leading heading that repeats the title', () => {
   const title = 'XLSmart Tambah Cakupan Jaringan 5G di 4 Wilayah Kalimantan';
   const html = '<div><h2>e-Business</h2><h3><a href="#">' + title + '</a></h3><p>Body</p></div>';
-  const result = stripDuplicateTitle(html, title);
+  const result = stripDuplicateTitleHtml(html, title);
 
   assert.equal(result.includes('<h3>'), false);
   assert.equal(result.includes(title), false);
@@ -184,22 +184,22 @@ test('stripDuplicateTitle removes a leading heading that repeats the title', () 
 
 test('stripDuplicateTitle compares decoded, whitespace-normalised text', () => {
   const html = '<h1>\n  Fish &amp; Chips&#8217;   Guide \n</h1><p>Body</p>';
-  assert.equal(stripDuplicateTitle(html, 'Fish & Chips\u2019 Guide'), '<p>Body</p>');
+  assert.equal(stripDuplicateTitleHtml(html, 'Fish & Chips\u2019 Guide'), '<p>Body</p>');
 });
 
 test('stripDuplicateTitle leaves unrelated headings alone', () => {
   const html = '<h2>Related</h2><h3>Another article</h3>';
-  assert.equal(stripDuplicateTitle(html, 'The actual title'), html);
+  assert.equal(stripDuplicateTitleHtml(html, 'The actual title'), html);
 });
 
 test('stripDuplicateTitle removes only the first matching heading', () => {
   const html = '<h3>Same</h3><h3>Same</h3>';
-  assert.equal(stripDuplicateTitle(html, 'Same'), '<h3>Same</h3>');
+  assert.equal(stripDuplicateTitleHtml(html, 'Same'), '<h3>Same</h3>');
 });
 
 test('stripDuplicateTitle is a no-op without a title', () => {
   const html = '<h1>Title</h1>';
-  assert.equal(stripDuplicateTitle(html, ''), html);
+  assert.equal(stripDuplicateTitleHtml(html, ''), html);
 });
 
 test('stripDuplicateTitleFromText removes the title from an excerpt', () => {
@@ -223,25 +223,25 @@ test('stripDuplicateTitleFromText is a no-op without a match', () => {
 });
 
 test('entity decoding is single-pass and does not double-unescape', () => {
-  assert.equal(stripDuplicateTitle('<h1>A &lt; B</h1><p>Body</p>', 'A < B'), '<p>Body</p>');
+  assert.equal(stripDuplicateTitleHtml('<h1>A &lt; B</h1><p>Body</p>', 'A < B'), '<p>Body</p>');
   assert.equal(
-    stripDuplicateTitle('<h1>A &amp;lt; B</h1><p>Body</p>', 'A < B'),
+    stripDuplicateTitleHtml('<h1>A &amp;lt; B</h1><p>Body</p>', 'A < B'),
     '<h1>A &amp;lt; B</h1><p>Body</p>',
   );
 });
 
 test('stripDuplicateTitle decodes common named entities', () => {
-  assert.equal(stripDuplicateTitle('<h1>Caf&eacute;</h1><p>Body</p>', 'Caf\u00e9'), '<p>Body</p>');
+  assert.equal(stripDuplicateTitleHtml('<h1>Caf&eacute;</h1><p>Body</p>', 'Caf\u00e9'), '<p>Body</p>');
 });
 
 test('stripDuplicateTitle ignores a title heading far down the article', () => {
   const html = '<p>' + 'x'.repeat(2100) + '</p><h1>Title</h1>';
-  assert.equal(stripDuplicateTitle(html, 'Title'), html);
+  assert.equal(stripDuplicateTitleHtml(html, 'Title'), html);
 });
 
 test('stripDuplicateTitle tolerates invalid numeric entities', () => {
   const html = '<h1>&#xD800;</h1><p>Body</p>';
-  assert.equal(stripDuplicateTitle(html, 'Title'), html);
+  assert.equal(stripDuplicateTitleHtml(html, 'Title'), html);
 });
 
 test('stripDuplicateTitleFromText keeps escaped markup escaped', () => {

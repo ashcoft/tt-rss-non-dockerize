@@ -51,51 +51,51 @@ const entityChar = (code: number): string =>
 
 // `lt`/`gt` are deliberately absent: preview text keeps escaped markup
 // escaped so DOMPurify still treats it as text.
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  lsquo: "'",
-  rsquo: "'",
-  ldquo: '"',
-  rdquo: '"',
-  mdash: '\u2014',
-  ndash: '\u2013',
-  hellip: '\u2026',
-  agrave: '\u00e0',
-  aacute: '\u00e1',
-  acirc: '\u00e2',
-  atilde: '\u00e3',
-  auml: '\u00e4',
-  aring: '\u00e5',
-  aelig: '\u00e6',
-  ccedil: '\u00e7',
-  egrave: '\u00e8',
-  eacute: '\u00e9',
-  ecirc: '\u00ea',
-  euml: '\u00eb',
-  igrave: '\u00ec',
-  iacute: '\u00ed',
-  icirc: '\u00ee',
-  iuml: '\u00ef',
-  ntilde: '\u00f1',
-  ograve: '\u00f2',
-  oacute: '\u00f3',
-  ocirc: '\u00f4',
-  otilde: '\u00f5',
-  ouml: '\u00f6',
-  oslash: '\u00f8',
-  ugrave: '\u00f9',
-  uacute: '\u00fa',
-  ucirc: '\u00fb',
-  uuml: '\u00fc',
-  yacute: '\u00fd',
-  yuml: '\u00ff',
-  szlig: '\u00df',
-};
+const NAMED_ENTITIES = new Map<string, string>([
+  ['amp', '&'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['nbsp', ' '],
+  ['lsquo', "'"],
+  ['rsquo', "'"],
+  ['ldquo', '"'],
+  ['rdquo', '"'],
+  ['mdash', '\u2014'],
+  ['ndash', '\u2013'],
+  ['hellip', '\u2026'],
+  ['agrave', '\u00e0'],
+  ['aacute', '\u00e1'],
+  ['acirc', '\u00e2'],
+  ['atilde', '\u00e3'],
+  ['auml', '\u00e4'],
+  ['aring', '\u00e5'],
+  ['aelig', '\u00e6'],
+  ['ccedil', '\u00e7'],
+  ['egrave', '\u00e8'],
+  ['eacute', '\u00e9'],
+  ['ecirc', '\u00ea'],
+  ['euml', '\u00eb'],
+  ['igrave', '\u00ec'],
+  ['iacute', '\u00ed'],
+  ['icirc', '\u00ee'],
+  ['iuml', '\u00ef'],
+  ['ntilde', '\u00f1'],
+  ['ograve', '\u00f2'],
+  ['oacute', '\u00f3'],
+  ['ocirc', '\u00f4'],
+  ['otilde', '\u00f5'],
+  ['ouml', '\u00f6'],
+  ['oslash', '\u00f8'],
+  ['ugrave', '\u00f9'],
+  ['uacute', '\u00fa'],
+  ['ucirc', '\u00fb'],
+  ['uuml', '\u00fc'],
+  ['yacute', '\u00fd'],
+  ['yuml', '\u00ff'],
+  ['szlig', '\u00df'],
+]);
 
-const MARKUP_ENTITIES: Record<string, string> = { lt: '<', gt: '>' };
+const MARKUP_ENTITIES = new Map<string, string>([['lt', '<'], ['gt', '>']]);
 const ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]+));/gi;
 
 // Decode every entity in one pass. Sequential `replace` calls would turn
@@ -106,8 +106,8 @@ const decodeEntities = (value: string, markup: boolean): string =>
     (match: string, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
       if (hex !== undefined) return entityChar(parseInt(hex, 16));
       if (dec !== undefined) return entityChar(Number(dec));
-      const key = (name ?? '').toLowerCase();
-      const decoded = NAMED_ENTITIES[key] ?? (markup ? MARKUP_ENTITIES[key] : undefined);
+      const key = (name || '').toLowerCase();
+      const decoded = NAMED_ENTITIES.get(key) ?? (markup ? MARKUP_ENTITIES.get(key) : undefined);
       return decoded ?? match;
     }
   );
@@ -125,7 +125,7 @@ const MAX_TITLE_PREVIEW_OFFSET = 80;
  * body with the title as an `<h1>`/`<h3>`, which the reader already shows above
  * the content.
  */
-export const stripDuplicateTitle = (html: string, title: string): string => {
+export const stripDuplicateTitleHtml = (html: string, title: string): string => {
   const wanted = normalizeHeadingText(title ?? '');
   if (!html || !wanted) return html;
 

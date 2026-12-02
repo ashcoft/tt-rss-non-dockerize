@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
-import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitle, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
@@ -279,7 +279,7 @@ const saveNote = async () => {
 // in API.php and Feeds.php, but we add client-side sanitization as
 // an additional security layer.
 const sanitizedContent = computed(() =>
-  sanitizeArticleHtml(stripDuplicateTitle(props.article.content, props.article.title), mediaDisabled.value)
+  sanitizeArticleHtml(stripDuplicateTitleHtml(props.article.content, props.article.title), mediaDisabled.value)
 );
 </script>
 
