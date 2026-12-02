@@ -1150,8 +1150,8 @@ class SphinxClient
 
 		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ( !( $this->_Send ( $fp, $req, $len+8 ) ) ||
-			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_SEARCH ) ) )
 		{
 			$this->_MBPop ();
