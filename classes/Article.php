@@ -377,14 +377,31 @@ class Article extends Handler_Protected {
 
 				$enc['original_url'] = $source_url;
 
-				$video_id = UrlHelper::url_to_youtube_vid($source_url);
+				$source_host = strtolower((string) parse_url($source_url, PHP_URL_HOST));
+				$source_path = (string) parse_url($source_url, PHP_URL_PATH);
+				$source_query = (string) parse_url($source_url, PHP_URL_QUERY);
+				$video_id = false;
 
-				$is_youtube_thumbnail = preg_match(
-						'#(?:i\d?\.ytimg\.com|img\.youtube\.com)/vi/([\w-]{11})/#i',
-						$source_url, $matches) === 1;
+				if (in_array($source_host, [
+						'youtube.com', 'www.youtube.com', 'm.youtube.com',
+						'youtube-nocookie.com', 'www.youtube-nocookie.com',
+				], true)) {
+					$params = [];
+					parse_str($source_query, $params);
 
-				if ($video_id === false && $is_youtube_thumbnail === true) {
-					$video_id = $matches[1];
+					if (!empty($params['v']) && preg_match('/^[\w-]{11}$/', $params['v']) === 1) {
+						$video_id = $params['v'];
+					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
+						$video_id = $matches[1];
+					}
+				} elseif ($source_host === 'youtu.be') {
+					if (preg_match('#^/([\w-]{11})#', $source_path, $matches) === 1) {
+						$video_id = $matches[1];
+					}
+				} elseif (preg_match('#^(?:i\d?\.ytimg\.com|img\.youtube\.com)$#i', $source_host) === 1) {
+					if (preg_match('#^/vi/([\w-]{11})/#', $source_path, $matches) === 1) {
+						$video_id = $matches[1];
+					}
 				}
 
 				if ($video_id !== false) {
