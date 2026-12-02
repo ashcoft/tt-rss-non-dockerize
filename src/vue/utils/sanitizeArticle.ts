@@ -290,29 +290,11 @@ export const youtubeVideoId = (url: string): string | null => {
 };
 
 /** True when the HTML already embeds the given YouTube video. */
-const visibleIframeSources = (html: string): string[] => {
-  if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    return Array.from(doc.querySelectorAll('iframe'), (el) => el.getAttribute('src') ?? '');
-  }
-
-  // Node tests have no DOMParser. Strip comments with a small scanner so a
-  // commented-out iframe is not treated as a rendered player.
-  let visible = html;
-  let start = visible.indexOf('<!--');
-  while (start !== -1) {
-    const end = visible.indexOf('-->', start + 4);
-    if (end === -1) break;
-    visible = visible.slice(0, start) + visible.slice(end + 3);
-    start = visible.indexOf('<!--');
-  }
-
-  return (visible.match(IFRAME_TAG) ?? []).map(extractSrc);
-};
-
 export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   if (!id) return false;
-  return visibleIframeSources(html).some((src) => youtubeVideoId(src) === id);
+
+  const visible = DOMPurify.sanitize(html, { ALLOWED_TAGS: ['iframe'], ALLOWED_ATTR: ['src'] });
+  return (visible.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
 /**
