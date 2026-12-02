@@ -33,7 +33,7 @@
                 @update:model-value="saveTheme"
               >
                 <template #item="{ props, item }">
-                  <v-list-item v-bind="props" :subtitle="item.raw.description" />
+                  <v-list-item v-bind="props" :subtitle="themeItemDescription(item)" />
                 </template>
               </v-select>
               <p class="text-caption text-grey mt-1">
@@ -388,28 +388,39 @@ const themeTitle = (value: string): string => {
   return titleCase(base);
 };
 
+const themeItemDescription = (item: unknown): string => {
+  const option = item as { raw?: { description?: string }; description?: string };
+  return option.raw?.description ?? option.description ?? '';
+};
+
 const themeDescription = (value: string): string => {
   const name = value.toLowerCase();
+  const auto = name.includes('auto');
+  const suffix = auto ? ' Follows the system light/dark setting.' : '';
+  const dark = /(night|dark)/.test(name);
 
-  if (name.includes('auto')) {
-    return 'Follows the system light/dark and contrast setting.';
+  if (name.includes('sepia') && name.includes('contrast')) {
+    return `Warm paper background with maximum contrast and the serif reading font.${suffix}`;
   }
-  if (name.includes('sepia') && /(night|dark)/.test(name)) {
-    return 'Dark blue background with the serif reading font.';
+  if (name.includes('sepia') && dark) {
+    return `Dark blue background with the serif reading font.${suffix}`;
   }
   if (name.includes('sepia')) {
-    return 'Warm paper background with the serif reading font.';
+    return `Warm paper background with the serif reading font.${suffix}`;
   }
-  if (name.includes('high-contrast') && /(night|dark)/.test(name)) {
-    return 'Maximum contrast with a dark background.';
+  if (name.includes('contrast') && dark) {
+    return `Maximum contrast with a dark background.${suffix}`;
   }
-  if (name.includes('high-contrast')) {
-    return 'Maximum contrast with a light background.';
+  if (name.includes('contrast')) {
+    return `Maximum contrast with a light background.${suffix}`;
   }
-  if (/(night|dark)/.test(name)) {
-    return 'Dark background.';
+  if (dark) {
+    return `Dark background.${suffix}`;
   }
-  return 'Light background with the sans-serif reading font.';
+  if (auto) {
+    return 'Follows the system light/dark and contrast setting.';
+  }
+  return 'Theme-defined colours and fonts.';
 };
 
 const themeOptions = computed(() => {
@@ -675,10 +686,15 @@ function notify(text: string, type: 'success' | 'error' = 'success') {
   messageType.value = type;
 
   if (messageTimer) clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => {
-    message.value = '';
-    messageTimer = null;
-  }, 3000);
+  messageTimer = null;
+
+  // Errors stay until the next action so the backend's explanation is readable.
+  if (type === 'success') {
+    messageTimer = setTimeout(() => {
+      message.value = '';
+      messageTimer = null;
+    }, 3000);
+  }
 }
 
 onBeforeUnmount(() => {

@@ -66,7 +66,8 @@
   }
 
   @media (hover: hover) {
-    .hl-title-link:hover {
+    #content-wrap#content-wrap .headlines-list-content .hl-title .hl-title-link:hover,
+    #content-wrap#content-wrap .headlines-list-content .headline-read .hl-title .hl-title-link:hover {
       color: rgb(var(--v-theme-primary));
     }
   }
@@ -84,7 +85,7 @@
   }
 
   .unread-dot {
-    animation: unread-pulse 2400ms ease-in-out infinite;
+    animation: unread-pulse 2400ms ease-in-out 2;
   }
 
   @keyframes unread-pulse {
@@ -109,7 +110,14 @@
   .v-list-item,
   .v-field,
   .headlines-grid > .v-list-item,
-  .hl-title-link {
+  .hl-title-link,
+  [class*='-transition-enter-active'],
+  [class*='-transition-leave-active'] {
     transition: none !important;
+  }
+
+  [class*='-transition-enter-active'],
+  [class*='-transition-leave-active'] {
+    animation: none !important;
   }
 }
