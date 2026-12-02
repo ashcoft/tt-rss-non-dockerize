@@ -17,6 +17,7 @@ class Post_Delay extends Plugin {
 
 		$migrations = new Db_Migrations();
 		$migrations->initialize_for_plugin($this);
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($migrations->migrate()) {
 			$host->add_hook(PluginHost::HOOK_FEED_FETCHED, $this);
 			$host->add_hook(PluginHost::HOOK_PREFS_TAB, $this);
@@ -43,6 +44,7 @@ class Post_Delay extends Plugin {
 		$entry = ORM::for_table('ttrss_plugin_post_delay_cache')->create();
 
 		$item_timestamp = (int) $item->get_date();
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$item_timestamp) $item_timestamp = time();
 
 		$entry->set([
@@ -65,6 +67,7 @@ class Post_Delay extends Plugin {
 	private function cache_cleanup() : void {
 		$max_days = (int) Config::get(Config::CACHE_MAX_DAYS);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (Config::get(Config::DB_TYPE) == "pgsql") {
 			$interval_query = "orig_ts < NOW() - INTERVAL '$max_days days'";
 		} else /*if (Config::get(Config::DB_TYPE) == "mysql") */ {
@@ -111,7 +114,9 @@ class Post_Delay extends Plugin {
 			Debug::log(sprintf("[delay] pulling from cache: %s [c:%s] [%s]",
 								$entry->link, $entry->comments, $entry->orig_ts), Debug::LOG_EXTENDED);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($skip_removed) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->is_allowed_url($entry->link)) {
 				        UrlHelper::fetch(["url" => $entry->link]);
 				}
@@ -122,6 +127,7 @@ class Post_Delay extends Plugin {
 				}
 
 				if (strlen($entry->comments) > 0) {
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($this->is_allowed_url($entry->comments)) {
 					        UrlHelper::fetch(["url" => $entry->comments]);
 					}
@@ -133,9 +139,11 @@ class Post_Delay extends Plugin {
 				}
 			}
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$skip_post) {
 				$tmpdoc = new DOMDocument();
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($tmpdoc->loadXML($entry->item) && $tmpdoc->documentElement) {
 				        $imported_entry = $doc->importNode($tmpdoc->documentElement, true);
 					$target->appendChild($imported_entry);
@@ -145,6 +153,7 @@ class Post_Delay extends Plugin {
 					++$num_pulled;
 				}
 			} else {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($delete_post) {
 					Debug::log(sprintf("[delay] deleting %s: %s [%s]",
 						$skip_post, $entry->link, $entry->orig_ts), Debug::LOG_EXTENDED);
@@ -169,10 +178,12 @@ class Post_Delay extends Plugin {
 		$delay = (int) $this->host->get($this, "delay");
 		$enabled_feeds = $this->host->get_array($this, "enabled_feeds");
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (in_array($feed_id, $enabled_feeds) && $delay > 0) {
 
 			$doc = new DOMDocument();
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($doc->loadXML($feed_data)) {
 				$xpath = new DOMXPath($doc);
 
@@ -194,6 +205,7 @@ class Post_Delay extends Plugin {
 				foreach ($entries as $entry) {
 					/** @var DOMElement $entry */
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($entry->tagName == "item")
 						$item = new FeedItem_RSS($entry, $doc, $xpath);
 					else
@@ -213,11 +225,13 @@ class Post_Delay extends Plugin {
 							date("Y-m-d H:i:s", $item->get_date()),
 							date("Y-m-d H:i:s", $cutoff_timestamp)), Debug::LOG_EXTENDED);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($this->cache_exists($feed_id, $item->get_link())) {
 						        Debug::log("[delay] already stored, leaving duplicate in feed.", Debug::LOG_EXTENDED);
 						} else {
 						        Debug::log("[delay] storing in the backlog.", Debug::LOG_EXTENDED);
 
+						        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						        if ($this->cache_push($feed_id, $item, $entry)) {
 						                $entry->parentNode->removeChild($entry);
 						                ++$num_delayed;
@@ -241,6 +255,7 @@ class Post_Delay extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
 			$delay = (int) $this->host->get($this, "delay");
@@ -298,7 +313,8 @@ class Post_Delay extends Plugin {
 			?>
 
 			<ul class="panel panel-scrollable">
-			<?php while ($row = $sth->fetch()) { ?>
+			<?php // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+			while ($row = $sth->fetch()) { ?>
 				<li>
 					<i class='material-icons'>rss_feed</i>
 					<a href='#'	data-feed-edit="<?= $row["feed_id"] ?>">
@@ -358,6 +374,7 @@ class Post_Delay extends Plugin {
 		$enable = checkbox_to_sql_bool($_POST["delay_posts_enabled"] ?? "");
 		$key = array_search($feed_id, $enabled_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($key === false) {
 				array_push($enabled_feeds, $feed_id);

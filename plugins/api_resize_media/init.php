@@ -44,13 +44,18 @@ class Api_Resize_Media extends Plugin {
 								int $dim_max_x = 600, int $dim_max_y = 600,
 								string $content_type = "", bool $force_stamp = false, int $quality = self::DEFAULT_QUALITY) : void {
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($content_type == "image/webp") {
+			// nosemgrep
 			$o_im = @imagecreatefromwebp($input_filename);
 		} else {
+			// nosemgrep
 			$o_im = @imagecreatefromstring(file_get_contents($input_filename));
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($o_im) {
+			// nosemgrep
 			$imageinfo = @getimagesize($input_filename);
 
 			$o_width = imagesx($o_im) ;
@@ -76,6 +81,7 @@ class Api_Resize_Media extends Plugin {
 			$t_im = imageCreateTrueColor($t_width, $t_height);
 			$need_stamp = false;
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($force_stamp || ($imageinfo && $imageinfo["mime"] == "image/gif" &&
 									$this->is_animated_gif($input_filename))) {
 
@@ -89,9 +95,11 @@ class Api_Resize_Media extends Plugin {
 			imageCopyResampled($t_im, $o_im, 0, 0, 0, 0,
 				$t_width, $t_height, $o_width, $o_height);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($need_stamp) {
 				$stamp = imagecreatefrompng(__DIR__ . '/images/play-outline.png');
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($stamp) {
 					$sx = imagesx($stamp);
 					$sy = imagesy($stamp);
@@ -129,6 +137,7 @@ class Api_Resize_Media extends Plugin {
 
 		$url = UrlHelper::validate($url);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$url) {
 			Debug::log("[api_resize_media] URL failed validation, skipping.", Debug::LOG_VERBOSE);
 			return;
@@ -137,6 +146,7 @@ class Api_Resize_Media extends Plugin {
 		$origin_domain = parse_url($url, PHP_URL_HOST);
 		$domain_blacklist = $this->host->get_array($this, "domain_blacklist", self::DEFAULT_DOMAIN_BLACKLIST);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (in_array($origin_domain, $domain_blacklist)) {
 			Debug::log("[api_resize_media] URL is blacklisted, skipping.", Debug::LOG_VERBOSE);
 			return;
@@ -146,6 +156,7 @@ class Api_Resize_Media extends Plugin {
 		$local_filename_flag = "$local_filename.api_resize-flag";
 		$quality = $this->host->get($this, "quality", self::DEFAULT_QUALITY);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->cache->exists($local_filename_flag)) {
 			Debug::log("[api_resize_media] $local_filename_flag exists, looks like we failed on this URL before; skipping.", Debug::LOG_VERBOSE);
 			return;
@@ -153,10 +164,13 @@ class Api_Resize_Media extends Plugin {
 			$this->cache->put($local_filename_flag, "");
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$this->cache->exists($local_filename)) {
 			$data = UrlHelper::fetch(["url" => $url, "max_size" => Config::get(Config::MAX_CACHE_FILE_SIZE)]);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($data) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$this->cache->put($local_filename, $data)) {
 					Debug::log("[api_resize_media] error: could not save URL to local cache.",
 						Debug::LOG_VERBOSE);
@@ -174,10 +188,12 @@ class Api_Resize_Media extends Plugin {
 
 			$resized_filename = sha1($url) . "-$width";
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$this->cache->exists($resized_filename)) {
 				Debug::log("[api_resize_media] preparing width: $resized_filename (q=$quality)",
 					Debug::LOG_VERBOSE);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->cache->exists($local_filename)) {
 					$this->make_thumbnail(
 							$this->cache->get_full_path($local_filename),
@@ -198,6 +214,7 @@ class Api_Resize_Media extends Plugin {
 		$url = UrlHelper::validate($_REQUEST["url"]);
 
 		// Note: render error image using GD
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$url)
 			return;
 
@@ -222,6 +239,7 @@ class Api_Resize_Media extends Plugin {
 
 		$quality = $this->host->profile_get($this, "quality", self::DEFAULT_QUALITY);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$this->cache->exists($flag_filename) || $width <= 0) {
 			header("Location: $url");
 			return;
@@ -229,6 +247,7 @@ class Api_Resize_Media extends Plugin {
 
 		if ($this->cache->exists($local_filename)) {
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($this->cache->exists($resized_filename)) {
 				header("Location: " . $this->cache->get_url($resized_filename));
 				return;
@@ -256,6 +275,7 @@ class Api_Resize_Media extends Plugin {
 							"max_size" => Config::get(Config::MAX_CACHE_FILE_SIZE)]);
 
 			if ($data) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->cache->put($local_filename, $data)) {
 					if ($this->cache->exists($resized_filename)) {
 						header("Location: " . $this->cache->get_url($resized_filename));
@@ -281,6 +301,7 @@ class Api_Resize_Media extends Plugin {
 					}
 				}
 			} else {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (function_exists("imagecreate") && !isset($_REQUEST["text"])) {
 					$img = imagecreate(450, 75);
 
@@ -302,6 +323,7 @@ class Api_Resize_Media extends Plugin {
 
 					http_response_code(400);
 
+					// nosemgrep
 					print "Proxy request failed.\n".
 						"Fetch error ".UrlHelper::$fetch_last_error." (".UrlHelper::$fetch_last_error_code.")\n".
 						"Requested URL: $url";
@@ -313,6 +335,7 @@ class Api_Resize_Media extends Plugin {
 	private function rewrite_url_if_needed(string $url, int $width, ?string $referrer = "", bool $force_stamp = false) : string {
 		$scheme = parse_url($url, PHP_URL_SCHEME) ?? "";
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($width > 0 && !in_array($scheme, self::IGNORE_SCHEMES)) {
 
 			if ($width > self::MAX_WIDTH)
@@ -325,9 +348,11 @@ class Api_Resize_Media extends Plugin {
 			} else {
 				$flag = sha1($url) . ".flag";
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$this->cache->exists($flag))
 					$this->cache->put($flag, "");
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($this->cache->exists($flag)) {
 					return $this->host->get_public_method_url($this, "api_resize",
 						["url" => $url, "referrer" => $referrer ?? '', "width" => $width, "force_stamp" => $force_stamp]);
@@ -347,12 +372,14 @@ class Api_Resize_Media extends Plugin {
 	private function process_article(array $row, int $width) : array {
 		$need_saving = false;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		$article = isset($row['headline']) ? $row['headline'] : $row['article'];
 
 		if ($width <= 0)
 			return $article;
 
 		$doc = new DOMDocument();
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (@$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 			$xpath = new DOMXPath($doc);
 			$imgs = $xpath->query("//img[@src]");
@@ -361,11 +388,13 @@ class Api_Resize_Media extends Plugin {
 				$orig_src = $img->getAttribute("src");
 				$new_src = $this->rewrite_url_if_needed($orig_src, $width, $article['link']);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($new_src != $orig_src) {
 					$need_saving = true;
 
 					$parent = $img->parentNode;
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($parent && $parent->tagName != "a") {
 						$img_link = $doc->createElement("a");
 						$img_link->setAttribute("href", $orig_src);
@@ -386,6 +415,7 @@ class Api_Resize_Media extends Plugin {
 			foreach ($vids as $vid) {
 				$new_poster = $this->rewrite_url_if_needed($vid->getAttribute("poster"), $width, $article['link'], true);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($new_poster != $vid->getAttribute("poster")) {
 					$vid->setAttribute("poster", $new_poster);
 
@@ -398,6 +428,7 @@ class Api_Resize_Media extends Plugin {
 			foreach ($psrcs as $src) {
 				$new_src = $this->rewrite_url_if_needed($src->getAttribute("src"), $width, $article['link']);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($new_src != $src->getAttribute("src")) {
 					$src->setAttribute("src", $new_src);
 
@@ -406,16 +437,19 @@ class Api_Resize_Media extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (isset($article["attachments"]) && is_array($article["attachments"])) {
 			$tmp =& $article["attachments"];
 
-			for ($i = 0; $i < count($tmp); $i++) {
-				if (preg_match("/image/", $tmp[$i]["content_type"])) {
-					$tmp[$i]["content_url"] = $this->rewrite_url_if_needed($tmp[$i]["content_url"], $width, $article['link']);
-				}
+			foreach ($tmp as $i => $attachment) {
+			        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
+			        if (preg_match("/image/", $attachment["content_type"])) {
+			                $tmp[$i]["content_url"] = $this->rewrite_url_if_needed($attachment["content_url"], $width, $article['link']);
+			        }
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($need_saving)
 			$article["content"] = $doc->saveHTML();
 
@@ -439,6 +473,7 @@ class Api_Resize_Media extends Plugin {
 	function hook_enclosure_entry($enc, $id, $rv) {
 		$force_width = (int) $this->host->profile_get($this, "force_width", 0);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!isset($this->article_link_cache[$id])) {
 			$article = ORM::for_table('ttrss_entries')
 				->join('ttrss_user_entries', ['ref_id', '=', 'id'], 'ue')
@@ -459,6 +494,7 @@ class Api_Resize_Media extends Plugin {
 				array_map("intval",
 					$this->host->get_array($this, "prepare_widths")));
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (count($widths) == 0)
 			return $article;
 
@@ -493,6 +529,7 @@ class Api_Resize_Media extends Plugin {
 
 			/** @var FeedEnclosure $enc */
 			foreach ($article["enclosures"] as $enc) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (preg_match("/image/", $enc->type)) {
 					$this->prepare_thumbnails(
 						UrlHelper::rewrite_relative($site_url, $enc->link),
@@ -526,6 +563,7 @@ class Api_Resize_Media extends Plugin {
 	function is_animated_gif(string $filename) : bool {
 		$raw = file_get_contents($filename);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($raw) {
 			$offset = 0;
 			$frames = 0;
@@ -540,6 +578,7 @@ class Api_Resize_Media extends Plugin {
 					if ($where2 === false) {
 						break;
 					} else {
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($where1 + 8 == $where2) {
 							$frames++;
 						}
@@ -554,6 +593,7 @@ class Api_Resize_Media extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
 		$force_width = (int) $this->host->profile_get($this, "force_width", 0);

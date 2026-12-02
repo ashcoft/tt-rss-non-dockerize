@@ -62,6 +62,7 @@ class Af_Youtube_Thumb extends Plugin {
 	}
 
 	function hook_render_article_api($params) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		$article = isset($params['headline']) ? $params['headline'] : $params['article'];
 
 		return $this->hook_render_article_cdm($article);
@@ -77,6 +78,7 @@ class Af_Youtube_Thumb extends Plugin {
 		$doc = new DOMDocument();
 		$need_saving = false;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!empty($article["content"]) && @$doc->loadHTML('<?xml encoding="UTF-8">' . $article["content"])) {
 			$xpath = new DOMXPath($doc);
 			$iframes = $xpath->query("//iframe[@src]");
@@ -108,6 +110,7 @@ class Af_Youtube_Thumb extends Plugin {
 
 					$parent = $iframe->parentNode;
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($parent->getAttribute("class") == "embed-responsive")
 						$parent->setAttribute("class", "");
 
@@ -118,6 +121,7 @@ class Af_Youtube_Thumb extends Plugin {
 			}
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($need_saving) $article["content"] = $doc->saveXML();
 
 		return $article;

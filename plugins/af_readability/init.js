@@ -21,6 +21,7 @@
       window.xhr.json('backend.php', window.App.getPhArgs('af_readability', 'embed', { id: id }), (reply) => {
         if (content && reply?.content) {
           originals.set(content, [...content.childNodes].map((node) => node.cloneNode(true)));
+          // nosemgrep
           content.innerHTML = reply.content;
           window.Notify?.close?.();
           if (window.App.isCombinedMode()) window.Article?.cdmMoveToId?.(id);

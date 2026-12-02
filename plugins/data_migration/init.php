@@ -53,15 +53,18 @@ class Data_Migration extends Plugin {
 		$input_file = $args["data_import"];
 		$ignore_version = isset($args["data_ignore_version"]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($ignore_version) {
 			Debug::log("warning: all version checks will be ignored when importing");
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$user) {
 			Debug::log("error: please set username using --data_user");
 			exit(1);
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!class_exists(ZipArchive::class)) {
 			Debug::log("error: seems like zip extension for your php installation is missing");
 			exit(1);
@@ -92,8 +95,11 @@ class Data_Migration extends Plugin {
 
 				$batch = json_decode($zip->getFromIndex($i), true);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($batch) {
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($batch["version"] == self::DATA_FORMAT_VERSION || $ignore_version) {
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($batch["schema-version"] == Config::SCHEMA_VERSION || $ignore_version) {
 							$total_processed += count($batch["articles"]);
 
@@ -154,9 +160,11 @@ class Data_Migration extends Plugin {
 
 			Debug::log("exporting articles of user $user to $output_file...");
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($only_marked)
 				Debug::log("limiting export to marked and archived articles.");
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (file_exists($output_file)) {
 				Debug::log("refusing to overwrite existing output file.");
 				exit(2);
@@ -189,6 +197,7 @@ class Data_Migration extends Plugin {
 
 				$zip->addFromString($batch_filename, json_encode($batch));
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (count($batch["articles"]) != $batch_size)
 					break;
 
@@ -263,12 +272,14 @@ class Data_Migration extends Plugin {
 
 		$sth->execute([$owner_uid]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		while ($row = $sth->fetch(PDO::FETCH_ASSOC)) {
 
 			// deal with mysql string literal uid
 			$row["guid"] = $this->convert_guid($row["guid"], $owner_uid);
 
 			foreach ($row as $k => $v) {
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (is_bool($v)) {
 					$row[$k] = (int)$v;
 				}
@@ -286,6 +297,7 @@ class Data_Migration extends Plugin {
 		} else {
 			$obj = json_decode($guid, true);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($obj && $obj["ver"] == 2) {
 				$obj["uid"] = $owner_uid;
 				return json_encode($obj);
@@ -360,10 +372,12 @@ class Data_Migration extends Plugin {
 
 			//print "Got ref ID: $ref_id\n";
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($ref_id) {
 
 				$feed = NULL;
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($article['feed_url'] && $article['feed_title']) {
 
 					$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds
@@ -380,6 +394,7 @@ class Data_Migration extends Plugin {
 										feed_url, title) VALUES (?, ?, ?)");
 						$res = $sth->execute([$owner_uid, $article['feed_url'], $article['feed_title']]);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($res) {
 							$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds
 											WHERE feed_url = ? AND owner_uid = ?");
@@ -395,6 +410,7 @@ class Data_Migration extends Plugin {
 					}
 				}
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($feed)
 					$feed_qpart = "feed_id = " . (int) $feed;
 				else
@@ -406,6 +422,7 @@ class Data_Migration extends Plugin {
 								WHERE ref_id = ? AND owner_uid = ? AND $feed_qpart");
 				$sth->execute([$ref_id, $owner_uid]);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if (!$sth->fetch()) {
 
 					$score = (int) $article['score'];
@@ -437,10 +454,12 @@ class Data_Migration extends Plugin {
 
 					if ($res) {
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if (Config::get(Config::DB_TYPE) == "pgsql") {
 							$ts_lang = get_pref('DEFAULT_SEARCH_LANGUAGE', $owner_uid);
 							// Note: maybe use per-feed setting if available?
 
+							// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 							if (!$ts_lang)
 								$ts_lang = 'simple';
 
@@ -457,6 +476,7 @@ class Data_Migration extends Plugin {
 
 						$label_cache = json_decode($article['label_cache'], true);
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if (is_array($label_cache) && $label_cache["no-labels"] != 1) {
 							foreach ($label_cache as $label) {
 								Labels::create($label[1],

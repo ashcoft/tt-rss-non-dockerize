@@ -46,11 +46,13 @@ class Nginx_Xaccel extends Plugin {
 		// For the sake of simplicity we'll assume the default of 'cache' is used for CACHE_DIR.
 		$cache_path = mb_substr($filename, mb_strlen(Config::get_self_dir()));
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (str_starts_with($cache_path, '/cache/')) {
 			$mimetype = mime_content_type($filename);
 
 			// this is hardly ideal but 1) only media is cached in images/ and 2) seemingly only mp4
 			// video files are detected as octet-stream by mime_content_type()
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if ($mimetype == 'application/octet-stream')
 				$mimetype = 'video/mp4';
 

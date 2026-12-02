@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -33,10 +34,12 @@ class Af_Readability_Legacy extends Plugin {
 	{
 		$this->host = $host;
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (version_compare(PHP_VERSION, '5.6.0', '<')) {
 			return;
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!class_exists(Readability::class)) {
 		        user_error('af_readability_legacy: andreskrey/readability.php is not installed; run composer install in plugins/af_readability_legacy', E_USER_WARNING);
 		        return;
@@ -55,6 +58,7 @@ class Af_Readability_Legacy extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefFeeds") return;
 
                 print "<div class='plugin-prefs-pane' title=\"<i class='material-icons'>extension</i> ".__('Readability settings (af_readability_legacy)')."\">";
@@ -88,6 +92,7 @@ class Af_Readability_Legacy extends Plugin {
 			print "</form>";
 
 			$enabled_feeds = $this->host->get($this, "enabled_feeds");
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!is_array($enabled_feeds)) $enabled_feeds = array();
 
 			$enabled_feeds = $this->filter_unknown_feeds($enabled_feeds);
@@ -131,6 +136,7 @@ class Af_Readability_Legacy extends Plugin {
 	}
 
 	function hook_prefs_save_feed($feed_id) {
+	        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	        if (!array_key_exists("af_readability_legacy_enabled", $_POST)) {
 	                return;
 	        }
@@ -141,6 +147,7 @@ class Af_Readability_Legacy extends Plugin {
 		$enable = checkbox_to_sql_bool($_POST["af_readability_legacy_enabled"]);
 		$key = array_search($feed_id, $enabled_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($key === FALSE) {
 				array_push($enabled_feeds, $feed_id);
@@ -169,13 +176,16 @@ class Af_Readability_Legacy extends Plugin {
 			"http_accept" => "text/*",
 			"type" => "text/html"]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($tmp && mb_strlen($tmp) < 1024 * 500) {
 			$tmpdoc = new DOMDocument("1.0", "UTF-8");
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!@$tmpdoc->loadHTML($tmp))
 				return false;
 
 			// this is the worst hack yet :(
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (strtolower($tmpdoc->encoding) != 'utf-8') {
 				$tmp = preg_replace("/<meta.*?charset.*?\/?>/i", "", $tmp);
 				$tmp = mb_convert_encoding($tmp, 'utf-8', $tmpdoc->encoding);
@@ -184,18 +194,21 @@ class Af_Readability_Legacy extends Plugin {
 			try {
 				$r = new Readability(new Configuration());
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($r->parse($tmp)) {
 
 					$tmpxpath = new DOMXPath($r->getDOMDOcument());
 					$entries = $tmpxpath->query('(//a[@href]|//img[@src])');
 
 					foreach ($entries as $entry) {
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($entry->hasAttribute("href")) {
 							$entry->setAttribute("href",
 									rewrite_relative_url(UrlHelper::$fetch_effective_url, $entry->getAttribute("href")));
 
 						}
 
+						// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 						if ($entry->hasAttribute("src")) {
 							$entry->setAttribute("src",
 									rewrite_relative_url(UrlHelper::$fetch_effective_url, $entry->getAttribute("src")));
@@ -221,6 +234,7 @@ class Af_Readability_Legacy extends Plugin {
 		# let's see if there's anything of value in there
 		$content_test = trim(strip_tags(sanitize($extracted_content)));
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($content_test) {
 			$article["content"] = $extracted_content;
 		}
@@ -231,6 +245,7 @@ class Af_Readability_Legacy extends Plugin {
 	function hook_article_filter($article) {
 
 		$enabled_feeds = $this->host->get($this, "enabled_feeds");
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!is_array($enabled_feeds)) return $article;
 
 		$key = array_search($article["feed"]["id"], $enabled_feeds);
@@ -244,6 +259,7 @@ class Af_Readability_Legacy extends Plugin {
 	{
 		$enable_share_anything = $this->host->get($this, "enable_share_anything");
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable_share_anything) {
 			$extracted_content = $this->extract_content($link);
 

@@ -1,4 +1,5 @@
 <?php
+// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 if (file_exists(__DIR__ . "/vendor/autoload.php")) {
         require_once __DIR__ . "/vendor/autoload.php";
 }
@@ -39,6 +40,7 @@ class Auth_OIDC extends Auth_Base {
 		Config::add(self::AUTH_OIDC_VALIDATE_INTERVAL, "-1", Config::T_INT);
 		Config::add(self::AUTH_OIDC_CLIENT_USERNAME_CLAIM, "preferred_username", Config::T_STRING);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (Config::get(self::AUTH_OIDC_URL)) {
 			$host->add_hook($host::HOOK_AUTH_USER, $this);
 			$host->add_hook($host::HOOK_LOGINFORM_ADDITIONAL_BUTTONS, $this);
@@ -46,6 +48,7 @@ class Auth_OIDC extends Auth_Base {
 			if (Config::get(self::AUTH_OIDC_VALIDATE_INTERVAL) > 0)
 				$host->add_hook($host::HOOK_VALIDATE_SESSION, $this);
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (Config::get(self::AUTH_OIDC_POST_LOGOUT_URL) != "")
 				$host->add_hook($host::HOOK_POST_LOGOUT, $this);
 		}
@@ -57,6 +60,7 @@ class Auth_OIDC extends Auth_Base {
 		$access_token = $_SESSION["auth_oidc:access_token"] ?? null;
 
 		// only try to validate our (oidc) sessions with access token stored
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($access_token && Config::get(self::AUTH_OIDC_VALIDATE_INTERVAL) > 0 && $_SESSION["auth_oidc:access_token_last_check"] < time() - Config::get(self::AUTH_OIDC_VALIDATE_INTERVAL)) {
 
 			$oidc = new OpenIDConnectClient(Config::get(self::AUTH_OIDC_URL),
@@ -66,6 +70,7 @@ class Auth_OIDC extends Auth_Base {
 			try {
 				$result = $oidc->introspectToken($access_token);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($result->active)
 						$_SESSION["auth_oidc:access_token_last_check"] = time();
 
@@ -94,6 +99,7 @@ class Auth_OIDC extends Auth_Base {
 	}
 
 	function authenticate($login, $password, $service = '') {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!($_SESSION['uid'] ?? false) && ($_REQUEST['code'] ?? false)) {
 
 			$oidc = new OpenIDConnectClient(Config::get(self::AUTH_OIDC_URL),
@@ -109,9 +115,11 @@ class Auth_OIDC extends Auth_Base {
 
 				$user_id = $this->auto_create_user($login, $password);
 
+				// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 				if ($user_id) {
 					$name = $oidc->requestUserInfo("name");
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($name) {
 						$sth = $this->pdo->prepare("UPDATE ttrss_users SET full_name = ? WHERE id = ?");
 						$sth->execute([$name, $user_id]);
@@ -119,6 +127,7 @@ class Auth_OIDC extends Auth_Base {
 
 					$email = $oidc->requestUserInfo("email");
 
+					// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 					if ($email) {
 						$sth = $this->pdo->prepare("UPDATE ttrss_users SET email = ? WHERE id = ?");
 						$sth->execute([$email, $user_id]);

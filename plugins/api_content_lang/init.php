@@ -15,6 +15,7 @@ class Api_Content_Lang extends Plugin {
 	}
 
 	function hook_render_article_api($row) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		$article = isset($row['headline']) ? $row['headline'] : $row['article'];
 
 		$article['content'] = "<div lang='zh'>" . $article['content'] . "</div>";

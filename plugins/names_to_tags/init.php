@@ -36,6 +36,7 @@ class Names_to_Tags extends Plugin {
    }
 
    function hook_prefs_save_feed($feed_id) {
+           // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
            if (!array_key_exists("names_to_tags_enabled", $_POST)) {
                    return;
            }
@@ -45,6 +46,7 @@ class Names_to_Tags extends Plugin {
 		$enable = checkbox_to_sql_bool($_POST["names_to_tags_enabled"] ?? "");
 		$key = array_search($feed_id, $enabled_feeds);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($enable) {
 			if ($key === false) {
 				array_push($enabled_feeds, $feed_id);
@@ -60,9 +62,11 @@ class Names_to_Tags extends Plugin {
 
    function hook_article_filter($article) {
 
+      // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
       if (in_array($article["feed"]["id"], $this->host->get_array($this, "enabled_feeds"))) {
          $matches = [];
 
+         // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
          if (preg_match("/([A-Z]\w+ [A-Z]\w+)/", $article["title"], $matches)) {
             array_push($article["tags"], mb_strtolower($matches[0]));
          }

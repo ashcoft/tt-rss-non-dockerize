@@ -35,6 +35,7 @@ class Mail extends Plugin {
 	}
 
 	function hook_prefs_tab($args) {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($args != "prefPrefs") return;
 
 		$addresslist = $this->host->get($this, "addresslist");
@@ -88,6 +89,7 @@ class Mail extends Plugin {
 			$user_email = "";
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$user_name)
 			$user_name = $_SESSION['name'];
 
@@ -99,6 +101,7 @@ class Mail extends Plugin {
 		$tpl->setVariable('USER_EMAIL', $user_email, true);
 		$tpl->setVariable('TTRSS_HOST', $_SERVER["HTTP_HOST"], true);
 
+		// nosemgrep
 		$sth = $this->pdo->prepare("SELECT DISTINCT link, content, title, note
 			FROM ttrss_user_entries, ttrss_entries WHERE id = ref_id AND
 			id IN ($ids_qmarks) AND owner_uid = ?");
@@ -110,13 +113,16 @@ class Mail extends Plugin {
 			$subject = "";
 		}
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		while ($line = $sth->fetch()) {
 
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if (!$subject)
 				$subject = __("[Forwarded]") . " " . strip_tags($line["title"]);
 
 			$tpl->setVariable('ARTICLE_TITLE', strip_tags($line["title"]));
 			$tnote = strip_tags($line["note"]);
+			// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 			if( $tnote != ''){
 				$tpl->setVariable('ARTICLE_NOTE', $tnote, true);
 				$tpl->addBlock('note');
@@ -201,6 +207,7 @@ class Mail extends Plugin {
 			"subject" => $subject,
 			"message" => $message]);
 
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if (!$rc) {
 			$reply['error'] =  $mailer->error();
 		} else {

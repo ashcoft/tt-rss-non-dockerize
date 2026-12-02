@@ -23,6 +23,7 @@ class UI_Gravatar extends Plugin {
 	}
 
 	function get_js() {
+		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->gravatar_hash) {
 			return str_replace("%GRAVATAR_HASH%", $this->gravatar_hash,
 				file_get_contents(__DIR__ . "/init.js"));

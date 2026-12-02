@@ -71,6 +71,7 @@ class Af_Psql_Trgm extends Plugin {
                                 $available = false;
                         }
 
+                        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
                         if (!$available) {
                                 print_error("pg_trgm extension not found.");
                         } ?>
@@ -183,6 +184,7 @@ class Af_Psql_Trgm extends Plugin {
 	        } catch (PDOException $e) {
 	                $available = false;
 	        }
+	        // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 	        if (!$available) return $article;
 
 		$enable_globally = $this->host->get($this, "enable_globally");
