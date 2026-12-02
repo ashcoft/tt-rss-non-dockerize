@@ -11,6 +11,7 @@ import { createVuetify } from 'vuetify';
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
 import './styles/reader.css';
+import './styles/motion.css';
 import App from './App.vue';
 import { api } from './api/client';
 
