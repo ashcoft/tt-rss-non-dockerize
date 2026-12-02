@@ -47,20 +47,35 @@ const HTML_TAG = /<[^>]*>/g;
 const entityChar = (code: number): string =>
   Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  lsquo: "'",
+  rsquo: "'",
+  ldquo: '"',
+  rdquo: '"',
+  mdash: '\u2014',
+  ndash: '\u2013',
+  hellip: '\u2026',
+};
+
+const ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]+));/gi;
+
+// Decode every entity in one pass. Sequential `replace` calls would turn
+// `&amp;lt;` into `<`, which is both wrong and a double-unescape hazard.
 const decodeEntities = (value: string): string =>
-  value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => entityChar(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, code: string) => entityChar(Number(code)))
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;|&lsquo;|&rsquo;/gi, "'")
-    .replace(/&ldquo;|&rdquo;/gi, '"')
-    .replace(/&mdash;/gi, '\u2014')
-    .replace(/&ndash;/gi, '\u2013')
-    .replace(/&hellip;/gi, '\u2026');
+  value.replace(
+    ENTITY,
+    (match: string, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
+      if (hex !== undefined) return entityChar(parseInt(hex, 16));
+      if (dec !== undefined) return entityChar(Number(dec));
+      return NAMED_ENTITIES[(name ?? '').toLowerCase()] ?? match;
+    }
+  );
 
 const normalizeHeadingText = (value: string): string =>
   decodeEntities(value.replace(HTML_TAG, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();

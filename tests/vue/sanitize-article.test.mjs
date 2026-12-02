@@ -220,3 +220,11 @@ test('stripDuplicateTitleFromText leaves a distant title alone', () => {
 test('stripDuplicateTitleFromText is a no-op without a match', () => {
   assert.equal(stripDuplicateTitleFromText('Some excerpt', 'Another title'), 'Some excerpt');
 });
+
+test('entity decoding is single-pass and does not double-unescape', () => {
+  assert.equal(stripDuplicateTitle('<h1>A &lt; B</h1><p>Body</p>', 'A < B'), '<p>Body</p>');
+  assert.equal(
+    stripDuplicateTitle('<h1>A &amp;lt; B</h1><p>Body</p>', 'A < B'),
+    '<h1>A &amp;lt; B</h1><p>Body</p>',
+  );
+});
