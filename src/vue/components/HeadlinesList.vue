@@ -195,7 +195,7 @@
                 <span
                   v-if="headline.excerpt && !isExpanded(headline) && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
+                  v-html="sanitizePreview(headline)"
                 ></span>
               </span>
 
@@ -362,7 +362,7 @@
                 <span
                   v-if="headline.excerpt && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
+                  v-html="sanitizePreview(headline)"
                 ></span>
               </span>
             </div>
@@ -476,7 +476,7 @@
             <div
               class="content-inner cdm-content-inner"
               :lang="headline.lang || 'en'"
-              v-html="sanitize(headline.content, mediaDisabled(headline))"
+              v-html="sanitizeContent(headline)"
             ></div>
           </div>
 
@@ -583,7 +583,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
@@ -653,10 +653,43 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
+      dedupeRenderedImages(row);
     }
   }
 
   runPluginHook(HOOKS.HEADLINES_RENDERED);
+};
+
+/** Compare image URLs the same way the sanitizer does. */
+const imageKey = (src: string | null): string => {
+  if (!src) return '';
+  try {
+    return new URL(src, window.location.origin).href;
+  } catch {
+    return src;
+  }
+};
+
+/**
+ * Plugins such as card_view rewrite `.content-inner` after Vue has rendered the
+ * preview thumbnail and can insert the same image again. Remove the standalone
+ * preview (and any exact duplicate body image) once the plugin has run.
+ */
+const dedupeRenderedImages = (row: HTMLElement): void => {
+  const content = row.querySelector('.content-inner');
+  if (!content) return;
+
+  const seen = new Set<string>();
+
+  for (const img of content.querySelectorAll('img')) {
+    const key = imageKey(img.getAttribute('src'));
+    if (!key) continue;
+    if (seen.has(key)) img.remove();
+    else seen.add(key);
+  }
+
+  const preview = row.querySelector<HTMLImageElement>('.headline-image-preview');
+  if (preview && seen.has(imageKey(preview.getAttribute('src')))) preview.remove();
 };
 
 watch(
@@ -1017,6 +1050,15 @@ const formatDate = (updated: string): string => updated;
 // Combined mode renders article HTML inline; sanitize it client-side, matching
 // ArticleView (content is also sanitized server-side).
 const sanitize = sanitizeArticleHtml;
+const sanitizeContent = (headline: Headline): string =>
+  sanitize(stripDuplicateTitleHtml(headline.content, headline.title), mediaDisabled(headline));
+const sanitizePreview = (headline: Headline): string => {
+  const source = headline.excerpt;
+  const stripped = /<[a-z][^>]*>/i.test(source)
+    ? stripDuplicateTitleHtml(source, headline.title)
+    : stripDuplicateTitleFromText(source, headline.title);
+  return sanitize(stripped, mediaDisabled(headline));
+};
 </script>
 
 <style scoped>
@@ -1556,6 +1598,7 @@ const sanitize = sanitizeArticleHtml;
 .headlines-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  align-items: start;
   gap: 12px;
   padding: 12px;
 }

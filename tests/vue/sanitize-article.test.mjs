@@ -18,7 +18,12 @@ function loadModule() {
   });
 
   const module = { exports: {} };
-  const domPurify = { sanitize: (html) => html };
+  const domPurify = {
+    sanitize: (html, config) =>
+      config && Array.isArray(config.ALLOWED_TAGS) && config.ALLOWED_TAGS.length === 0
+        ? html.replace(/<[^>]*>/g, ' ')
+        : html,
+  };
   const localRequire = (id) => {
     if (id === 'dompurify') {
       return { __esModule: true, default: domPurify };
@@ -38,6 +43,8 @@ const {
   isAllowedEmbedUrl,
   sanitizeArticleElement,
   sanitizeArticleHtml,
+  stripDuplicateTitleHtml,
+  stripDuplicateTitleFromText,
   youtubeVideoId,
 } = loadModule();
 
@@ -166,5 +173,101 @@ test('contentHasYoutubeIframe only matches an actual iframe', () => {
   assert.equal(
     contentHasYoutubeIframe(`<iframe src="https://www.youtube.com/embed/${id}"></iframe>`, id),
     true,
+  );
+});
+
+test('stripDuplicateTitle removes a leading heading that repeats the title', () => {
+  const title = 'XLSmart Tambah Cakupan Jaringan 5G di 4 Wilayah Kalimantan';
+  const html = '<div><h2>e-Business</h2><h3><a href="#">' + title + '</a></h3><p>Body</p></div>';
+  const result = stripDuplicateTitleHtml(html, title);
+
+  assert.equal(result, '<div><h2>e-Business</h2><p>Body</p></div>');
+});
+
+test('stripDuplicateTitle compares decoded, whitespace-normalised text', () => {
+  const html = '<h1>\n  Fish &amp; Chips&#8217;   Guide \n</h1><p>Body</p>';
+  assert.equal(stripDuplicateTitleHtml(html, 'Fish & Chips\u2019 Guide'), '<p>Body</p>');
+});
+
+test('stripDuplicateTitle leaves unrelated headings alone', () => {
+  const html = '<h2>Related</h2><h3>Another article</h3>';
+  assert.equal(stripDuplicateTitleHtml(html, 'The actual title'), html);
+});
+
+test('stripDuplicateTitle removes only the first matching heading', () => {
+  const html = '<h3 id="first">Same</h3><h3 id="second">Same</h3>';
+  assert.equal(stripDuplicateTitleHtml(html, 'Same'), '<h3 id="second">Same</h3>');
+});
+
+test('stripDuplicateTitle is a no-op without a title', () => {
+  const html = '<h1>Title</h1>';
+  assert.equal(stripDuplicateTitleHtml(html, ''), html);
+});
+
+test('stripDuplicateTitleFromText removes the title from an excerpt', () => {
+  const title = 'Samsung Galaxy A08: HP Terjangkau dengan Baterai 6.000 mAh';
+  const excerpt = '&mdash; \n\t Gadget \n\t ' + title + ' \n\t Simak promo Samsung Galaxy A08&hellip;';
+  const result = stripDuplicateTitleFromText(excerpt, title);
+
+  assert.equal(result, 'Gadget Simak promo Samsung Galaxy A08\u2026');
+});
+
+test('stripDuplicateTitleFromText leaves a distant title alone', () => {
+  const title = 'Repeated';
+  const text = 'x'.repeat(250) + ' ' + title;
+  assert.equal(stripDuplicateTitleFromText(text, title), text);
+});
+
+test('stripDuplicateTitleFromText is a no-op without a match', () => {
+  assert.equal(stripDuplicateTitleFromText('Some excerpt', 'Another title'), 'Some excerpt');
+});
+
+test('entity decoding is single-pass and does not double-unescape', () => {
+  assert.equal(stripDuplicateTitleHtml('<h1>A &lt; B</h1><p>Body</p>', 'A < B'), '<p>Body</p>');
+  assert.equal(
+    stripDuplicateTitleHtml('<h1>A &amp;lt; B</h1><p>Body</p>', 'A < B'),
+    '<h1>A &amp;lt; B</h1><p>Body</p>',
+  );
+});
+
+test('stripDuplicateTitle decodes common named entities', () => {
+  assert.equal(stripDuplicateTitleHtml('<h1>Caf&eacute;</h1><p>Body</p>', 'Caf\u00e9'), '<p>Body</p>');
+});
+
+test('stripDuplicateTitle ignores a title heading far down the article', () => {
+  const html = '<p>' + 'x'.repeat(2100) + '</p><h1>Title</h1>';
+  assert.equal(stripDuplicateTitleHtml(html, 'Title'), html);
+});
+
+test('stripDuplicateTitle tolerates invalid numeric entities', () => {
+  const html = '<h1>&#xD800;</h1><p>Body</p>';
+  assert.equal(stripDuplicateTitleHtml(html, 'Title'), html);
+});
+
+test('stripDuplicateTitleFromText keeps escaped markup escaped', () => {
+  const result = stripDuplicateTitleFromText('&lt;script&gt; Title', 'Title');
+  assert.equal(result, '&lt;script&gt;');
+  assert.equal(result.includes('<script>'), false);
+});
+
+test('stripDuplicateTitleFromText tolerates invalid numeric entities', () => {
+  assert.equal(stripDuplicateTitleFromText('&#xD800; excerpt', 'Title'), '&#xD800; excerpt');
+});
+
+test('stripDuplicateTitleFromText does not remove a title inside a word', () => {
+  const text = 'SAID the model';
+  assert.equal(stripDuplicateTitleFromText(text, 'AI'), text);
+});
+
+test('stripDuplicateTitleFromText normalises curly quotes', () => {
+  const title = 'Reader\u2019s guide';
+  const text = '&mdash; Notes Reader\u2019s guide Body';
+  assert.equal(stripDuplicateTitleFromText(text, title), 'Notes Body');
+});
+
+test('stripDuplicateTitleHtml normalises curly quotes', () => {
+  assert.equal(
+    stripDuplicateTitleHtml('<h1>Reader\u2019s guide</h1><p>Body</p>', "Reader's guide"),
+    '<p>Body</p>',
   );
 });

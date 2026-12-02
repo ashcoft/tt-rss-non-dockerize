@@ -41,6 +41,141 @@ const ALLOWED_EMBED_HOSTS = new Set([
 const SRC_ATTR = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const IMG_TAG = /<img\b[^>]*>/gi;
 const IFRAME_TAG = /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>|<iframe\b[^>]*\/?>/gi;
+const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
+
+const entityChar = (code: number): string =>
+  Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    ? String.fromCodePoint(code)
+    : '\uFFFD';
+
+// `lt`/`gt` are deliberately absent: preview text keeps escaped markup
+// escaped so DOMPurify still treats it as text.
+const NAMED_ENTITIES = new Map<string, string>([
+  ['amp', '&'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['nbsp', ' '],
+  ['lsquo', "'"],
+  ['rsquo', "'"],
+  ['ldquo', '"'],
+  ['rdquo', '"'],
+  ['mdash', '\u2014'],
+  ['ndash', '\u2013'],
+  ['hellip', '\u2026'],
+  ['agrave', '\u00e0'],
+  ['aacute', '\u00e1'],
+  ['acirc', '\u00e2'],
+  ['atilde', '\u00e3'],
+  ['auml', '\u00e4'],
+  ['aring', '\u00e5'],
+  ['aelig', '\u00e6'],
+  ['ccedil', '\u00e7'],
+  ['egrave', '\u00e8'],
+  ['eacute', '\u00e9'],
+  ['ecirc', '\u00ea'],
+  ['euml', '\u00eb'],
+  ['igrave', '\u00ec'],
+  ['iacute', '\u00ed'],
+  ['icirc', '\u00ee'],
+  ['iuml', '\u00ef'],
+  ['ntilde', '\u00f1'],
+  ['ograve', '\u00f2'],
+  ['oacute', '\u00f3'],
+  ['ocirc', '\u00f4'],
+  ['otilde', '\u00f5'],
+  ['ouml', '\u00f6'],
+  ['oslash', '\u00f8'],
+  ['ugrave', '\u00f9'],
+  ['uacute', '\u00fa'],
+  ['ucirc', '\u00fb'],
+  ['uuml', '\u00fc'],
+  ['yacute', '\u00fd'],
+  ['yuml', '\u00ff'],
+  ['szlig', '\u00df'],
+]);
+
+const MARKUP_ENTITIES = new Map<string, string>([['lt', '<'], ['gt', '>']]);
+const ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]+));/gi;
+
+// Decode every entity in one pass. Sequential `replace` calls would turn
+// `&amp;lt;` into `<`, which is both wrong and a double-unescape hazard.
+const decodeEntities = (value: string, markup: boolean): string =>
+  value.replace(
+    ENTITY,
+    (match: string, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
+      if (hex !== undefined) return entityChar(parseInt(hex, 16));
+      if (dec !== undefined) return entityChar(Number(dec));
+      const key = (name || '').toLowerCase();
+      const decoded = NAMED_ENTITIES.get(key) ?? (markup ? MARKUP_ENTITIES.get(key) : undefined);
+      return decoded ?? match;
+    }
+  );
+
+const normalizeHeadingText = (source: string): string =>
+  decodeEntities(source, true)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/** Only a leading duplicate is safe to remove; later headings are content. */
+const MAX_TITLE_HEADING_OFFSET = 2000;
+/** The title in a preview is preceded by at most a short category label. */
+const MAX_TITLE_PREVIEW_OFFSET = 80;
+
+/**
+ * Drop the first heading that repeats the article title. Feeds often begin the
+ * body with the title as an `<h1>`/`<h3>`, which the reader already shows above
+ * the content.
+ */
+export const stripDuplicateTitleHtml = (source: string, title: string): string => {
+  const wanted = normalizeHeadingText(title);
+  if (!source || !wanted) return source;
+
+  HEADING_TAG.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = HEADING_TAG.exec(source)) !== null) {
+    if (match.index > MAX_TITLE_HEADING_OFFSET) break;
+    const headingText = DOMPurify.sanitize(match[2], { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+    if (normalizeHeadingText(headingText) !== wanted) continue;
+    return source.slice(0, match.index) + source.slice(match.index + match[0].length);
+  }
+
+  return source;
+};
+
+/**
+ * Remove a repeated title from a plain-text excerpt. Feeds that start their
+ * body with the headline make the collapsed preview begin with the same words
+ * already shown as the row title.
+ */
+export const stripDuplicateTitleFromText = (text: string, title: string): string => {
+  const wanted = normalizeHeadingText(title);
+  if (!text || !wanted) return text;
+
+  const normalized = decodeEntities(text, false)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const index = normalized.toLowerCase().indexOf(wanted);
+  if (index === -1 || index > MAX_TITLE_PREVIEW_OFFSET) return text;
+
+  const wordChar = /[\p{L}\p{N}_]/u;
+  if (wordChar.test(normalized[index - 1] ?? '') || wordChar.test(normalized[index + wanted.length] ?? '')) {
+    return text;
+  }
+
+  const before = normalized.slice(0, index).replace(/[\s\u2014\u2013\-:|]+$/u, '');
+  const after = normalized.slice(index + wanted.length).replace(/^[\s\u2014\u2013\-:|]+/u, '');
+
+  return [before, after]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/^[\s\u2014\u2013\-:|]+/u, '');
+};
 
 const extractSrc = (tag: string): string => {
   const match = SRC_ATTR.exec(tag);

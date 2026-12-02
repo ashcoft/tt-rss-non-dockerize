@@ -30,6 +30,11 @@
         </v-list-item>
       </v-list-group>
 
+      <div v-if="loadingFeeds && categories.length === 0" class="feed-tree-loading" role="status">
+        <v-progress-linear class="feed-tree-progress" indeterminate color="primary" />
+        <span>Loading feeds…</span>
+      </div>
+
       <!-- Labels -->
       <v-list-group value="labels" v-if="filteredLabels.length > 0">
         <template #activator="{ props }">
@@ -342,6 +347,8 @@ interface Props {
   sortByUnread?: boolean;
   /** Feed currently loading headlines, shown with a spinner. */
   loadingFeedId?: number | null;
+  /** The feed tree is still loading; show a hint instead of an empty sidebar. */
+  loadingFeeds?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -353,7 +360,8 @@ const props = withDefaults(defineProps<Props>(), {
   specialAuxCounters: () => ({}),
   hideReadShowsSpecial: true,
   sortByUnread: false,
-  loadingFeedId: null
+  loadingFeedId: null,
+  loadingFeeds: false
 });
 
 const emit = defineEmits<{
@@ -574,6 +582,20 @@ const handleSelect = (index: string) => {
   flex: 0 0 auto;
   padding: 2px 8px;
 }
+
+.feed-tree-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  color: rgb(var(--v-theme-on-background) / 75%);
+  font-size: 0.8125rem;
+}
+
+.feed-tree-progress {
+  flex: 1;
+}
+
 
 .feed-list {
   flex: 1;

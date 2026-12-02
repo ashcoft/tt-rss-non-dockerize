@@ -10,48 +10,49 @@ import { createPinia } from 'pinia';
 import { createVuetify } from 'vuetify';
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
+import './styles/reader.css';
 import App from './App.vue';
 import { api } from './api/client';
 
 // Create Pinia state management
 const pinia = createPinia();
 
-// Feedly is this fork's default theme. The light palette follows the Feedly
-// theme's base colours; the night variant mirrors feedly_night.css.
+// Feedly is this fork's default theme. Each palette mirrors a Feedly CSS
+// variant so Vuetify surfaces do not paint over the theme's background. The
+// `_auto` variants are resolved at runtime from `prefers-color-scheme`.
+const baseColors = {
+  primary: '#3399cc',
+  secondary: '#66bb55',
+  error: '#dd4455',
+  info: '#3399cc',
+  success: '#66bb55',
+  warning: '#ee8844',
+};
+
+const lightPalette = (background: string, surface: string, onBackground = '#333333', onSurface = '#222222') => ({
+  dark: false,
+  colors: { ...baseColors, background, surface, 'on-background': onBackground, 'on-surface': onSurface },
+});
+
+const darkPalette = (background: string, surface: string, onBackground = '#e0e0e0', onSurface = '#eeeeee') => ({
+  dark: true,
+  colors: { ...baseColors, background, surface, 'on-background': onBackground, 'on-surface': onSurface },
+});
+
 const vuetify = createVuetify({
   theme: {
     defaultTheme: 'feedly',
     themes: {
-      feedly: {
-        dark: false,
-        colors: {
-          background: '#f4f4f4',
-          surface: '#ffffff',
-          primary: '#3399cc',
-          secondary: '#66bb55',
-          error: '#dd4455',
-          info: '#3399cc',
-          success: '#66bb55',
-          warning: '#ee8844',
-          'on-background': '#333333',
-          'on-surface': '#222222',
-        },
-      },
-      feedlyNight: {
-        dark: true,
-        colors: {
-          background: '#303030',
-          surface: '#3a3a3a',
-          primary: '#3399cc',
-          secondary: '#66bb55',
-          error: '#dd4455',
-          info: '#3399cc',
-          success: '#66bb55',
-          warning: '#ee8844',
-          'on-background': '#dddddd',
-          'on-surface': '#eeeeee',
-        },
-      },
+      light: lightPalette('#f4f4f4', '#ffffff'),
+      night: darkPalette('#303030', '#3a3a3a'),
+      feedly: lightPalette('#ffffff', '#ffffff'),
+      feedlyNight: darkPalette('#111111', '#171717'),
+      feedlySepia: lightPalette('#fdf9ed', '#fffdf5', '#2b2b2b', '#1f1f1f'),
+      feedlySepiaNight: darkPalette('#121921', '#18222c', '#e6e6e6'),
+      feedlyHighContrast: lightPalette('#ffffff', '#ffffff', '#000000', '#000000'),
+      feedlyHighContrastNight: darkPalette('#000000', '#0a0a0a', '#ffffff', '#ffffff'),
+      feedlySepiaContrast: lightPalette('#fdf9ed', '#fffdf5', '#000000', '#000000'),
+      feedlySepiaContrastNight: darkPalette('#191310', '#221a16', '#ffffff', '#ffffff'),
     },
   },
 });
