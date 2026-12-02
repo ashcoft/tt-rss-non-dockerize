@@ -74,6 +74,7 @@ export interface Article {
   enclosuresCanInline?: boolean;
   enclosuresInlineTextOnly?: boolean;
   enclosuresMediaDisabled?: boolean;
+  enclosuresAlwaysDisplay?: boolean;
   image_preview?: string;
   feed_bg_color?: string;
 }

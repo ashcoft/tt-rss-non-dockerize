@@ -373,6 +373,7 @@ const sanitizedContent = computed(() =>
         :attachments="attachments"
         :content-has-images="contentHasImages"
         :can-inline-media="canInlineMedia"
+        :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
       />
 
       <!-- Score, note and tags, compacted to the legacy post footer. -->
@@ -464,6 +465,7 @@ const sanitizedContent = computed(() =>
             :attachments="attachments"
             :content-has-images="contentHasImages"
             :can-inline-media="canInlineMedia"
+            :always-display-enclosures="article.enclosuresAlwaysDisplay === true"
           />
         </v-card-text>
       </v-card>

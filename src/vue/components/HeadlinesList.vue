@@ -942,7 +942,10 @@ const onContentClick = (event: MouseEvent, headline: Headline) => {
   if (
     target instanceof HTMLElement &&
     target.closest('a, button, summary, video, audio, iframe, input, select, textarea, label, details, [contenteditable="true"]')
-  ) return;
+  ) {
+    event.stopPropagation();
+    return;
+  }
   if (window.getSelection()?.toString()) return;
   event.stopPropagation();
   openOriginal(headline);

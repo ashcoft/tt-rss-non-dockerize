@@ -303,7 +303,7 @@ class Article extends Handler_Protected {
 
 	/**
 	 * @param int $id article id
-	 * @return array{formatted: string, entries: array<int, array<string, mixed>>, preview_entries: array<int, array<string, mixed>>, can_inline: bool, inline_text_only: bool, media_disabled: bool}
+	 * @return array{formatted: string, entries: array<int, array<string, mixed>>, preview_entries: array<int, array<string, mixed>>, can_inline: bool, inline_text_only: bool, media_disabled: bool, always_display_enclosures: bool}
 	 */
 	static function _format_enclosures(int $id, bool $always_display_enclosures, string $article_content, bool $hide_images = false): array {
 		$enclosures = self::_get_enclosures($id, with_original_url: true);
@@ -332,13 +332,25 @@ class Article extends Handler_Protected {
 			$enclosures_formatted, $enclosures, $id, $always_display_enclosures, $article_content, $hide_images);
 
 		if (!empty($enclosures_formatted)) {
+			$entries = array_map(function (array $enc): array {
+				$source_url = $enc['original_url'] ?? $enc['content_url'];
+				$video_id = self::get_youtube_id($source_url);
+
+				if ($video_id !== false) {
+					$enc['youtube_id'] = $video_id;
+				}
+
+				unset($enc['original_url']);
+
+				return $enc;
+			}, $enclosures);
+
 			return array_merge([
 				'formatted' => $enclosures_formatted,
-				'entries' => [],
-				'preview_entries' => []
+				'entries' => $entries,
+				'preview_entries' => $entries
 			], self::get_enclosure_flags($always_display_enclosures, $article_content, $hide_images));
 		}
-
 		$rv = array_merge([
 			'formatted' => '',
 			'entries' => []
@@ -370,32 +382,7 @@ class Article extends Handler_Protected {
 
 				$enc['original_url'] = $source_url;
 
-				$source_host = strtolower((string) parse_url($source_url, PHP_URL_HOST));
-				$source_path = (string) parse_url($source_url, PHP_URL_PATH);
-				$source_query = (string) parse_url($source_url, PHP_URL_QUERY);
-				$video_id = false;
-
-				if (in_array($source_host, [
-						'youtube.com', 'www.youtube.com', 'm.youtube.com',
-						'youtube-nocookie.com', 'www.youtube-nocookie.com',
-				], true) === true) {
-					$params = [];
-					parse_str($source_query, $params);
-
-					if (is_string($params['v'] ?? null) === true && preg_match('/^[\w-]{11}\z/', $params['v']) === 1) {
-						$video_id = $params['v'];
-					} elseif (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})#', $source_path, $matches) === 1) {
-						$video_id = $matches[1];
-					}
-				} elseif ($source_host === 'youtu.be') {
-					if (preg_match('#^/([\w-]{11})#', $source_path, $matches) === 1) {
-						$video_id = $matches[1];
-					}
-				} elseif (preg_match('#^(?:i\d?\.ytimg\.com|img\.youtube\.com)$#i', $source_host) === 1) {
-					if (preg_match('#^/vi/([\w-]{11})/#', $source_path, $matches) === 1) {
-						$video_id = $matches[1];
-					}
-				}
+				$video_id = self::get_youtube_id($source_url);
 
 				if ($video_id !== false) {
 					$enc['youtube_id'] = $video_id;
@@ -426,7 +413,50 @@ class Article extends Handler_Protected {
 	}
 
 	/**
-	 * @return array{can_inline: bool, inline_text_only: bool, media_disabled: bool}
+	 * @return false|string
+	 */
+	public static function get_youtube_id(string $url): false|string {
+		$host = strtolower((string) parse_url($url, PHP_URL_HOST));
+		$path = (string) parse_url($url, PHP_URL_PATH);
+		$query = (string) parse_url($url, PHP_URL_QUERY);
+
+		if (in_array($host, [
+			'youtube.com', 'www.youtube.com', 'm.youtube.com',
+			'youtube-nocookie.com', 'www.youtube-nocookie.com',
+		], true) === true) {
+			$params = [];
+			parse_str($query, $params);
+
+			if (is_string($params['v'] ?? null) === true && preg_match('/^[\w-]{11}\z/', $params['v']) === 1) {
+				return $params['v'];
+			}
+
+			if (preg_match('#^/(?:v|embed|shorts)/([\w-]{11})(?:$|[/?#])#', $path, $matches) === 1) {
+				return $matches[1];
+			}
+
+			return false;
+		}
+
+		if ($host === 'youtu.be') {
+			if (preg_match('#^/([\w-]{11})(?:$|[/?#])#', $path, $matches) === 1) {
+				return $matches[1];
+			}
+
+			return false;
+		}
+
+		if (preg_match('#^(?:i\d?\.ytimg\.com|img\.youtube\.com)$#i', $host) === 1) {
+			if (preg_match('#^/vi/([\w-]{11})/#', $path, $matches) === 1) {
+				return $matches[1];
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @return array{can_inline: bool, inline_text_only: bool, media_disabled: bool, always_display_enclosures: bool}
 	 */
 	public static function get_enclosure_flags(bool $always_display_enclosures, string $article_content, bool $hide_images): array {
 		$can_inline = isset($_SESSION["uid"]) &&
@@ -441,6 +471,7 @@ class Article extends Handler_Protected {
 				!empty($_SESSION["bw_limit"]) ||
 				(bool) Prefs::get(Prefs::STRIP_IMAGES, $_SESSION["uid"], $_SESSION["profile"] ?? null) ||
 				$hide_images,
+			'always_display_enclosures' => $always_display_enclosures,
 		];
 	}
 

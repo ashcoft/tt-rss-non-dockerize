@@ -16,7 +16,7 @@
       <audio v-else-if="enc.content_type.startsWith('audio/') && canInlineMedia" :src="enc.content_url" controls />
       <video v-else-if="enc.content_type.startsWith('video/') && canInlineMedia" :src="enc.content_url" controls />
       <img
-        v-else-if="enc.isImage && !contentHasImages && canInlineMedia"
+        v-else-if="enc.isImage && canInlineMedia && (!contentHasImages || alwaysDisplayEnclosures)"
         :src="enc.content_url"
         class="attachment-image"
         :alt="enc.title"
@@ -36,6 +36,7 @@ defineProps<{
   attachments: ArticleAttachment[];
   contentHasImages: boolean;
   canInlineMedia: boolean;
+  alwaysDisplayEnclosures?: boolean;
 }>();
 </script>
 
