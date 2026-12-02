@@ -63,6 +63,7 @@ test('youtubeVideoId recognises watch, short, embed and thumbnail URLs', () => {
 
 test('isAllowedEmbedUrl only accepts known video hosts', () => {
   assert.equal(isAllowedEmbedUrl('https://www.youtube.com/embed/abc'), true);
+  assert.equal(isAllowedEmbedUrl('https://m.youtube.com/embed/abc'), true);
   assert.equal(isAllowedEmbedUrl('https://player.vimeo.com/video/123'), true);
   assert.equal(isAllowedEmbedUrl('https://evil.example/embed/abc'), false);
   assert.equal(isAllowedEmbedUrl('javascript:alert(1)'), false);

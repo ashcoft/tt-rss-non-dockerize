@@ -125,6 +125,9 @@ function compileComponent(relativePath) {
       return { useFeedsStore: () => ({ feeds: [], categories: [] }) };
     }
     // Sibling dialogs import each other; compile them on demand.
+    if (id === './ArticleAttachments') {
+      return { default: defineComponent({ setup: () => () => h('div') }) };
+    }
     if (id.endsWith('.vue')) {
       const name = id.replace(/^\.\//, '');
       return { default: compileComponent(`../../src/vue/components/dialogs/${name}`) };

@@ -30,6 +30,7 @@ const ALLOWED_ATTR = [
 const ALLOWED_EMBED_HOSTS = new Set([
   'youtube.com',
   'www.youtube.com',
+  'm.youtube.com',
   'youtube-nocookie.com',
   'www.youtube-nocookie.com',
   'youtu.be',

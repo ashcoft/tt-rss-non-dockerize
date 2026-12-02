@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { Article } from '@/types';
+import type { Article, ArticleAttachment } from '@/types';
 import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
@@ -9,6 +9,7 @@ import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtu
 import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
+import ArticleAttachments from './ArticleAttachments.vue';
 
 const props = defineProps<{
   article: Article;
@@ -135,16 +136,7 @@ const canInlineMedia = computed(() => articleCanInlineMedia(props.article));
 const attachments = computed(() => {
   const seenVideos = new Set<string>();
   const seenImages = new Set<string>();
-  const result: Array<{
-    content_url: string;
-    content_type: string;
-    title: string;
-    duration: string;
-    width: number;
-    height: number;
-    youtubeId: string | null;
-    isImage: boolean;
-  }> = [];
+  const result: ArticleAttachment[] = [];
 
   for (const enc of props.article.enclosures ?? []) {
     const youtubeId = enc.youtube_id || youtubeVideoId(enc.content_url);
@@ -374,35 +366,11 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
         <div class="content-inner" v-html="sanitizedContent"></div>
       </div>
 
-      <!-- Attachments (enclosures): playable media inline, others linked. -->
-      <div v-if="attachments.length > 0" class="article-attachments">
-        <h3>Attachments</h3>
-        <div v-for="(enc, index) in attachments" :key="index" class="attachment">
-          <div v-if="enc.youtubeId && canInlineMedia" class="embed-responsive">
-            <iframe
-              :src="`https://www.youtube-nocookie.com/embed/${enc.youtubeId}`"
-              title="YouTube video player"
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowfullscreen
-              referrerpolicy="strict-origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-            ></iframe>
-          </div>
-          <audio v-else-if="enc.content_type.startsWith('audio/') && canInlineMedia" :src="enc.content_url" controls />
-          <video v-else-if="enc.content_type.startsWith('video/') && canInlineMedia" :src="enc.content_url" controls />
-          <img
-            v-else-if="enc.isImage && !contentHasImages && canInlineMedia"
-            :src="enc.content_url"
-            class="attachment-image"
-            alt=""
-            loading="lazy"
-          />
-          <a v-else :href="enc.content_url" target="_blank" rel="noopener noreferrer">
-            {{ enc.title || enc.content_url }}
-          </a>
-        </div>
-      </div>
+      <ArticleAttachments
+        :attachments="attachments"
+        :content-has-images="contentHasImages"
+        :can-inline-media="canInlineMedia"
+      />
 
       <!-- Score, note and tags, compacted to the legacy post footer. -->
       <div class="article-tools">
@@ -481,7 +449,19 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
             <span>{{ article.feed_title }}</span>
             <time>{{ article.updated_long || article.updated }}</time>
           </div>
+          <img
+            v-if="articlePreviewImage"
+            :src="articlePreviewImage"
+            class="article-preview-image"
+            alt=""
+            loading="lazy"
+          />
           <div class="content-inner" v-html="sanitizedContent"></div>
+          <ArticleAttachments
+            :attachments="attachments"
+            :content-has-images="contentHasImages"
+            :can-inline-media="canInlineMedia"
+          />
         </v-card-text>
       </v-card>
     </v-dialog>
@@ -606,8 +586,7 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
   cursor: pointer;
 }
 
-.article-preview-image,
-.attachment-image {
+.article-preview-image {
   display: block;
   width: auto;
   max-width: 100%;
@@ -617,13 +596,10 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
 }
 
 .article-body :deep(video),
-.article-body :deep(iframe),
-.attachment video,
-.attachment audio {
+.article-body :deep(iframe) {
   max-width: 100%;
 }
 
-.embed-responsive,
 .article-body :deep(.embed-responsive) {
   position: relative;
   width: 100%;
@@ -631,35 +607,12 @@ const sanitizedContent = computed(() => sanitizeArticleHtml(props.article.conten
   margin: 8px 0;
 }
 
-.embed-responsive iframe,
 .article-body :deep(.embed-responsive iframe) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border: 0;
-}
-
-.article-body :deep(a) {
-  color: rgb(var(--v-theme-primary));
-}
-
-.article-attachments {
-  padding: 0 16px;
-}
-
-.article-attachments h3 {
-  margin: 0 0 6px;
-  font-size: 0.95rem;
-}
-
-.attachment {
-  margin-bottom: 6px;
-}
-
-.attachment audio,
-.attachment video {
-  max-width: 100%;
 }
 
 .article-tools {

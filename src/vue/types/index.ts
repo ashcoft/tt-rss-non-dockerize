@@ -92,6 +92,17 @@ export interface Headline {
   pluginButtons?: Array<{ plugin: string; method: string; icon: string; title: string }>;
 }
 
+export interface ArticleAttachment {
+  content_url: string;
+  content_type: string;
+  title: string;
+  duration: string;
+  width: number;
+  height: number;
+  youtubeId: string | null;
+  isImage: boolean;
+}
+
 export interface Article {
   id: number;
   guid: string;
