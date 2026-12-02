@@ -102,7 +102,7 @@ export function useSmoothProgress(
       stop();
     }
   };
-  reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
+  reducedMotionQuery?.addEventListener('change', onReducedMotionChange);
 
   const tick = (time: number): void => {
     value.value = interpolateProgress(from, to, time - startedAt, activeDuration, easing);
@@ -142,7 +142,7 @@ export function useSmoothProgress(
 
   const cleanup = (): void => {
     stop();
-    reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
+    reducedMotionQuery?.removeEventListener('change', onReducedMotionChange);
   };
 
   watch(target, animateTo);
