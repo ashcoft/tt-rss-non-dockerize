@@ -40,6 +40,7 @@
           :hide-read-shows-special="feedsStore.hideReadShowsSpecial"
           :sort-by-unread="feedsStore.feedsSortByUnread"
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
+          :loading-feeds="feedsStore.loading"
           @select="handleFeedSelect"
           @feed-action="handleFeedAction"
           @reorder="handleFeedReorder"
@@ -631,9 +632,39 @@ const clearErrors = () => {
 // Theme toggle (Phase 5: light/dark support)
 let themeChosenByUser = false;
 
+const NIGHT_THEME: Record<string, string> = {
+  feedly: 'feedlyNight',
+  feedlySepia: 'feedlySepiaNight',
+  feedlyHighContrast: 'feedlyHighContrastNight',
+  feedlySepiaContrast: 'feedlySepiaContrastNight',
+};
+
+const LIGHT_THEME = Object.fromEntries(
+  Object.entries(NIGHT_THEME).map(([light, night]) => [night, light])
+);
+
+const prefersDark = (): boolean =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+
+/** Pick the Vuetify palette that belongs to the selected Feedly CSS variant. */
+const vuetifyThemeFor = (theme: string): string => {
+  const name = theme.toLowerCase();
+  const dark = /(night|dark)/.test(name) || (name.includes('auto') && prefersDark());
+  const suffix = dark ? 'Night' : '';
+
+  if (name.includes('high-contrast')) {
+    return name.includes('sepia') ? `feedlySepiaContrast${suffix}` : `feedlyHighContrast${suffix}`;
+  }
+  if (name.includes('sepia')) return `feedlySepia${suffix}`;
+  return `feedly${suffix}`;
+};
+
 const toggleTheme = () => {
   themeChosenByUser = true;
-  theme.global.name.value = theme.global.current.value.dark ? 'feedly' : 'feedlyNight';
+  const current = theme.global.name.value;
+  theme.global.name.value = theme.global.current.value.dark
+    ? LIGHT_THEME[current] ?? 'feedly'
+    : NIGHT_THEME[current] ?? 'feedlyNight';
 };
 
 /** Match the Vuetify palette to a night/light USER_CSS_THEME. */
@@ -641,9 +672,7 @@ const applyThemePalette = () => {
   // Do not overwrite an explicit toggle while the initial preferences load.
   if (themeChosenByUser) return;
 
-  theme.global.name.value = /(night|dark)/i.test(feedsStore.currentTheme)
-    ? 'feedlyNight'
-    : 'feedly';
+  theme.global.name.value = vuetifyThemeFor(feedsStore.currentTheme);
 };
 
 // Polling (Phase 5: real-time updates)

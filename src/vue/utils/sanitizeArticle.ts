@@ -41,6 +41,68 @@ const ALLOWED_EMBED_HOSTS = new Set([
 const SRC_ATTR = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const IMG_TAG = /<img\b[^>]*>/gi;
 const IFRAME_TAG = /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>|<iframe\b[^>]*\/?>/gi;
+const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
+const HTML_TAG = /<[^>]*>/g;
+
+const entityChar = (code: number): string =>
+  Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+
+const decodeEntities = (value: string): string =>
+  value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => entityChar(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => entityChar(Number(code)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&lsquo;|&rsquo;/gi, "'")
+    .replace(/&ldquo;|&rdquo;/gi, '"')
+    .replace(/&mdash;/gi, '\u2014')
+    .replace(/&ndash;/gi, '\u2013')
+    .replace(/&hellip;/gi, '\u2026');
+
+const normalizeHeadingText = (value: string): string =>
+  decodeEntities(value.replace(HTML_TAG, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Drop the first heading that repeats the article title. Feeds often begin the
+ * body with the title as an `<h1>`/`<h3>`, which the reader already shows above
+ * the content.
+ */
+export const stripDuplicateTitle = (html: string, title: string): string => {
+  const wanted = normalizeHeadingText(title ?? '');
+  if (!html || !wanted) return html;
+
+  HEADING_TAG.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = HEADING_TAG.exec(html)) !== null) {
+    if (normalizeHeadingText(match[2]) !== wanted) continue;
+    return html.slice(0, match.index) + html.slice(match.index + match[0].length);
+  }
+
+  return html;
+};
+
+/**
+ * Remove a repeated title from a plain-text excerpt. Feeds that start their
+ * body with the headline make the collapsed preview begin with the same words
+ * already shown as the row title.
+ */
+export const stripDuplicateTitleFromText = (text: string, title: string): string => {
+  const wanted = normalizeHeadingText(title ?? '');
+  if (!text || !wanted) return text;
+
+  const normalized = decodeEntities(text).replace(/\s+/g, ' ').trim();
+  const index = normalized.toLowerCase().indexOf(wanted);
+  if (index === -1 || index > 200) return text;
+
+  const before = normalized.slice(0, index).replace(/[\s\u2014\u2013\-:|]+$/u, '');
+  const after = normalized.slice(index + wanted.length).replace(/^[\s\u2014\u2013\-:|]+/u, '');
+
+  return [before, after].filter(Boolean).join(' ');
+};
 
 const extractSrc = (tag: string): string => {
   const match = SRC_ATTR.exec(tag);

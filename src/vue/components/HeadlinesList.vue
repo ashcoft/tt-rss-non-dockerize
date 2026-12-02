@@ -195,7 +195,7 @@
                 <span
                   v-if="headline.excerpt && !isExpanded(headline) && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
+                  v-html="sanitizePreview(headline)"
                 ></span>
               </span>
 
@@ -362,7 +362,7 @@
                 <span
                   v-if="headline.excerpt && showPreview !== false"
                   class="preview headline-preview"
-                  v-html="sanitize(headline.excerpt, mediaDisabled(headline))"
+                  v-html="sanitizePreview(headline)"
                 ></span>
               </span>
             </div>
@@ -476,7 +476,7 @@
             <div
               class="content-inner cdm-content-inner"
               :lang="headline.lang || 'en'"
-              v-html="sanitize(headline.content, mediaDisabled(headline))"
+              v-html="sanitizeContent(headline)"
             ></div>
           </div>
 
@@ -583,7 +583,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitle, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
@@ -1017,6 +1017,10 @@ const formatDate = (updated: string): string => updated;
 // Combined mode renders article HTML inline; sanitize it client-side, matching
 // ArticleView (content is also sanitized server-side).
 const sanitize = sanitizeArticleHtml;
+const sanitizeContent = (headline: Headline): string =>
+  sanitize(stripDuplicateTitle(headline.content, headline.title), mediaDisabled(headline));
+const sanitizePreview = (headline: Headline): string =>
+  sanitize(stripDuplicateTitleFromText(headline.excerpt, headline.title), mediaDisabled(headline));
 </script>
 
 <style scoped>
@@ -1556,6 +1560,7 @@ const sanitize = sanitizeArticleHtml;
 .headlines-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  align-items: start;
   gap: 12px;
   padding: 12px;
 }
