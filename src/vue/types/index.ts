@@ -84,6 +84,8 @@ export interface Headline {
   enclosuresCanInline?: boolean;
   /** Whether only text enclosures may be inlined (Do not embed media). */
   enclosuresInlineTextOnly?: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled?: boolean;
   /** Plugin-provided buttons rendered on the left of the row. */
   pluginLeftButtons?: Array<{ plugin: string; method: string; icon: string; title: string }>;
   /** Plugin-provided article buttons (from HOOK_ARTICLE_BUTTON). */
@@ -126,6 +128,8 @@ export interface Article {
   enclosuresCanInline?: boolean;
   /** Whether only text enclosures may be inlined (Do not embed media). */
   enclosuresInlineTextOnly?: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled?: boolean;
   /** Thumbnail URL shown as a preview in combined mode, if any. */
   image_preview?: string;
   /** The feed's background colour, used to tint its label in combined mode. */

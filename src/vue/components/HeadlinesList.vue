@@ -959,6 +959,10 @@ const contentHasImage = (headline: Headline): boolean => contentHasAnyImage(head
 const canInlineMedia = (headline: Headline): boolean =>
   headline.enclosuresCanInline !== false && !headline.enclosuresInlineTextOnly;
 
+/** Whether the reader's settings disable media entirely. */
+const mediaDisabled = (headline: Headline): boolean =>
+  headline.enclosuresMediaDisabled === true;
+
 /** YouTube ids for a headline's video enclosures, without duplicates. */
 const headlineYoutubeEmbeds = (headline: Headline): string[] => {
   if (!canInlineMedia(headline)) return [];
@@ -988,7 +992,7 @@ const previewIsEmbeddedVideo = (headline: Headline): boolean => {
  * does not already include it. An inline YouTube player replaces its poster. */
 const showImagePreview = (headline: Headline): boolean =>
   Boolean(headline.image_preview) &&
-  canInlineMedia(headline) &&
+  !mediaDisabled(headline) &&
   !(isExpanded(headline) && headlineYoutubeEmbeds(headline).length > 0) &&
   !(isExpanded(headline) && previewIsEmbeddedVideo(headline)) &&
   (!isExpanded(headline) || !contentHasImage(headline));

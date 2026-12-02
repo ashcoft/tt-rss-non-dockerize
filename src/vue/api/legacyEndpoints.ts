@@ -101,6 +101,8 @@ export interface AdaptedHeadline {
   enclosuresCanInline: boolean;
   /** Whether only text enclosures may be inlined (Do not embed media). */
   enclosuresInlineTextOnly: boolean;
+  /** Whether the reader's settings disable media entirely. */
+  enclosuresMediaDisabled: boolean;
   /** The feed's background colour, used to tint its label in combined mode. */
   feed_bg_color: string;
   /** Plugin-provided article buttons (parsed from the backend's HTML). */
@@ -581,6 +583,7 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
       ? true
       : asBoolean(enclosuresObject.can_inline),
     enclosuresInlineTextOnly: asBoolean(enclosuresObject.inline_text_only),
+    enclosuresMediaDisabled: asBoolean(enclosuresObject.media_disabled),
     feed_bg_color: asString(line.feed_bg_color),
     pluginButtons: adaptPluginButtons(asString(line.buttons)),
     pluginLeftButtons: adaptPluginButtons(asString(line.buttons_left)),
