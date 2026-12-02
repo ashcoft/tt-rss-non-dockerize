@@ -46,7 +46,7 @@ const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
 const entityChar = (code: number): string =>
   Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
     ? String.fromCodePoint(code)
-    : '';
+    : '\uFFFD';
 
 // `lt`/`gt` are deliberately absent: preview text keeps escaped markup
 // escaped so DOMPurify still treats it as text.
@@ -112,7 +112,12 @@ const decodeEntities = (value: string, markup: boolean): string =>
   );
 
 const normalizeHeadingText = (source: string): string =>
-  decodeEntities(source, true).replace(/\s+/g, ' ').trim().toLowerCase();
+  decodeEntities(source, true)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 
 /** Only a leading duplicate is safe to remove; later headings are content. */
 const MAX_TITLE_HEADING_OFFSET = 2000;
@@ -150,14 +155,26 @@ export const stripDuplicateTitleFromText = (text: string, title: string): string
   const wanted = normalizeHeadingText(title);
   if (!text || !wanted) return text;
 
-  const normalized = decodeEntities(text, false).replace(/\s+/g, ' ').trim();
+  const normalized = decodeEntities(text, false)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
   const index = normalized.toLowerCase().indexOf(wanted);
   if (index === -1 || index > MAX_TITLE_PREVIEW_OFFSET) return text;
+
+  const wordChar = /[\p{L}\p{N}_]/u;
+  if (wordChar.test(normalized[index - 1] ?? '') || wordChar.test(normalized[index + wanted.length] ?? '')) {
+    return text;
+  }
 
   const before = normalized.slice(0, index).replace(/[\s\u2014\u2013\-:|]+$/u, '');
   const after = normalized.slice(index + wanted.length).replace(/^[\s\u2014\u2013\-:|]+/u, '');
 
-  return [before, after].filter(Boolean).join(' ');
+  return [before, after]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/^[\s\u2014\u2013\-:|]+/u, '');
 };
 
 const extractSrc = (tag: string): string => {

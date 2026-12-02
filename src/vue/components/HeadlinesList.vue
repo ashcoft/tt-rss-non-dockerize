@@ -1052,8 +1052,13 @@ const formatDate = (updated: string): string => updated;
 const sanitize = sanitizeArticleHtml;
 const sanitizeContent = (headline: Headline): string =>
   sanitize(stripDuplicateTitleHtml(headline.content, headline.title), mediaDisabled(headline));
-const sanitizePreview = (headline: Headline): string =>
-  sanitize(stripDuplicateTitleFromText(headline.excerpt, headline.title), mediaDisabled(headline));
+const sanitizePreview = (headline: Headline): string => {
+  const source = headline.excerpt;
+  const stripped = /<[a-z][^>]*>/i.test(source)
+    ? stripDuplicateTitleHtml(source, headline.title)
+    : stripDuplicateTitleFromText(source, headline.title);
+  return sanitize(stripped, mediaDisabled(headline));
+};
 </script>
 
 <style scoped>

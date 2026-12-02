@@ -7,6 +7,7 @@
  * changes the reading font, size and colour, and they keep a comfortable
  * minimum size when a custom theme omits the variables.
  */
+/* Doubling the id matches the Feedly theme's specificity. */
 #content-wrap#content-wrap :where(.post .content, .content-inner) {
   font-family: var(--fonts-content, var(--fonts-ui, inherit));
   font-size: max(var(--font-size-post, 16px), 16px);
@@ -30,7 +31,8 @@
   max-width: calc(var(--font-size-post, 16px) * var(--reading-width, 45));
 }
 
-/* The app shell should show the theme's own background, not a Vuetify grey. */
-.v-application {
-  background: transparent !important;
+/* The app shell should show the theme's own background, not a Vuetify grey.
+   Doubling the class beats Vuetify's own `.v-application` rule. */
+.v-application.v-application {
+  background: transparent;
 }

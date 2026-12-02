@@ -258,3 +258,21 @@ test('stripDuplicateTitleFromText keeps escaped markup escaped', () => {
 test('stripDuplicateTitleFromText tolerates invalid numeric entities', () => {
   assert.equal(stripDuplicateTitleFromText('&#xD800; excerpt', 'Title'), '&#xD800; excerpt');
 });
+
+test('stripDuplicateTitleFromText does not remove a title inside a word', () => {
+  const text = 'SAID the model';
+  assert.equal(stripDuplicateTitleFromText(text, 'AI'), text);
+});
+
+test('stripDuplicateTitleFromText normalises curly quotes', () => {
+  const title = 'Reader\u2019s guide';
+  const text = '&mdash; Notes Reader\u2019s guide Body';
+  assert.equal(stripDuplicateTitleFromText(text, title), 'Notes Body');
+});
+
+test('stripDuplicateTitleHtml normalises curly quotes', () => {
+  assert.equal(
+    stripDuplicateTitleHtml('<h1>Reader\u2019s guide</h1><p>Body</p>', "Reader's guide"),
+    '<p>Body</p>',
+  );
+});
