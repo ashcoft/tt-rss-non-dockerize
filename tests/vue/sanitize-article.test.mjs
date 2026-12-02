@@ -19,10 +19,12 @@ function loadModule() {
 
   const module = { exports: {} };
   const domPurify = {
-    sanitize: (html, config) =>
-      config && Array.isArray(config.ALLOWED_TAGS) && config.ALLOWED_TAGS.length === 0
-        ? html.replace(/<[^>]*>/g, ' ')
-        : html,
+    sanitize: (html, config) => {
+      const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+      return config && Array.isArray(config.ALLOWED_TAGS) && config.ALLOWED_TAGS.length === 0
+        ? withoutComments.replace(/<[^>]*>/g, ' ')
+        : withoutComments;
+    },
   };
   const localRequire = (id) => {
     if (id === 'dompurify') {

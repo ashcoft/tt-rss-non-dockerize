@@ -41,7 +41,6 @@ const ALLOWED_EMBED_HOSTS = new Set([
 const SRC_ATTR = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const IMG_TAG = /<img\b[^>]*>/gi;
 const IFRAME_TAG = /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>|<iframe\b[^>]*\/?>/gi;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
 const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
 
 const entityChar = (code: number): string =>
@@ -294,7 +293,7 @@ export const youtubeVideoId = (url: string): string | null => {
 export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   if (!id) return false;
 
-  const visible = html.replace(HTML_COMMENT, '');
+  const visible = DOMPurify.sanitize(html, { ALLOWED_TAGS: ['iframe'], ALLOWED_ATTR: ['src'] });
   return (visible.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
 };
 
