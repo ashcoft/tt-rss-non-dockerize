@@ -113,7 +113,7 @@ const decodeEntities = (value: string, markup: boolean): string =>
   );
 
 const normalizeHeadingText = (source: string): string =>
-  decodeEntities(source.replace(HTML_TAG, ' '), true).replace(/\s+/g, ' ').trim().toLowerCase();
+  decodeEntities(source, true).replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Only a leading duplicate is safe to remove; later headings are content. */
 const MAX_TITLE_HEADING_OFFSET = 2000;
@@ -134,7 +134,7 @@ export const stripDuplicateTitleHtml = (source: string, title: string): string =
 
   while ((match = HEADING_TAG.exec(source)) !== null) {
     if (match.index > MAX_TITLE_HEADING_OFFSET) break;
-    if (normalizeHeadingText(match[2]) !== wanted) continue;
+    if (normalizeHeadingText(match[2].replace(HTML_TAG, ' ')) !== wanted) continue;
     return source.slice(0, match.index) + source.slice(match.index + match[0].length);
   }
 
