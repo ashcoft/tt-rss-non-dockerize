@@ -293,52 +293,82 @@ const decodeAttribute = (value: string): string =>
   value.replace(/&amp;/gi, '&').replace(/&#0*38;/g, '&').replace(/&#x0*26;/gi, '&');
 
 let lastIframeHtml = '';
-let lastIframeSources: string[] = [];
+let lastIframeVideoIds: string[] = [];
 
 /**
- * Iframe `src` values that would survive the sanitizer. Comments are skipped
- * with a small scanner so a commented-out player does not suppress the real
- * enclosure; the last article is memoized because both the preview check and
- * the enclosure list ask for the same content.
+ * True when the article body contains a YouTube iframe that the sanitizer will
+ * keep. Comments are skipped with a small scanner so a commented-out player
+ * does not suppress the real enclosure; the last article is memoized because
+ * both the preview check and the enclosure list ask for the same content.
  */
-const visibleIframeSourcesHtml = (sourceHtml: string): string[] => {
-  if (sourceHtml === lastIframeHtml) return lastIframeSources;
+export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
+  if (!id) return false;
+  if (html === lastIframeHtml) return lastIframeVideoIds.includes(id);
 
-  const lowerSource = sourceHtml.toLowerCase();
-  const sources: string[] = [];
+  const lower = html.toLowerCase();
+  const videoIds: string[] = [];
   let index = 0;
 
-  while (index < sourceHtml.length) {
-    const comment = lowerSource.indexOf('<!--', index);
-    const iframe = lowerSource.indexOf('<iframe', index);
+  while (index < lower.length) {
+    if (lower.charCodeAt(index) !== 60) {
+      index++;
+      continue;
+    }
 
-    if (comment !== -1 && (iframe === -1 || comment < iframe)) {
-      const end = lowerSource.indexOf('-->', comment + 4);
-      if (end === -1) break;
+    // Skip <!-- ... --> so a commented-out player is not counted.
+    if (
+      lower.charCodeAt(index + 1) === 33 &&
+      lower.charCodeAt(index + 2) === 45 &&
+      lower.charCodeAt(index + 3) === 45
+    ) {
+      let end = index + 4;
+      while (
+        end < lower.length &&
+        !(
+          lower.charCodeAt(end) === 45 &&
+          lower.charCodeAt(end + 1) === 45 &&
+          lower.charCodeAt(end + 2) === 62
+        )
+      ) {
+        end++;
+      }
+      if (end >= lower.length) break;
       index = end + 3;
       continue;
     }
 
-    if (iframe === -1) break;
+    const tagName = '<iframe';
+    let isIframe = true;
+    for (let i = 0; i < tagName.length; i++) {
+      if (lower.charCodeAt(index + i) !== tagName.charCodeAt(i)) {
+        isIframe = false;
+        break;
+      }
+    }
+    if (!isIframe) {
+      index++;
+      continue;
+    }
 
-    const end = lowerSource.indexOf('>', iframe + 7);
-    if (end === -1) break;
+    let end = index + tagName.length;
+    while (end < lower.length && lower.charCodeAt(end) !== 62) end++;
+    if (end >= lower.length) break;
 
-    const src = extractSrc(sourceHtml.slice(iframe, end + 1));
-    if (src) sources.push(decodeAttribute(src));
+    let tag = '';
+    for (let i = index; i <= end; i++) tag += html[i];
+
+    const src = decodeAttribute(extractSrc(tag));
+    if (src && isAllowedEmbedUrl(src)) {
+      const videoId = youtubeVideoId(src);
+      if (videoId) videoIds.push(videoId);
+    }
+
     index = end + 1;
   }
 
-  lastIframeHtml = sourceHtml;
-  lastIframeSources = sources;
-  return sources;
-};
-
-export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
-  if (!id) return false;
-  return visibleIframeSourcesHtml(html).some(
-    (src) => isAllowedEmbedUrl(src) && youtubeVideoId(src) === id
-  );
+  lastIframeHtml = html;
+  lastIframeVideoIds = videoIds;
+  return videoIds.includes(id);
 };
 
 /**
