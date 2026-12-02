@@ -99,7 +99,7 @@
           :data-orig-feed-id="headline.feed_id"
           :data-orig-feed-title="headline.feed_title"
           :data-score="headline.score"
-          @click="selectHeadline(headline)"
+          @click="onRowClick($event, headline)"
           @contextmenu.prevent="contextMenuId = headline.id"
         >
           <v-menu
@@ -189,7 +189,7 @@
                   class="title hl-title-link"
                   :href="headline.link"
                   :title="headline.title"
-                  @click.prevent.stop="selectHeadline(headline)"
+                  @click.stop="onTitleClick($event, headline)"
                 >{{ headline.title }}</a>
                 <span v-if="headline.author" class="author headline-author">{{ headline.author }}</span>
                 <span
@@ -229,6 +229,15 @@
               </span>
 
               <div class="right hl-right">
+                <button
+                  v-if="combined && isExpanded(headline) && !cdmExpanded"
+                  type="button"
+                  class="hl-icon"
+                  title="Close article"
+                  @click.stop="emit('action', headline, 'collapse')"
+                >
+                  <v-icon size="16">mdi-close</v-icon>
+                </button>
                 <v-icon
                   class="icon-score"
                   :icon="headline.score > 0 ? 'mdi-trending-up' : headline.score < 0 ? 'mdi-trending-down' : 'mdi-trending-neutral'"
@@ -356,7 +365,7 @@
                   class="title hl-title-link"
                   :href="headline.link"
                   :title="headline.title"
-                  @click.prevent.stop="selectHeadline(headline)"
+                  @click.stop="onTitleClick($event, headline)"
                 >{{ headline.title }}</a>
                 <span v-if="headline.author" class="author headline-author">{{ headline.author }}</span>
                 <span
@@ -596,6 +605,8 @@ const props = defineProps<{
   hasMore?: boolean;
   /** Id of the headline under the keyboard cursor, highlighted in the list. */
   activeId?: number | null;
+  /** Id of the article open in the reading pane (three-pane layout). */
+  selectedId?: number | null;
   /** Combined mode: render each article's content inline instead of a panel. */
   combined?: boolean;
   /** Grid: tile the inline articles on wide screens (only meaningful with combined). */
@@ -620,6 +631,8 @@ const props = defineProps<{
   iconsUrl?: string;
   /** True when the list mixes several feeds. */
   isVfeed?: boolean;
+  /** Changes when the list is replaced (feed, category or search). */
+  viewKey?: string;
 }>();
 
 const emit = defineEmits<{
@@ -834,6 +847,37 @@ onMounted(() => {
   observeStickyRows();
 });
 
+/**
+ * A new feed/category/search replaces the rows but keeps the scroll container
+ * position. Without rewinding it, the new top rows sit above the viewport and
+ * read-on-scroll marks them read immediately, even though nobody scrolled.
+ */
+const resetForNewView = async () => {
+  if (listRef.value) listRef.value.scrollTop = 0;
+
+  pendingCatchup.clear();
+  swipedIds.value = new Set();
+  observedRows = new WeakSet<Element>();
+  observedSticky = new WeakSet<Element>();
+  autoCatchupObserver?.disconnect();
+  autoCatchupObserver = null;
+  stickyHeaderObserver?.disconnect();
+  stickyContentObserver?.disconnect();
+  stickyHeaderObserver = null;
+  stickyContentObserver = null;
+
+  await nextTick();
+  observeAutoCatchupRows();
+  observeStickyRows();
+};
+
+watch(
+  () => props.viewKey,
+  () => {
+    void resetForNewView();
+  }
+);
+
 watch(
   () => [props.headlines.length, props.combined, props.autoCatchup, props.cdmExpanded] as const,
   () => {
@@ -889,6 +933,24 @@ const sanitizedPluginHtml = computed(() =>
   pluginDialog.value ? DOMPurify.sanitize(pluginDialog.value.html) : ''
 );
 
+function runClientPluginButton(
+  plugin: string,
+  method: string,
+  id: number
+): boolean {
+  const namespace = (window as unknown as {
+    Plugins?: Record<string, Record<string, unknown>>;
+  }).Plugins?.[plugin];
+  const handler = namespace?.[method];
+
+  if (typeof handler === 'function') {
+    (handler as (value: number) => void).call(namespace, id);
+    return true;
+  }
+
+  return false;
+}
+
 async function runPluginLeftButton(
   headline: Headline,
   button: { plugin: string; method: string; title: string }
@@ -897,6 +959,8 @@ async function runPluginLeftButton(
     emit('action', headline, 'toggle_full_text');
     return;
   }
+
+  if (runClientPluginButton(button.plugin, button.method, headline.id)) return;
 
   pluginBusy.value = true;
   try {
@@ -981,6 +1045,12 @@ const onContentClick = (event: MouseEvent, headline: Headline) => {
   }
   if (window.getSelection()?.toString()) return;
   event.stopPropagation();
+
+  const pluginClick = pluginHeadlinesClick();
+  if (pluginClick) {
+    if (pluginClick(event, headline.id, true) !== true) return;
+  }
+
   openOriginal(headline);
 };
 
@@ -1022,6 +1092,8 @@ watch(
   () => props.activeId,
   async (id) => {
     if (!id || !props.combined || props.cdmExpanded) return;
+    const legacyHeadlines = (window as unknown as { Headlines?: { default_move_on_expand?: boolean } }).Headlines;
+    if (legacyHeadlines?.default_move_on_expand === false) return;
     await nextTick();
     const container = listRef.value;
     const row = container?.querySelector<HTMLElement>(`[data-headline-id="${id}"]`);
@@ -1037,6 +1109,50 @@ watch(
 /** Clicking a row selects it; App marks it read and moves the cursor. */
 const selectHeadline = (headline: Headline) => {
   emit('select', headline);
+};
+
+/** Legacy plugin override installed by hl_legacy/article_headline_toggle. */
+const pluginHeadlinesClick = (): ((event: MouseEvent, id: number, inBody?: boolean) => unknown) | null => {
+  const click = (window as unknown as {
+    Headlines?: { click?: ((event: MouseEvent, id: number, inBody?: boolean) => unknown) & { __vueDefault?: boolean } };
+  }).Headlines?.click;
+
+  return typeof click === 'function' && !click.__vueDefault && !click.__vueStub ? click : null;
+};
+
+const onRowClick = (event: MouseEvent, headline: Headline) => {
+  const pluginClick = pluginHeadlinesClick();
+  if (pluginClick) {
+    pluginClick(event, headline.id, false);
+    return;
+  }
+  selectHeadline(headline);
+};
+
+/**
+ * A title click opens the article the first time. Clicking the title of an
+ * already expanded/selected article opens the original page instead, so the
+ * link never becomes a dead click in combined mode.
+ */
+const onTitleClick = (event: MouseEvent, headline: Headline) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return;
+  }
+
+  const pluginClick = pluginHeadlinesClick();
+  if (pluginClick) {
+    if (pluginClick(event, headline.id, false) !== true) event.preventDefault();
+    return;
+  }
+
+  event.preventDefault();
+
+  if (isExpanded(headline) || (!props.combined && headline.id === props.selectedId)) {
+    openOriginal(headline);
+    return;
+  }
+
+  selectHeadline(headline);
 };
 
 const openOriginal = (headline: Headline) => {

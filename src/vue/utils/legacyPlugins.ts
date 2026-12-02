@@ -22,6 +22,22 @@ interface Bridge {
   isCombined: () => boolean;
   selectArticle: (id: number) => void;
   notify: (text: string, type?: 'info' | 'error') => void;
+  /** Open an article on its original site. */
+  openArticle?: (id: number) => void;
+  /** Collapse the expanded article in combined mode. */
+  collapseArticle?: () => void;
+  /** Id of the article currently expanded/selected. */
+  getActive?: () => number | null;
+  /** Ids checked for bulk actions. */
+  getSelectedIds?: () => number[];
+  /** Mark one article read (`read = true`) or unread. */
+  toggleUnread?: (id: number, read: boolean) => void;
+  /** Select a feed/category, used by App.Hash.set(). */
+  selectFeed?: (feedId: number, isCat: boolean) => void;
+  /** Current feed hash, used by App.Hash.get(). */
+  getHash?: () => Record<string, string>;
+  /** Open the article search dialog. */
+  openSearch?: () => void;
 }
 
 type AnyRecord = Record<string, unknown>;
@@ -123,21 +139,52 @@ export function installLegacyPluginBridge(next: Bridge): void {
     method,
     ...params,
   });
-  app.updateTitle = () => {};
+  app.updateTitle = (title?: string) => {
+    if (typeof title === 'string' && title !== '') document.title = title;
+  };
   app.dialogOf = dialogOf;
+  app.Hash = {
+    set: (hash: Record<string, string | number>) => {
+      const feedId = Number(hash.f);
+      if (Number.isFinite(feedId)) bridge?.selectFeed?.(feedId, String(hash.c) === '1');
+    },
+    get: () => bridge?.getHash?.() ?? {},
+  };
 
   const headlines = legacyNamespace('Headlines');
   headlines.headlines = headlines.headlines ?? {};
-  headlines.click = (_event: Event, id: number) => {
+  const defaultClick = (_event: Event, id: number) => {
     bridge?.selectArticle(Number(id));
     return false;
   };
+  // HeadlinesList only delegates to a plugin override; this marker keeps the
+  // built-in behaviour from being mistaken for one.
+  (defaultClick as unknown as { __vueDefault: boolean }).__vueDefault = true;
+  const currentClick = headlines.click as ({ __vueStub?: boolean } | undefined);
+  if (typeof headlines.click !== 'function' || currentClick?.__vueStub === true) {
+    headlines.click = defaultClick;
+  }
+  headlines.getSelected = () => bridge?.getSelectedIds?.() ?? [];
+  headlines.toggleUnread = (id: number, mode: number) => {
+    bridge?.toggleUnread?.(Number(id), mode === 0);
+  };
+  headlines.default_move_on_expand = headlines.default_move_on_expand ?? true;
 
   const feeds = legacyNamespace('Feeds');
   feeds.getUnread = (id: number) => unreadByFeed.get(Number(id)) ?? 0;
+  feeds.search = () => bridge?.openSearch?.();
+  feeds.open = (params: { feed?: number; is_cat?: boolean }) => {
+    if (typeof params.feed === 'number') bridge?.selectFeed?.(params.feed, params.is_cat === true);
+  };
 
   const article = legacyNamespace('Article');
   article.cdmMoveToId = () => {};
+  article.getActive = () => bridge?.getActive?.() ?? null;
+  article.setActive = (id: number) => bridge?.selectArticle(Number(id));
+  article.cdmUnsetActive = () => bridge?.collapseArticle?.();
+  article.openInNewWindow = (id: number) => bridge?.openArticle?.(Number(id));
+  article.view = (id: number) => bridge?.selectArticle(Number(id));
+  article.close = () => bridge?.collapseArticle?.();
 
   Object.assign(legacyNamespace('Notify'), {
     progress: (text: string) => bridge?.notify(text),
@@ -150,10 +197,16 @@ export function installLegacyPluginBridge(next: Bridge): void {
   Object.assign(legacyNamespace('xhr'), {
     json: (url: string, params: AnyRecord, callback: (data: unknown) => void) => {
       const op = typeof params.op === 'string' ? params.op : 'PluginHandler';
-      const method = typeof params.method === 'string' ? params.method : 'index';
+      const method =
+        typeof params.plugin_method === 'string'
+          ? params.plugin_method
+          : typeof params.method === 'string'
+            ? params.method
+            : 'index';
       const rest: AnyRecord = { ...params };
       delete rest.op;
       delete rest.method;
+      delete rest.plugin_method;
 
       void legacyBackend
         .call(op, method, rest as LegacyParams)
@@ -169,9 +222,13 @@ export function syncLegacyInitParams(params: AnyRecord): void {
 }
 
 /** Keep `App.global_unread` and `Feeds.getUnread()` in step with the counters. */
-export function syncLegacyCounters(unread: Record<number, number>, globalUnread: number): void {
+export function syncLegacyCounters(
+  unread: Record<number, number>,
+  globalUnread: number,
+  special: Record<number, number> = {}
+): void {
   unreadByFeed.clear();
-  for (const [id, value] of Object.entries(unread)) {
+  for (const [id, value] of Object.entries({ ...unread, ...special })) {
     unreadByFeed.set(Number(id), Number(value));
   }
   legacyApp().global_unread = globalUnread;

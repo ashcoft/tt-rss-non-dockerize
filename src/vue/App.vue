@@ -71,6 +71,7 @@
           <Toolbar
             :feed-info="feedsStore.currentFeed"
             :feed-error="headlinesStore.feedError"
+            :icons-url="feedsStore.iconsUrl"
             :model-view-mode="headlinesStore.viewMode"
             :model-order-by="headlinesStore.orderBy"
             :plugin-main-html="pluginMainHtml"
@@ -108,7 +109,7 @@
           >
             <div v-if="updateUrl">
               A newer release <strong>{{ latestVersion }}</strong> is available.
-              <a :href="updateUrl" target="_blank" rel="noopener noreferrer">View release</a>
+              <a href="#" @click.prevent="openSystemUpdates">View release</a>
             </div>
             <div v-if="pluginUpdateNames.length > 0">
               {{ pluginUpdateNames.length }} local plugin update{{ pluginUpdateNames.length === 1 ? '' : 's' }} available.
@@ -150,6 +151,7 @@
             :loading-more="headlinesStore.loadingMore"
             :has-more="headlinesStore.hasMore"
             :active-id="headlinesStore.cursorId"
+            :selected-id="headlinesStore.selectedArticle?.id ?? null"
             :combined="feedsStore.combinedMode"
             :grid="feedsStore.gridEnabled"
             :show-preview="feedsStore.showContentPreview"
@@ -162,6 +164,7 @@
             :first-id-changed="headlinesStore.firstIdChanged"
             :icons-url="feedsStore.iconsUrl"
             :is-vfeed="headlinesStore.isVfeed"
+            :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
             @select="handleHeadlineSelect"
@@ -749,6 +752,8 @@ const stopPolling = () => {
 const DEFAULT_FEED_ID = FEED_FRESH;
 
 const parseFeedHash = (): { feedId: number; isCat: boolean } | null => {
+  if ((window as unknown as { __ttrss_no_url_hashes?: boolean }).__ttrss_no_url_hashes) return null;
+
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const raw = params.get('f');
   if (raw === null) return null;
@@ -760,6 +765,8 @@ const parseFeedHash = (): { feedId: number; isCat: boolean } | null => {
 };
 
 const syncFeedHash = (feedId: number | string, isCat: boolean) => {
+  if ((window as unknown as { __ttrss_no_url_hashes?: boolean }).__ttrss_no_url_hashes) return;
+
   const hash = `#f=${feedId}&c=${isCat ? 1 : 0}`;
   if (window.location.hash !== hash) {
     window.history.replaceState(null, '', hash);
@@ -1078,6 +1085,10 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
       await feedsStore.catchupFeed(headline.feed_id, false);
       await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat);
       break;
+    case 'collapse':
+      headlinesStore.setCursor(null);
+      headlinesStore.clearSelection();
+      break;
     case 'toggle_full_text':
       try {
         await headlinesStore.toggleFullText(headline.id);
@@ -1332,6 +1343,12 @@ const openSystemLog = () => {
   prefsOpen.value = true;
 };
 
+/** Open the System tab, which hosts the core update panel. */
+const openSystemUpdates = () => {
+  prefsTab.value = 'updates';
+  prefsOpen.value = true;
+};
+
 /** Open the Preferences → Plugins tab, where local plugin updates live. */
 const openPluginUpdates = () => {
   prefsTab.value = 'plugins';
@@ -1421,6 +1438,7 @@ const handlePluginSelectAction = (value: string) => {
 };
 
 /** Dispatch a toolbar action (refresh, catchup, search, view mode, sort). */
+// eslint-disable-next-line complexity
 const handleToolbarAction = async (action: string, payload?: string | number | object) => {
   const feedId = feedsStore.currentFeedId;
   const isCat = feedsStore.currentIsCat;
@@ -1552,6 +1570,9 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
     case 'pluginUpdates':
       openPluginUpdates();
       break;
+    case 'updates':
+      openSystemUpdates();
+      break;
     case 'checkUpdates':
       await loadUpdates(true, true);
       break;
@@ -1574,6 +1595,7 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
 // cursor, o/Enter opens, r toggles read, s stars, f publishes, g then u
 // refreshes the current feed.
 /** Dispatch a legacy hotkey action. */
+// eslint-disable-next-line complexity
 const handleHotkey = (action: string): void => {
   const cursor = headlinesStore.cursorHeadline;
   const currentFeed = feedsStore.currentFeedId ?? FEED_ALL;
@@ -1832,6 +1854,39 @@ watch(
   }
 );
 
+/** Plugin markup asks for a feed action with data attributes (no inline JS). */
+const onDocumentClick = (event: MouseEvent) => {
+  const similar = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-check-url]');
+  if (similar) {
+    const showSimilar = (window as unknown as {
+      Plugins?: { Af_Img_Phash?: { showSimilar?: (element: HTMLElement) => void } };
+    }).Plugins?.Af_Img_Phash?.showSimilar;
+
+    if (typeof showSimilar === 'function') {
+      event.preventDefault();
+      showSimilar(similar);
+      return;
+    }
+  }
+
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-feed-open], [data-feed-edit]');
+  if (!target) return;
+
+  const raw = target.getAttribute('data-feed-open') ?? target.getAttribute('data-feed-edit');
+  if (raw === null || raw.trim() === '') return;
+
+  const feedId = Number(raw);
+  if (!Number.isFinite(feedId) || feedId <= 0) return;
+
+  event.preventDefault();
+
+  if (target.hasAttribute('data-feed-open')) {
+    void handleFeedSelect(feedId, false);
+  } else {
+    openFeedsDialog('edit', feedId);
+  }
+};
+
 // Lifecycle
 onMounted(async () => {
   narrowQuery.addEventListener('change', onNarrowChange);
@@ -1851,6 +1906,27 @@ onMounted(async () => {
         const headline = headlinesStore.headlines.find((row) => row.id === Number(id));
         if (headline) void handleHeadlineSelect(headline);
       },
+      openArticle: (id) => {
+        const headline = headlinesStore.headlines.find((row) => row.id === Number(id));
+        if (headline) window.open(headline.link, '_blank', 'noopener,noreferrer');
+      },
+      collapseArticle: () => {
+        headlinesStore.setCursor(null);
+        headlinesStore.clearSelection();
+      },
+      getActive: () => headlinesStore.cursorId,
+      getSelectedIds: () => [...headlinesStore.selectedHeadlineIds],
+      toggleUnread: (id, read) => {
+        void (read ? headlinesStore.markAsRead([id]) : headlinesStore.markAsUnread([id]));
+      },
+      selectFeed: (feedId, isCat) => {
+        void handleFeedSelect(feedId, isCat);
+      },
+      getHash: () => {
+        const parsed = parseFeedHash();
+        return parsed ? { f: String(parsed.feedId), c: parsed.isCat ? '1' : '0' } : {};
+      },
+      openSearch: () => openArticleSearch(),
       notify: (text, type) => showMessage(text, type === 'error' ? 'error' : 'info'),
     });
 
@@ -1874,6 +1950,7 @@ onMounted(async () => {
 
   window.addEventListener('popstate', onOverlayPopState);
   window.addEventListener('resize', onWindowResize);
+  document.addEventListener('click', onDocumentClick);
   // The handles announce the measured size until one is stored.
   await nextTick();
   measurePanes();
@@ -1886,6 +1963,7 @@ onUnmounted(() => {
   stopPolling();
   window.removeEventListener('popstate', onOverlayPopState);
   window.removeEventListener('resize', onWindowResize);
+  document.removeEventListener('click', onDocumentClick);
 });
 </script>
 

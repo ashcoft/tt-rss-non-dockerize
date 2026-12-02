@@ -1,8 +1,19 @@
 <template>
   <div class="toolbar">
     <div class="toolbar-left">
-      <v-icon v-if="feedInfo" icon="mdi-rss" size="18" class="feed-icon" />
-      <span v-if="feedInfo" class="toolbar-feed-title">{{ feedInfo.title }}</span>
+      <template v-if="feedInfo">
+        <img
+          v-if="showFeedIcon"
+          :src="feedIconUrl"
+          class="feed-icon"
+          width="18"
+          height="18"
+          alt=""
+          @error="iconFailed = true"
+        />
+        <v-icon v-else icon="mdi-rss" size="18" class="feed-icon" />
+        <span class="toolbar-feed-title">{{ feedInfo.title }}</span>
+      </template>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected
       </span>
@@ -71,11 +82,10 @@
 
       <a
         v-if="updateUrl"
-        :href="updateUrl"
-        target="_blank"
-        rel="noopener noreferrer"
+        href="#"
         class="update-link"
         title="A newer release is available"
+        @click.prevent="handleAction('updates')"
       >
         <v-icon icon="mdi-new-releases" color="primary" />
       </a>
@@ -231,6 +241,8 @@ interface Props {
   customSortMap?: Record<string, string>;
   /** Link to a newer core release, when one is available. */
   updateUrl?: string;
+  /** Base URL of public.php, used to stream feed icons. */
+  iconsUrl?: string;
   /** True when one or more local plugins have updates. */
   pluginUpdates?: boolean;
   /** CDM_EXPANDED: every combined row is expanded. */
@@ -263,6 +275,7 @@ const props = withDefaults(defineProps<Props>(), {
   pluginHeadlineHtml: '',
   customSortMap: () => ({}),
   updateUrl: '',
+  iconsUrl: '/public.php',
   pluginUpdates: false,
   cdmExpanded: true,
   selectedCount: 0,
@@ -286,6 +299,29 @@ const emit = defineEmits<{
 // understands; arbitrary values are silently ignored by the backend.
 const viewMode = ref(props.modelViewMode);
 const sortBy = ref(props.modelOrderBy);
+const iconFailed = ref(false);
+
+/** Real feed favicon when the feed has one; categories and virtual feeds use the glyph. */
+const showFeedIcon = computed(
+  () =>
+    props.feedInfo !== null &&
+    'feed_url' in props.feedInfo &&
+    props.feedInfo.id > 0 &&
+    props.feedInfo.has_icon !== false &&
+    props.iconsUrl !== '' &&
+    !iconFailed.value
+);
+
+const feedIconUrl = computed(() =>
+  props.feedInfo !== null ? `${props.iconsUrl}?op=feed_icon&id=${props.feedInfo.id}` : ''
+);
+
+watch(
+  () => props.feedInfo?.id,
+  () => {
+    iconFailed.value = false;
+  }
+);
 
 // Startup applies the legacy default view/sort after the first render, so the
 // local selects must follow the props instead of only initialising from them.

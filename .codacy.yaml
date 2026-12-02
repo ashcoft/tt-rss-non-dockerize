@@ -1,0 +1,34 @@
+---
+# Vendored upstream plugins and the inherited legacy client are not part of
+# this fork's first-party gate. Core code is covered by PHPStan, ESLint,
+# PHPUnit and CodeQL.
+exclude_paths:
+  - "plugins/"
+  - "plugins//"
+  - "plugins/**"
+  - "js/"
+  - "vendor/"
+  - "node_modules/"
+  - "dist/"
+  - "tests_functional/"
+
+engines:
+  phpcs:
+    exclude_paths: &plugin_excludes
+      - "plugins/"
+      - "plugins//"
+      - "plugins/**"
+  opengrep:
+    exclude_paths: *plugin_excludes
+  trivy:
+    exclude_paths: *plugin_excludes
+  shellcheck:
+    exclude_paths: *plugin_excludes
+  tsqllint:
+    exclude_paths: *plugin_excludes
+  sqlint:
+    exclude_paths: *plugin_excludes
+  duplication:
+    exclude_paths: *plugin_excludes
+  metric:
+    exclude_paths: *plugin_excludes

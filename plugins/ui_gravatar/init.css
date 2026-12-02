@@ -1,0 +1,5 @@
+body.ttrss_main .toolbar-menu-button .userpic-gravatar {
+    width : 21px;
+    height : 21px;
+    border-radius: 50%;
+}

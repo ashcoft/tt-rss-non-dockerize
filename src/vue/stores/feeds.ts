@@ -255,7 +255,8 @@ export const useFeedsStore = defineStore('feeds', () => {
 
       syncLegacyCounters(
         Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-        globalUnread
+        globalUnread,
+        specialCounters.value
       );
       runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
     } catch (err) {

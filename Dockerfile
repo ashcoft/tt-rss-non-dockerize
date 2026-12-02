@@ -13,6 +13,20 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN pnpm run build
 
+# Plugin PHP dependencies (each plugin owns its composer.json).
+FROM composer:2 AS plugin-vendor
+
+WORKDIR /src
+
+COPY plugins ./plugins
+
+RUN for dir in plugins/*/; do \
+        if [ -f "${dir}composer.json" ]; then \
+            composer install --working-dir="$dir" --no-dev --no-interaction \
+                --no-progress --prefer-dist --no-scripts --ignore-platform-reqs || exit 1; \
+        fi; \
+    done
+
 # PHP dependencies (vendor/ is not committed).
 FROM composer:2 AS vendor
 
@@ -40,6 +54,7 @@ WORKDIR /var/www/html
 COPY --from=vendor /src/vendor ./vendor
 COPY . .
 COPY --from=assets /src/dist ./dist
+COPY --from=plugin-vendor /src/plugins ./plugins
 
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-tt-rss.conf

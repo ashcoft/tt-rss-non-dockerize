@@ -1,9 +1,11 @@
 <template>
   <div
     v-if="sanitizedHtml"
+    ref="surfaceRef"
     class="plugin-surface"
     @click="onClick"
-    @submit.prevent="onSubmit"
+    @change="onChange"
+    @submit="onSubmit"
     v-html="sanitizedHtml"
   />
 
@@ -30,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import DOMPurify from 'dompurify';
 import api from '../api/client';
 import { preparePluginSurfaceHtml } from '../api/legacyEndpoints';
@@ -43,6 +45,7 @@ const props = defineProps<{
 }>();
 
 const rawHtml = ref(props.html ?? '');
+const surfaceRef = ref<HTMLElement | null>(null);
 const dialogOpen = ref(false);
 const dialogTitle = ref('');
 const dialogHtml = ref('');
@@ -64,6 +67,41 @@ watch(
     rawHtml.value = value ?? '';
   }
 );
+
+const PLUGIN_NAMESPACES = new Set(['App', 'Feeds', 'Article', 'Headlines', 'Plugins', 'Notify', 'xhr']);
+
+/** Resolve a dotted window path such as `Feeds.search` and call it. */
+function callPluginPath(path: string, element: HTMLElement): void {
+  const parts = path.split('.').filter(Boolean);
+  if (parts.length < 2 || !PLUGIN_NAMESPACES.has(parts[0])) return;
+
+  let scope: unknown = window;
+  for (const part of parts.slice(0, -1)) {
+    scope = (scope as Record<string, unknown> | undefined)?.[part];
+  }
+
+  const handler = (scope as Record<string, unknown> | undefined)?.[parts[parts.length - 1] ?? ''];
+  if (typeof handler === 'function') {
+    (handler as (value: HTMLElement) => void).call(scope, element);
+  }
+}
+
+/** Run `data-plugin-load` hooks once the plugin markup is in the DOM. */
+async function runLoadHandlers(): Promise<void> {
+  await nextTick();
+  const root = surfaceRef.value;
+  if (!root) return;
+
+  root.querySelectorAll<HTMLElement>('[data-plugin-load]').forEach((element) => {
+    if (element.dataset.pluginLoaded === '1') return;
+    element.dataset.pluginLoaded = '1';
+    callPluginPath(element.getAttribute('data-plugin-load') ?? '', element);
+  });
+}
+
+watch(sanitizedHtml, () => {
+  void runLoadHandlers();
+}, { immediate: true });
 
 watch(
   () => props.section,
@@ -90,24 +128,34 @@ function showResult(title: string, content: string): void {
   dialogOpen.value = true;
 }
 
+// eslint-disable-next-line complexity
 async function onSubmit(event: Event): Promise<void> {
   const form = event.target as HTMLFormElement | null;
   if (!form || form.tagName !== 'FORM') return;
 
-  event.preventDefault();
-
   const data = new FormData(form);
   const plugin = String(data.get('plugin') ?? '');
-  const method = String(data.get('method') ?? '');
+  const method = String(data.get('plugin_method') ?? data.get('method') ?? '');
+
+  // Forms that target public.php or another endpoint submit natively.
   if (!plugin || !method) {
-    snackbarText.value = 'This plugin form has no handler.';
-    snackbar.value = true;
+    const action = form.getAttribute('action') ?? '';
+    if (action !== '') {
+      const target = new URL(action, window.location.href);
+      if (target.origin !== window.location.origin) {
+        event.preventDefault();
+        snackbarText.value = 'Plugin form targets another origin.';
+        snackbar.value = true;
+      }
+    }
     return;
   }
 
+  event.preventDefault();
+
   const params: Record<string, string> = {};
   for (const [key, value] of data.entries()) {
-    if (key === 'op' || key === 'plugin' || key === 'method' || key === 'csrf_token') continue;
+    if (key === 'op' || key === 'plugin' || key === 'method' || key === 'plugin_method' || key === 'csrf_token') continue;
     params[key] = typeof value === 'string' ? value : value.name;
   }
 
@@ -119,6 +167,22 @@ async function onSubmit(event: Event): Promise<void> {
   }
 }
 
+/** Dispatch a plugin-declared change handler, e.g. the profile chooser. */
+function onChange(event: Event): void {
+  const source = event.target as HTMLElement | null;
+  const jsTarget = source?.closest<HTMLElement>('[data-plugin-js]');
+  if (jsTarget) {
+    event.preventDefault();
+    callPluginPath(jsTarget.getAttribute('data-plugin-js') ?? '', jsTarget);
+    return;
+  }
+
+  const target = source?.closest<HTMLElement>('[data-plugin-change]');
+  if (!target) return;
+
+  callPluginPath(target.getAttribute('data-plugin-change') ?? '', target);
+}
+
 async function onClick(event: MouseEvent): Promise<void> {
   const source = event.target as HTMLElement | null;
 
@@ -126,6 +190,13 @@ async function onClick(event: MouseEvent): Promise<void> {
   if (source?.closest('[data-dialog-close]')) {
     event.preventDefault();
     dialogOpen.value = false;
+    return;
+  }
+
+  const jsTarget = source?.closest<HTMLElement>('[data-plugin-js]');
+  if (jsTarget) {
+    event.preventDefault();
+    callPluginPath(jsTarget.getAttribute('data-plugin-js') ?? '', jsTarget);
     return;
   }
 

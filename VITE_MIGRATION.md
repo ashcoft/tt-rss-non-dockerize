@@ -6,6 +6,11 @@ The migration is complete: `index.php` and `prefs.php` serve the Vue 3 +
 Vuetify + Pinia app, the Dojo/Dijit stack and AMD modules are deleted, and
 every legacy `Pref_*` screen and bundled plugin UI surface has a Vue host.
 
+All plugin repositories published by the tt-rss project are vendored under
+`plugins/` and their UI is Vue-native: plugin JS uses `PluginHost` hooks and
+plain DOM, and plugin preference screens are ordinary HTML forms rendered by
+`PluginSurface`. No Dojo/Dijit/Dojox module is loaded.
+
 The reading flow (login, feed tree, headlines, search, view modes, sorting,
 article actions, tags, scoring, feed editing, feed-icon upload,
 feed/category reordering, labels and label colours), content filters

@@ -28,9 +28,12 @@
    }
 
    function pluginhandler_tags(\Plugin $plugin, string $method): string {
+      // `name="method"` is stripped by DOMPurify when the markup is rendered in
+      // the Vue plugin host (it would clobber HTMLFormElement.method), so the
+      // handler name travels in `plugin_method` instead.
       return hidden_tag("op", "PluginHandler") .
                hidden_tag("plugin", strtolower($plugin::class)) .
-               hidden_tag("method", $method);
+               hidden_tag("plugin_method", $method);
    }
 
 	/**

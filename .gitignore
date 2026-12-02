@@ -25,3 +25,6 @@
 /test-results
 /playwright-report
 /.playwright
+
+# Plugin Composer dependencies are installed at build time
+/plugins/*/vendor

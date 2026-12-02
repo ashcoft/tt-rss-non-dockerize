@@ -1,0 +1,19 @@
+{
+	 "minimum-stability": "dev",
+	 "prefer-stable": true,
+    "repositories": [
+        {
+	        "name": "fivefilters/readability.php",
+	        "type": "vcs",
+	        "url": "https://github.com/tt-rss/tt-rss-readability-php.git"
+        },
+        {
+	        "name": "masterminds/html5",
+	        "type": "vcs",
+	        "url": "https://github.com/tt-rss/tt-rss-html5-php.git"
+        }
+    ],
+    "require": {
+        "fivefilters/readability.php": "dev-main"
+    }
+}

@@ -135,7 +135,7 @@
     <tr><td>PHP</td><td>8.2 or newer (8.3 is what the image uses). Needs <code>pdo_pgsql</code>, <code>intl</code>, <code>mbstring</code>, <code>curl</code>, <code>gd</code>, <code>iconv</code>, <code>xml</code>, <code>zip</code>, <code>pcntl</code>, <code>posix</code>, <code>openssl</code>, <code>sodium</code>, <code>exif</code>, <code>fileinfo</code>.</td></tr>
     <tr><td>Database</td><td>PostgreSQL (16 in <code>docker-compose.yml</code>); PostgreSQL is the only supported backend.</td></tr>
     <tr><td>Web server</td><td>nginx or Apache with PHP-FPM.</td></tr>
-    <tr><td>Composer 2</td><td>Only needed if you clone the repository; release tarballs already contain <code>vendor/</code>.</td></tr>
+    <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies; release tarballs already contain the core <code>vendor/</code>.</td></tr>
     <tr><td>Node.js 24 + pnpm 9</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
   </tbody>
 </table>
@@ -284,6 +284,28 @@ WantedBy=multi-user.target</code></pre>
   <li>Reload PHP-FPM so opcache picks up the new code: <code>systemctl reload php8.3-fpm</code>.</li>
 </ol>
 
+<h2 id="plugins">Bundled plugins</h2>
+<p>
+  The repository ships the plugins maintained by the tt-rss project alongside
+  the core plugins. Their UI is Vue-native: no Dojo, Dijit or Dojox module is
+  required, and plugin settings render as ordinary forms in Preferences.
+</p>
+<p>
+  Enable a plugin under <strong>Preferences → Plugins</strong>. A few plugins
+  need their own Composer packages; run <code>composer install</code> in the
+  plugin directory (the container image does this automatically at build time):
+</p>
+<pre><code>for dir in plugins/*/; do
+  [ -f "${dir}composer.json" ] &amp;&amp; composer install --working-dir="$dir" --no-dev
+done</code></pre>
+<p>
+  The bundled set includes readability, media handling (YouTube, video
+  autoplay/preload, image placeholders, perceptual image hash), sharing
+  (mail, mailto, shared feeds), authentication (OIDC, internal, remote),
+  caching (S3), hotkey variants, search integrations, post delay, virtual
+  feeds, and the card/grid layouts.
+</p>
+
 <h2 id="troubleshooting">Troubleshooting</h2>
 <table>
   <thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
@@ -293,7 +315,7 @@ WantedBy=multi-user.target</code></pre>
     <tr><td>Feeds never update</td><td>No cron entry and no <code>update_daemon2.php</code> process, or the PHP user cannot write to <code>cache/</code> and <code>lock/</code>.</td></tr>
     <tr><td>“Unable to connect to database”</td><td>Check the <code>TTRSS_DB_*</code> values reach PHP. With a hand-written FPM pool, <code>clear_env</code> must be <code>no</code>.</td></tr>
     <tr><td>Favicon/preview images broken</td><td>PHP lacks <code>gd</code> (or <code>exif</code>), or <code>feed-icons/</code> is not writable.</td></tr>
-    <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is not loaded; the message names the reason. An outdated copy reporting API version 1 is skipped — update it from <code>tt-rss/tt-rss-plugin-af-readability</code>. “Not installed” means it is missing from <code>plugins/</code> and <code>plugins.local/</code>; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
+    <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is bundled in <code>plugins/af_readability</code>. The message names the reason when it is skipped; an outdated copy reporting API version 1 is skipped, so remove any older copy from <code>plugins.local/</code>. “Not installed” means it is missing from <code>plugins/</code> and <code>plugins.local/</code>; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
     <tr><td>Logins loop behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the public URL and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
   </tbody>
 </table>
