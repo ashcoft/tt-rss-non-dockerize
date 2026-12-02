@@ -40,7 +40,6 @@ const ALLOWED_EMBED_HOSTS = new Set([
 
 const SRC_ATTR = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const IMG_TAG = /<img\b[^>]*>/gi;
-const IFRAME_TAG = /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>|<iframe\b[^>]*\/?>/gi;
 const HEADING_TAG = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
 
 const entityChar = (code: number): string =>
@@ -290,11 +289,56 @@ export const youtubeVideoId = (url: string): string | null => {
 };
 
 /** True when the HTML already embeds the given YouTube video. */
+const decodeAttribute = (value: string): string =>
+  value.replace(/&amp;/gi, '&').replace(/&#0*38;/g, '&').replace(/&#x0*26;/gi, '&');
+
+let lastIframeHtml = '';
+let lastIframeSources: string[] = [];
+
+/**
+ * Iframe `src` values that would survive the sanitizer. Comments are skipped
+ * with a small scanner so a commented-out player does not suppress the real
+ * enclosure; the last article is memoized because both the preview check and
+ * the enclosure list ask for the same content.
+ */
+const visibleIframeSources = (html: string): string[] => {
+  if (html === lastIframeHtml) return lastIframeSources;
+
+  const lower = html.toLowerCase();
+  const sources: string[] = [];
+  let index = 0;
+
+  while (index < html.length) {
+    const comment = lower.indexOf('<!--', index);
+    const iframe = lower.indexOf('<iframe', index);
+
+    if (comment !== -1 && (iframe === -1 || comment < iframe)) {
+      const end = lower.indexOf('-->', comment + 4);
+      if (end === -1) break;
+      index = end + 3;
+      continue;
+    }
+
+    if (iframe === -1) break;
+
+    const end = lower.indexOf('>', iframe + 7);
+    if (end === -1) break;
+
+    const src = extractSrc(html.slice(iframe, end + 1));
+    if (src) sources.push(decodeAttribute(src));
+    index = end + 1;
+  }
+
+  lastIframeHtml = html;
+  lastIframeSources = sources;
+  return sources;
+};
+
 export const contentHasYoutubeIframe = (html: string, id: string): boolean => {
   if (!id) return false;
-
-  const visible = DOMPurify.sanitize(html, { ALLOWED_TAGS: ['iframe'], ALLOWED_ATTR: ['src'] });
-  return (visible.match(IFRAME_TAG) ?? []).some((tag) => youtubeVideoId(extractSrc(tag)) === id);
+  return visibleIframeSources(html).some(
+    (src) => isAllowedEmbedUrl(src) && youtubeVideoId(src) === id
+  );
 };
 
 /**

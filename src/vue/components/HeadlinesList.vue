@@ -637,13 +637,13 @@ const emit = defineEmits<{
 // Infinite scroll wiring (Phase 5)
 const listRef = ref<HTMLElement | null>(null);
 
+const originalContent = new WeakMap<HTMLElement, { html: string; nodes: Node[] }>();
+
 /**
  * Fire the legacy per-row and per-list hooks after a render. Plugins use
  * `HOOK_HEADLINE_RENDERED` for row decoration and `HOOK_ARTICLE_RENDERED_CDM`
  * to rewrite the body of a combined row (card views do exactly that).
  */
-const originalContent = new WeakMap<HTMLElement, string>();
-
 const dispatchRenderHooks = async () => {
   await nextTick();
 
@@ -655,17 +655,27 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       const content = row.querySelector<HTMLElement>('.content-inner');
-      if (content) originalContent.set(row, content.innerHTML);
+      if (content) {
+        originalContent.set(row, {
+          html: content.innerHTML,
+          nodes: Array.from(content.childNodes, (node) => node.cloneNode(true)),
+        });
+      }
 
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
 
       // card_view replaces the body with its own title/image. That duplicates
       // the Vue headline and drops content images, so restore the rendered
-      // body when the plugin injected its `.card-title` marker.
+      // body when the plugin actually changed it and injected `.card-title`.
       const rewritten = row.querySelector<HTMLElement>('.content-inner');
       const original = originalContent.get(row);
-      if (rewritten?.querySelector('.card-title') && original !== undefined) {
-        rewritten.innerHTML = original;
+      if (
+        rewritten &&
+        original !== undefined &&
+        rewritten.innerHTML !== original.html &&
+        rewritten.querySelector('.card-title')
+      ) {
+        rewritten.replaceChildren(...original.nodes.map((node) => node.cloneNode(true)));
       }
 
       dedupeRenderedImages(row);
@@ -1299,7 +1309,7 @@ const sanitizePreview = (headline: Headline): string => {
 
 .hl-title {
   grid-area: title;
-  display: flex !important;
+  display: flex;
   align-items: baseline;
   gap: 4px;
   min-width: 0;
