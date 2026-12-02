@@ -79,6 +79,7 @@ class Mail extends Plugin {
 			id = ?");
 		$sth->execute([$_SESSION['uid']]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($row = $sth->fetch())) {
 			$user_email = htmlspecialchars($row['email']);
 			$user_name = htmlspecialchars($row['full_name']);

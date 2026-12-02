@@ -1,4 +1,3 @@
-/* global App, xhr, __ */
 (function () {
   const escape = (value) => window.App?.escapeHtml ? window.App.escapeHtml(value) : String(value ?? '');
 

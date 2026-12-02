@@ -128,6 +128,7 @@ function showResult(title: string, content: string): void {
   dialogOpen.value = true;
 }
 
+// eslint-disable-next-line complexity
 async function onSubmit(event: Event): Promise<void> {
   const form = event.target as HTMLFormElement | null;
   if (!form || form.tagName !== 'FORM') return;

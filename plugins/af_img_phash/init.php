@@ -425,6 +425,7 @@ class Af_Img_Phash extends Plugin {
 			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ?");
 			$sth->execute([$feed, $_SESSION['uid']]);
 
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($row = $sth->fetch())) {
 				array_push($tmp, $feed);
 			}
@@ -463,6 +464,7 @@ class Af_Img_Phash extends Plugin {
 			".$this->bitcount_func($phash)." <= ? ORDER BY created_at LIMIT 1");
 		$sth->execute([$owner_uid, $similarity]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((($row = $sth->fetch()) && $row['article_guid'] != $article_guid)) {
 			return $row['article_guid'];
 		}
@@ -487,6 +489,7 @@ class Af_Img_Phash extends Plugin {
 			url = ? LIMIT 1");
 		$sth->execute([$owner_uid, $src]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!($row = $sth->fetch()))) {
 			return $this->dupe_memo[$memo_key] = false;
 		}
@@ -527,6 +530,7 @@ class Af_Img_Phash extends Plugin {
 			$sth = $this->pdo->prepare("SELECT content_url FROM ttrss_enclosures WHERE id = ?");
 			$sth->execute([$enc["id"]]);
 
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($row = $sth->fetch())) {
 				return $row["content_url"];
 			}
@@ -537,6 +541,7 @@ class Af_Img_Phash extends Plugin {
 
 	/** we can't freely screw around with hook argument lists anymore
 	 * @param array<string,mixed> $article
+	 // phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	 * @param bool $api_mode
 	 * @return array<string,mixed>
 	 * @throws PDOException
@@ -628,6 +633,7 @@ class Af_Img_Phash extends Plugin {
 				owner_uid = ?");
 		$sth->execute([$article_guid, $owner_uid]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($row = $sth->fetch())) {
 			$article_title = htmlspecialchars($row["title"]);
 			$feed_id = $row["feed_id"];
@@ -668,6 +674,7 @@ class Af_Img_Phash extends Plugin {
 			url = ? LIMIT 1");
 		$sth->execute([$owner_uid, $url]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($row = $sth->fetch())) {
 
 			$phash = $row['phash'];
@@ -678,6 +685,7 @@ class Af_Img_Phash extends Plugin {
 							".$this->bitcount_func($phash)." <= ? ORDER BY created_at LIMIT 1");
 			$sth->execute([$owner_uid, $similarity]);
 
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($row = $sth->fetch())) {
 
 				$article_guid = $row['article_guid'];

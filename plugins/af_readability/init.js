@@ -1,4 +1,3 @@
-/* global App, Article, Notify, xhr */
 (function () {
   const originals = new WeakMap();
   const contentFor = (id) => {

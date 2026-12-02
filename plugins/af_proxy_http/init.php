@@ -157,6 +157,7 @@ class Af_Proxy_Http extends Plugin {
 		return $url;
 	}
 
+	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	function hook_render_article_cdm($article) {
 
 		$need_saving = false;

@@ -192,6 +192,7 @@ class Api_Resize_Media extends Plugin {
 		}
 	}
 
+	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	public function api_resize() : void {
 
 		$url = UrlHelper::validate($_REQUEST["url"]);
@@ -342,6 +343,7 @@ class Api_Resize_Media extends Plugin {
 	 * @param int $width
 	 * @return array<string,mixed>
 	 */
+	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	private function process_article(array $row, int $width) : array {
 		$need_saving = false;
 

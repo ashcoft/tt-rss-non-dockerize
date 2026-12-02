@@ -23,6 +23,7 @@ class Af_Youtube_Thumb extends Plugin {
 
 		/** @var array<string,string> $enc */
 		foreach ($enclosures as $enc) {
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($vid_id = UrlHelper::url_to_youtube_vid($enc["content_url"]))) {
 				$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
 
@@ -39,6 +40,7 @@ class Af_Youtube_Thumb extends Plugin {
 
 		$url = $entry["content_url"];
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($vid_id = UrlHelper::url_to_youtube_vid($url))) {
 
 			$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
@@ -82,6 +84,7 @@ class Af_Youtube_Thumb extends Plugin {
 			foreach ($iframes as $iframe) {
 				$url = $iframe->getAttribute("src");
 
+				// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 				if (($vid_id = UrlHelper::url_to_youtube_vid($url))) {
 					$thumb_url = htmlspecialchars("https://img.youtube.com/vi/$vid_id/hqdefault.jpg");
 

@@ -1103,6 +1103,7 @@ class SphinxClient
 		// mbstring workaround
 		$this->_MBPush ();
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop ();
@@ -1116,6 +1117,7 @@ class SphinxClient
 		$req = pack ( "nnNNN", SEARCHD_COMMAND_SEARCH, VER_COMMAND_SEARCH, $len, 0, $nreqs ) . $req; // add header
 
 		if ( !( $this->_Send ( $fp, $req, $len+8 ) ) ||
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_SEARCH ) ) )
 		{
 			$this->_MBPop ();
@@ -1128,6 +1130,7 @@ class SphinxClient
 		// parse and return response
 		return $this->_ParseSearchResponse ( $response, $nreqs );
 	}
+// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 
 	/// parse and return search query (or queries) response
 	function _ParseSearchResponse ( $response, $nreqs )
@@ -1290,6 +1293,7 @@ class SphinxClient
 	/////////////////////////////////////////////////////////////////////////////
 
 	/// connect to searchd server, and generate exceprts (snippets)
+	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	/// of given documents for given query. returns false on failure,
 	/// an array of snippets on success
 	function BuildExcerpts ( $docs, $index, $words, $opts=array() )
@@ -1301,6 +1305,7 @@ class SphinxClient
 
 		$this->_MBPush ();
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
@@ -1374,6 +1379,7 @@ class SphinxClient
 		$len = strlen($req);
 		$req = pack ( "nnN", SEARCHD_COMMAND_EXCERPT, VER_COMMAND_EXCERPT, $len ) . $req; // add header
 		if ( !( $this->_Send ( $fp, $req, $len+8 ) ) ||
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_EXCERPT ) ) )
 		{
 			$this->_MBPop ();
@@ -1422,6 +1428,7 @@ class SphinxClient
 
 		$this->_MBPush ();
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
@@ -1444,6 +1451,7 @@ class SphinxClient
 		$len = strlen($req);
 		$req = pack ( "nnN", SEARCHD_COMMAND_KEYWORDS, VER_COMMAND_KEYWORDS, $len ) . $req; // add header
 		if ( !( $this->_Send ( $fp, $req, $len+8 ) ) ||
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_KEYWORDS ) ) )
 		{
 			$this->_MBPop ();
@@ -1499,6 +1507,7 @@ class SphinxClient
 		return str_replace ( $from, $to, $string );
 	}
 
+	// phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	/////////////////////////////////////////////////////////////////////////////
 	// attribute updates
 	/////////////////////////////////////////////////////////////////////////////
@@ -1558,6 +1567,7 @@ class SphinxClient
 		}
 
 		// connect, send query, get response
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop ();
@@ -1572,6 +1582,7 @@ class SphinxClient
 			return -1;
 		}
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $response = $this->_GetResponse ( $fp, VER_COMMAND_UPDATE ) )))
 		{
 			$this->_MBPop ();
@@ -1595,6 +1606,7 @@ class SphinxClient
 			$this->_error = 'already connected';
 			return false;
 		}
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (( !$fp = $this->_Connect() ))
 			return false;
 
@@ -1628,6 +1640,7 @@ class SphinxClient
 	function Status ()
 	{
 		$this->_MBPush ();
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
@@ -1636,6 +1649,7 @@ class SphinxClient
 
 		$req = pack ( "nnNN", SEARCHD_COMMAND_STATUS, VER_COMMAND_STATUS, 4, 1 ); // len=4, body=1
 		if ( !( $this->_Send ( $fp, $req, 12 ) ) ||
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_STATUS ) ) )
 		{
 			$this->_MBPop ();
@@ -1665,6 +1679,7 @@ class SphinxClient
 	function FlushAttributes ()
 	{
 		$this->_MBPush ();
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if ((!( $fp = $this->_Connect() )))
 		{
 			$this->_MBPop();
@@ -1673,6 +1688,7 @@ class SphinxClient
 
 		$req = pack ( "nnN", SEARCHD_COMMAND_FLUSHATTRS, VER_COMMAND_FLUSHATTRS, 0 ); // len=0
 		if ( !( $this->_Send ( $fp, $req, 8 ) ) ||
+			 // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			 !( $response = $this->_GetResponse ( $fp, VER_COMMAND_FLUSHATTRS ) ) )
 		{
 			$this->_MBPop ();

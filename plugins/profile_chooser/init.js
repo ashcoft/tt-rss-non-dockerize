@@ -1,4 +1,3 @@
-/* global App, xhr */
 (function () {
   window.Plugins = window.Plugins || {};
   window.Plugins.Profile_Chooser = {

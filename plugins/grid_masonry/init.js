@@ -1,4 +1,4 @@
-/* global PluginHost, App */
+/* global PluginHost */
 (function () {
   const state = {
     rows: [],

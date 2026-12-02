@@ -1,4 +1,4 @@
-/* global PluginHost, __ */
+/* global PluginHost */
 (function () {
   const WORDS_PER_MINUTE = 200;
   const injectPrompt = (row) => {

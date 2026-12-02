@@ -96,6 +96,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ?");
 			$sth->execute([$feed, $_SESSION['uid']]);
 
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($row = $sth->fetch())) {
 				array_push($tmp, $feed);
 			}

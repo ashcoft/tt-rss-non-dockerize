@@ -1,4 +1,4 @@
-/* global PluginHost, App, Article, Headlines */
+/* global PluginHost */
 (function () {
   if (!window.PluginHost) return;
 

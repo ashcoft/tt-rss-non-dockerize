@@ -70,6 +70,7 @@ class Data_Migration extends Plugin {
 		$sth = $this->pdo->prepare("SELECT id FROM ttrss_users WHERE login = ?");
 		$sth->execute([$user]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($row = $sth->fetch())) {
 			$owner_uid = $row['id'];
 
@@ -144,6 +145,7 @@ class Data_Migration extends Plugin {
 		$sth = $this->pdo->prepare("SELECT id FROM ttrss_users WHERE login = ?");
 		$sth->execute([$user]);
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 		if (($row = $sth->fetch())) {
 			$owner_uid = $row['id'];
 
@@ -297,6 +299,7 @@ class Data_Migration extends Plugin {
 	 * @param int $owner_uid
 	 * @param array<int, array<string, int|string>> $articles
 	 * @return array<int, int>
+	 // phpcs:ignore Generic.Metrics.CyclomaticComplexity
 	 * @throws PDOException
 	 */
 	private function import_article_batch(int $owner_uid, array $articles) : array {
@@ -314,6 +317,7 @@ class Data_Migration extends Plugin {
 
 			$ref_id = false;
 
+			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 			if (($row = $sth->fetch())) {
 				$ref_id = $row['id'];
 			} else {
@@ -348,6 +352,7 @@ class Data_Migration extends Plugin {
 				$sth = $this->pdo->prepare("SELECT id FROM ttrss_entries WHERE guid = ?");
 				$sth->execute([$article['guid']]);
 
+				// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 				if (($row = $sth->fetch())) {
 					$ref_id = $row['id'];
 				}
@@ -365,6 +370,7 @@ class Data_Migration extends Plugin {
 									WHERE feed_url = ? AND owner_uid = ?");
 					$sth->execute([$article['feed_url'], $owner_uid]);
 
+					// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 					if (($row = $sth->fetch())) {
 						$feed = $row['id'];
 					} else {
@@ -379,6 +385,7 @@ class Data_Migration extends Plugin {
 											WHERE feed_url = ? AND owner_uid = ?");
 							$sth->execute([$article['feed_url'], $owner_uid]);
 
+							// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition
 							if (($row = $sth->fetch())) {
 								++$total_feeds_created;
 

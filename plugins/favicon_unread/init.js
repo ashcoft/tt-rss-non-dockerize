@@ -1,4 +1,4 @@
-/* global PluginHost, App, Feeds */
+/* global PluginHost */
 (function () {
   const updateFaviconBadge = (unread = 0, fresh = 0) => {
     const canvas = document.createElement('canvas');

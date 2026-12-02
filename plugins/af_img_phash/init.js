@@ -1,4 +1,3 @@
-/* global App, xhr, PluginDialog, __ */
 (function () {
   window.Plugins = window.Plugins || {};
   window.Plugins.Af_Img_Phash = {
