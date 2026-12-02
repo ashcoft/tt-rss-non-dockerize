@@ -245,9 +245,11 @@
           </v-window-item>
         </v-window>
 
-        <v-alert v-if="message" :type="messageType" variant="tonal" density="compact" class="mt-4">
-          {{ message }}
-        </v-alert>
+        <v-slide-y-transition>
+          <v-alert v-if="message" :type="messageType" variant="tonal" density="compact" class="mt-4">
+            {{ message }}
+          </v-alert>
+        </v-slide-y-transition>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -264,7 +266,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { runDetached } from '../../utils/runDetached';
 import api from '../../api/client';
 import FilterEditorDialog from './FilterEditorDialog.vue';
@@ -305,6 +307,7 @@ const loadingFilters = ref(false);
 const isAdmin = ref(false);
 const message = ref('');
 const messageType = ref<'success' | 'error'>('success');
+let messageTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Filter editor dialog state
 const filterEditorOpen = ref(false);
@@ -640,7 +643,17 @@ async function deleteFilter(filter: Record<string, unknown>) {
 function notify(text: string, type: 'success' | 'error' = 'success') {
   message.value = text;
   messageType.value = type;
+
+  if (messageTimer) clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => {
+    message.value = '';
+    messageTimer = null;
+  }, 3000);
 }
+
+onBeforeUnmount(() => {
+  if (messageTimer) clearTimeout(messageTimer);
+});
 
 function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
   emit('notify', text, type);
