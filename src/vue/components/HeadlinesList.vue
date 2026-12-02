@@ -1682,8 +1682,11 @@ const sanitizePreview = (headline: Headline): string => {
     min-width: 0 !important;
   }
 
-  /* The action cluster does not fit beside the feed pill and date. */
-  #content-wrap#content-wrap .headlines-list-content .right {
+  /* The header action cluster does not fit beside the feed pill and date.
+     Scope it to the header so footer plugin buttons and article `.right`
+     elements stay visible. */
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .right,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .right {
     display: none !important;
   }
 

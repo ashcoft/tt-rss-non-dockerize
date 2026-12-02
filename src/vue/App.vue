@@ -2139,17 +2139,10 @@ body.flat.ttrss_index #main {
     padding: 0 2px;
   }
 
-  .app-header .v-btn {
+  .nav-toggle {
     width: 34px !important;
     height: 34px !important;
     min-width: 34px !important;
-  }
-
-  .app-header .v-field {
-    --v-field-input-min-height: 34px;
-    --v-field-padding-top: 0px;
-    --v-field-padding-bottom: 0px;
-    min-height: 34px !important;
   }
 
   .nav-toggle {

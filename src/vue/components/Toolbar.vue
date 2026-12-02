@@ -136,9 +136,9 @@
 
       <v-menu>
         <template #activator="{ props }">
-          <v-btn v-bind="props" class="sort-button" variant="text" :title="`Order by: ${sortLabel}`">
+          <v-btn v-bind="props" class="sort-button" variant="text" :title="`Order by: ${sortLabel}`" :aria-label="`Sort: ${sortLabel}`">
             {{ sortLabel }}
-            <v-icon end class="sort-icon">mdi-chevron-down</v-icon>
+            <v-icon end class="sort-icon">mdi-sort</v-icon>
           </v-btn>
         </template>
         <v-list>
@@ -175,7 +175,7 @@
 
       <v-menu>
         <template #activator="{ props }">
-          <v-btn icon="mdi-menu" v-bind="props" title="Actions" />
+          <v-btn icon="mdi-menu" v-bind="props" class="toolbar-menu-button" title="Actions" />
         </template>
         <v-list>
           <!-- Plugin-provided action-menu buttons (HOOK_TOOLBAR_BUTTON). -->
@@ -527,8 +527,18 @@ const handleAction = (command: string, payload?: string | number | object) => {
   }
 
   .view-mode {
+    --v-field-input-min-height: 34px;
+    --v-field-padding-top: 0px;
+    --v-field-padding-bottom: 0px;
     min-width: 96px;
     max-width: 104px;
+    min-height: 34px;
+  }
+
+  .toolbar-menu-button {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
   }
 
   .view-mode :deep(.v-field__input) {
@@ -552,6 +562,7 @@ const handleAction = (command: string, payload?: string | number | object) => {
 
   .sort-button .sort-icon {
     margin: 0 !important;
+    font-size: 18px !important;
   }
 }
 </style>
