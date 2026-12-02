@@ -388,13 +388,15 @@ const pollUpdate = async () => {
 
     if (response.status !== 0) {
       pollFailures++;
-      if (pollFailures >= 15 && updateStatus.value?.state === 'running') {
+      if (pollFailures >= 15) {
         stopPolling();
-        message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
-        messageType.value = 'info';
+        if (updateStatus.value?.state === 'running') {
+          message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
+          messageType.value = 'info';
+        }
         return;
       }
-      if (updateStatus.value?.state === 'running') scheduleNextPoll();
+      scheduleNextPoll();
       return;
     }
 
@@ -414,7 +416,14 @@ const pollUpdate = async () => {
     }
   } catch (err) {
     console.error('Failed to read the update status:', err);
-    if (updateStatus.value?.state === 'running') scheduleNextPoll();
+    pollFailures++;
+    if (pollFailures < 15) {
+      scheduleNextPoll();
+    } else if (updateStatus.value?.state === 'running') {
+      stopPolling();
+      message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
+      messageType.value = 'info';
+    }
   }
 };
 
