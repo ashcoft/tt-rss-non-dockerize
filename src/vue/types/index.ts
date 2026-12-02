@@ -103,6 +103,8 @@ export interface ArticleAttachment {
   height: number;
   youtubeId: string | null;
   isImage: boolean;
+  /** True when the article body already renders this exact image. */
+  inBody?: boolean;
 }
 
 export interface Article {

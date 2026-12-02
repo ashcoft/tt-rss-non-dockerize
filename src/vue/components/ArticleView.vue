@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
 import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
-import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
+import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
@@ -155,6 +155,9 @@ const attachments = computed(() => {
       ...enc,
       youtubeId,
       isImage: enc.content_type.startsWith('image/'),
+      inBody: enc.content_type.startsWith('image/')
+        ? contentHasImage(props.article.content, enc.content_url)
+        : false,
     });
   }
 
