@@ -174,7 +174,7 @@ export function installLegacyPluginBridge(next: Bridge): void {
   feeds.getUnread = (id: number) => unreadByFeed.get(Number(id)) ?? 0;
   feeds.search = () => bridge?.openSearch?.();
   feeds.open = (params: { feed?: number; is_cat?: boolean }) => {
-    if (typeof params?.feed === 'number') bridge?.selectFeed?.(params.feed, params.is_cat === true);
+    if (typeof params.feed === 'number') bridge?.selectFeed?.(params.feed, params.is_cat === true);
   };
 
   const article = legacyNamespace('Article');

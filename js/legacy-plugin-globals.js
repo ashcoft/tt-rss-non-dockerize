@@ -123,7 +123,11 @@
   PluginDialog.prototype.attr = function (name, value) {
     this.options[name] = value;
     if (this.node && name === 'title') this.node.querySelector('.plugin-dialog__title').textContent = value || '';
-    if (this.node && name === 'content') this.node.querySelector('.plugin-dialog__body').innerHTML = value || '';
+    if (this.node && name === 'content') {
+      this.node.querySelector('.plugin-dialog__body').replaceChildren(
+        document.createRange().createContextualFragment(value || '')
+      );
+    }
     return value;
   };
 
