@@ -3,8 +3,8 @@
  * Vue shell for Tiny Tiny RSS.
  *
  * Rendered by index.php when a production build is present. It replaces the
- * Dojo/dijit markup that used to live inline in index.php: the widget tree,
- * the AMD loader bootstrap and the Dojo-specific plugin hooks are gone, and the
+ * legacy markup that used to live inline in index.php: the widget tree, the
+ * AMD loader bootstrap and the Dojo-specific plugin hooks are gone, and the
  * Vue bundle owns the DOM from #vue-app down.
  *
  * What PHP still provides here is everything the client cannot compute:
@@ -137,19 +137,11 @@ if ($authenticated === true) {
 		};
 	</script>
 
-	<?php
-	// Plugin JS was written for the removed Dojo/AMD globals. Provide inert
-	// namespaces so top-level assignments and `require([...], cb)` calls do not
-	// throw; the Vue app hosts plugin UI through PluginHandler instead.
-	?>
-	<script type="text/javascript">
-		// `var` also creates a global binding, not only a window property, so
-		// legacy plugin scripts can resolve these identifiers even in strict mode.
-		var Plugins = window.Plugins = window.Plugins || {};
-		var require = window.require = window.require || function () {};
-	</script>
-
-	<?= javascript_tag('js/legacy-plugin-globals.js') ?>
+        <?php
+        // Vue-safe globals for plugin JS: App/Headlines/Feeds/Article/Notify,
+        // xhr, __, Plugins and PluginDialog. No Dojo/Dijit/AMD runtime.
+        ?>
+        <?= javascript_tag('js/plugin-sdk.js') ?>
 
 	<?php
 	if ($authenticated === true) {
@@ -224,9 +216,10 @@ if ($authenticated !== true) {
 <div id="vue-app"></div>
 
 <?php
-// Plugin JS that used to run under Dojo. It is still emitted for the plugins
-// that ship it, guarded so a failure cannot break the app. Skipped when
-// unauthenticated: these hooks assume a loaded user.
+// Plugin JS is still emitted for the plugins that ship it, guarded so a
+// failure cannot break the app. Plugins written against the removed
+// Dojo/Dijit globals no longer run. Skipped when unauthenticated: these hooks
+// assume a loaded user.
 if ($authenticated === true) {
 	foreach (PluginHost::getInstance()->get_plugins() as $n => $p) {
 		$script = $p->get_js();

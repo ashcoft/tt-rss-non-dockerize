@@ -2,10 +2,10 @@
  * Bridge to the legacy `PluginHost` registry.
  *
  * Plugin JS is still emitted by the PHP shell and registers callbacks against
- * `window.PluginHost` (the shim lives in include/vue_shell.php). The Vue app
- * cannot run the Dojo widgets those callbacks build, but dispatching the same
- * hooks the Dojo client fired lets plugin logic (card views, favicon badges,
- * hotkey actions, Select-menu entries) run unchanged.
+ * `window.PluginHost` (the registry lives in include/vue_shell.php). The Dojo
+ * and Dijit globals it used to rely on are gone, but dispatching the same hooks
+ * the legacy client fired lets hook-only plugin logic (card views, favicon
+ * badges, hotkey actions, Select-menu entries) keep working.
  */
 
 interface LegacyPluginHost {
@@ -46,8 +46,7 @@ function pluginHost(): LegacyPluginHost | null {
 
 /**
  * Fire a hook. A plugin callback that throws must not take the app down, so
- * each dispatch is guarded (the Dojo client did not guard, but it also could
- * not be reached from a render pass).
+ * each dispatch is guarded: a failing plugin must not break a render pass.
  */
 export function runPluginHook(hook: number, args?: unknown): void {
   const host = pluginHost();

@@ -132,19 +132,20 @@ remaining plugin-specific limitations.
 
 ## Legacy plugin bridge
 
-Plugin JS written for the Dojo client still ships with plugins and is emitted
-by `include/vue_shell.php` for authenticated sessions. `js/legacy-plugin-globals.js`
-runs before it and provides the globals those scripts expect (`require` with a
-`ready` stub, `App`, `Headlines`, `Feeds`, `Article`, `Notify`, `xhr`,
-`dijit.Dialog`); `src/vue/utils/legacyPlugins.ts` then points them at the live
-app. `src/vue/utils/pluginHost.ts` dispatches the Dojo hooks at the same points
-the old client did (init, params, counters, feed/headline/article render), so a
-plugin's own JS (card views, favicon badges, hotkey actions) keeps working.
+Plugin JS still ships with plugins and is emitted by `include/vue_shell.php`
+for authenticated sessions. `js/plugin-sdk.js` runs before it and provides the
+Vue-safe globals those scripts expect (`App`, `Headlines`, `Feeds`, `Article`,
+`Notify`, `xhr`, `__`, `Plugins`, `PluginDialog`); `src/vue/utils/legacyPlugins.ts`
+then points them at the live app. No Dojo/Dijit/AMD runtime (`require`,
+`dojo.*`, `dijit.*`) is provided. `src/vue/utils/pluginHost.ts` dispatches the
+legacy hooks at the same points the old client did (init, params, counters,
+feed/headline/article render), so a plugin's own JS (card views, favicon
+badges, hotkey actions) keeps working.
 
-When adding a dispatch site, mirror the argument shape from the Dojo client
-(`js/App.js`, `js/Feeds.js`, `js/Headlines.js`, `js/Article.js` on `main`):
-counters get the flat `{id, kind, counter, ...}` list, rows get the DOM node,
-feed hooks get `[feed, is_cat]`.
+When adding a dispatch site, mirror the argument shape from the legacy client
+(the pre-migration Dojo sources are on the `legacy` branch): counters get the
+flat `{id, kind, counter, ...}` list, rows get the DOM node, feed hooks get
+`[feed, is_cat]`.
 
 ## Bundled plugins
 
@@ -152,7 +153,7 @@ feed hooks get `[feed, is_cat]`.
 `tt-rss-plugin-*` repositories (53 of them, directory names derive from the
 class name, e.g. `af_readability`, `article_headline_toggle`). Their UI is
 Vue-native: plugin JS registers `window.PluginHost` hooks and uses the globals
-in `js/legacy-plugin-globals.js`/`src/vue/utils/legacyPlugins.ts`; no
+in `js/plugin-sdk.js`/`src/vue/utils/legacyPlugins.ts`; no
 Dojo/Dijit/Dojox module is loaded or required. Plugin preference markup must be
 plain HTML (`<form>`, `<input>`, `<textarea>`, `\Controls\*` helpers); never
 emit `dojoType`, `<script type="dojo/method">`, or `dijit` classes.

@@ -1,10 +1,10 @@
 /**
  * Live implementations of the legacy plugin globals.
  *
- * Plugins written for the Dojo client call `App.escapeHtml()`, read
- * `Headlines.headlines[id]`, use `Notify`/`xhr.json`, and build `dijit`
- * dialogs. The shell defines inert placeholders before the plugin scripts run;
- * this module points them at the running app so those plugins work again.
+ * Plugin JS reads `App.escapeHtml()`, `Headlines.headlines[id]` and
+ * `Notify`/`xhr.json`; the shell defines inert placeholders before those
+ * scripts run, and this module points them at the running app. The Dojo and
+ * Dijit globals (`require`, `dojo.*`, `dijit.Dialog`) are not provided.
  */
 import legacyBackend from '../api/legacy';
 import type { LegacyParams } from '../api/legacy';
@@ -43,9 +43,9 @@ interface Bridge {
 type AnyRecord = Record<string, unknown>;
 
 /**
- * The subset of `App.dialogOf(node)` plugin markup relied on. The Dojo client
- * returned the enclosing `dijit.Dialog`; here the handle talks to whichever Vue
- * dialog hosts the markup.
+ * The subset of `App.dialogOf(node)` plugin markup relied on. There is no
+ * Dijit dialog any more; the handle talks to whichever Vue dialog hosts the
+ * markup.
  */
 export interface LegacyDialogHandle {
   /** Ask the hosting dialog to close. */
@@ -93,12 +93,12 @@ function legacyNamespace(name: 'Headlines' | 'Feeds' | 'Article' | 'Notify' | 'x
 }
 
 /**
- * Stand-in for the Dojo `App.dialogOf(node)`.
+ * Stand-in for the legacy `App.dialogOf(node)`.
  *
  * Plugin markup calls it from inline handlers (`App.dialogOf(this).hide()`) and
- * plugin JS calls it directly. There is no Dijit dialog any more, so the handle
- * asks the enclosing Vue dialog to close through a bubbling event, and toggles
- * the field a batch checkbox controls.
+ * plugin JS calls it directly. The handle asks the enclosing Vue dialog to
+ * close through a bubbling event, and toggles the field a batch checkbox
+ * controls.
  */
 export function dialogOf(node: unknown): LegacyDialogHandle {
   const element = (node ?? null) as NodeLike | null;

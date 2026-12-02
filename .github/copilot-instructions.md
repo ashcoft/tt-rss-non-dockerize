@@ -1,7 +1,7 @@
 # Tiny Tiny RSS (tt-rss) - AI Coding Agent Instructions
 
 ## Project Overview
-Tiny Tiny RSS is a web-based RSS/Atom feed reader and aggregator built with PHP (backend) and JavaScript with Dojo Toolkit (frontend). Forked in October 2025 to continue development after original tt-rss.org shutdown.
+Tiny Tiny RSS is a web-based RSS/Atom feed reader and aggregator built with PHP (backend) and Vue 3 + Vuetify (frontend, under `src/vue/`). Forked in October 2025 to continue development after original tt-rss.org shutdown.
 
 ## CRITICAL: Essential Prerequisites
 
@@ -141,12 +141,12 @@ When writing documentation about web technologies, programming languages, or fra
   - Place in `plugins/` (official/bundled) or `plugins.local/` (personal/unbundled, separate repos at `https://github.com/tt-rss/tt-rss-plugin-*`)
   - Example: `plugins/note/init.php`
 
-### Frontend (JavaScript + Dojo Toolkit)
-- **Framework**: Legacy Dojo Toolkit (AMD modules: `define(["dojo/_base/declare", ...])`)
-- **Widgets**: dijit (Dojo UI library) - `dojoType="dijit.form.TextBox"`, `dijit.Dialog`, etc.
-- **Global Object**: `App` in `js/App.js` - contains utilities, translations, form helpers
-- **Main Modules**: `Feeds.js`, `Headlines.js`, `Article.js`, `CommonDialogs.js`
-- **Build**: Gulp for Less compilation (`gulpfile.js`) - run `npx gulp` to watch/compile themes
+### Frontend (Vue 3 + Vuetify)
+- **Framework**: Vue 3 + Vuetify + Pinia under `src/vue/`; the Dojo/Dijit client is gone
+- **Entry points**: `index.php` and `prefs.php` serve `include/vue_shell.php`, which mounts `#vue-app`
+- **Build**: Vite (`vite.config.js`) - `pnpm run build` writes `dist/`; a build is required
+- **Themes**: Less sources under `themes/`; compile with `pnpm exec gulp less`
+- **Utility pages** rendered by PHP (e.g. `public.php?op=share`) use the plain helpers in `js/common.js` and `js/utility.js`
 
 ### Database & ORM Patterns
 ```php
@@ -177,9 +177,9 @@ docker-compose up  # Starts db, app, updater, web-nginx
 # Install PHP dependencies
 composer install
 
-# Install JS dependencies & watch
-npm install
-npx gulp  # Watch Less files and compile on changes
+# Install JS dependencies & build
+corepack pnpm install --frozen-lockfile
+corepack pnpm run build
 ```
 
 ### Code Quality & Testing
@@ -191,12 +191,16 @@ phpstan analyze --no-progress  # Level 6, config in phpstan.neon
 vendor/bin/rector process  # PHP 8.2 upgrades, config in rector.php
 
 # JavaScript Linting
-npx eslint js/**/*.js plugins/**/*.js  # Config in eslint.config.js
+corepack pnpm run lint:js  # Config in eslint.config.js
+
+# Vue linting and type checks
+corepack pnpm run lint:vue
+corepack pnpm run type-check
 
 # CSS/Less Linting
-npm run lint:css  # Stylelint, config in .stylelintrc.json
+corepack pnpm run lint:css
 # Scope: lib/flat-ttrss, themes, plugins/*/*.css
-# Known issues: Mostly legacy Dojo styles with IE hacks and outdated syntax
+# Known issues: Mostly legacy widget styles with IE hacks and outdated syntax
 
 # Unit Tests
 ./phpunit  # Uses phpunit.xml config and tests/autoload.php bootstrap
@@ -211,17 +215,11 @@ utils/rebase-translations.sh  # Extracts strings from PHP/JS files
 # Note: .po/.mo files are managed via Weblate
 ```
 
-### Dojo Toolkit Updates
+### Frontend Build
 ```bash
-# Rebuild customized Dojo layer (requires Java runtime)
-cd lib/dojo-src
-./rebuild-dojo.sh  # Downloads Dojo 1.17.3 source and builds custom layer
-# Note: lib/dojo/package.json intentionally carries no scripts/devDependencies
-# and no package-lock.json. The Dojo release also ships the manifest of Dojo's
-# own intern-based test harness, which tt-rss never installs or runs; its pinned
-# 2014-era devDependencies have no patch path and made Dependabot security
-# update jobs fail with `security_update_not_possible`. rebuild-dojo.sh strips
-# them again after copying the build output - keep it that way.
+corepack pnpm install --frozen-lockfile
+corepack pnpm run build          # Vite -> dist/ (required: the PHP shell serves it)
+corepack pnpm exec gulp less     # recompile themes/*.css from themes/*.less
 ```
 
 ### Plugin Development
@@ -249,11 +247,10 @@ cd lib/dojo-src
 - **Legacy Functions**: `include/functions.php` has deprecated helpers (e.g., `get_pref()` → use `Prefs::get()`)
 
 ### JavaScript Patterns
-- **AMD Modules**: Use `define()` for custom widgets/modules
-- **Script Type**: Code uses `sourceType: 'script'` (not ES modules) - compatible with legacy Dojo AMD pattern
-- **Dojo Queries**: `dojo.query()`, `dojo.queryToObject()`, `dijit.byId()`
-- **XHR**: `xhr.json()` wrapper (custom) or `dojo.xhrPost()`
-- **Dialogs**: Create via `App.dialogOf(this).hide()` or `new SingleUseDialog({})`
+- **Vue app**: ES modules and TypeScript under `src/vue/`; `<script setup>` single-file components
+- **State**: Pinia stores in `src/vue/stores/`; API access through `src/vue/api/client.ts`
+- **PHP utility pages**: plain scripts in `js/` (`sourceType: 'script'`), no AMD, no Dojo
+- **Plugin JS**: hook-only scripts keep working through `window.PluginHost`; the Dojo/Dijit globals (`require`, `dojo.*`, `dijit.Dialog`) no longer exist
 
 ### CSS/Less Style
 - **Indentation**: 2 spaces (enforced by `.editorconfig` and Stylelint)
@@ -263,7 +260,7 @@ cd lib/dojo-src
   - Alpha channel: Percentages `30%` (not decimals `.3`)
 - **Zero Values**: Omit units (`padding: 0` not `padding: 0px`)
 - **Hex Colors**: Use shorthand when possible (`#090` not `#009900`)
-- **Legacy Dojo Styles**: `lib/flat-ttrss/*.css` contains Dojo Toolkit widget styles, now maintained by tt-rss
+- **Legacy widget styles**: `lib/flat-ttrss/*.css` still carries Dijit-era widget rules (inert) alongside the flat theme's live base styles; maintain it in place
   - Known legacy issues: `filter: alpha()` (IE6-9), single-colon pseudo-elements, deprecated properties
   - These files are part of tt-rss codebase and should be incrementally modernized
   - Most issues are auto-fixable; apply fixes incrementally with testing
@@ -727,6 +724,6 @@ grep -E '(Config::|Prefs::|PluginHost::|Db::)' classes/YourClass.php
 ## Common Gotchas
 - **Config Changes**: Restart Docker containers after modifying `.env`
 - **Plugin State**: Plugin data cached in `ttrss_plugin_storage` - may need DB clear for dev
-- **Theme Changes**: Run `npx gulp` to recompile Less after CSS edits
+- **Theme Changes**: Run `corepack pnpm exec gulp less` to recompile Less after CSS edits
 - **ORM Caching**: Idiorm uses identity map - call `ORM::reset_db()` to clear
 - **Database-Only**: PostgreSQL is the only supported database (MySQL support removed)
