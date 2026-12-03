@@ -760,9 +760,11 @@ class Article extends Handler_Protected {
 			"timeout" => $timeout,
 		]);
 
-		if ($html !== false && ($contentType === ""
-				|| str_contains($contentType, "text/html")
-				|| str_contains($contentType, "application/xhtml"))) {
+		$isHtml = $contentType === ""
+			|| str_contains($contentType, "text/html") === true
+			|| str_contains($contentType, "application/xhtml") === true;
+
+		if ($html !== false && $isHtml === true) {
 			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
 		}
 
@@ -831,18 +833,22 @@ class Article extends Handler_Protected {
 				foreach ($enclosures as $enc) {
 					$content_type = (string)($enc["content_type"] ?? "");
 
-					if (!$content_type) {
+					if ($content_type === "") {
 						$content_type = UrlHelper::guessContentTypeFromUrl((string)($enc["content_url"] ?? ""));
 					}
 
-					if (str_contains($content_type, "image/")) {
+					if (str_contains($content_type, "image/") === true) {
 						$article_image = $enc["content_url"];
 						break;
 					}
 				}
 
-			if ($article_image === "" && $article_stream === "" && isset($headline["link"]) && $headline["link"] !== "") {
-				$article_image = self::fetchRemoteImage((string)$headline["link"]);
+			if ($article_image === "" && $article_stream === "") {
+				$articleLink = (string)($headline["link"] ?? "");
+
+				if ($articleLink !== "") {
+					$article_image = self::fetchRemoteImage($articleLink);
+				}
 			}
 
 			if ($article_image) {
