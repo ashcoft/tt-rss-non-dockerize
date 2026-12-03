@@ -104,7 +104,10 @@ class AltchaChallenge {
                 return self::withStoreLock(static fn() => self::createLocked());
         }
 
-        /** @param resource $handle @param array<string, int> $issued */
+        /**
+         * @param resource $handle
+         * @param array<string, int> $issued
+         */
         private static function writeIssued($handle, array $issued): void {
                 $json = json_encode($issued);
 
