@@ -34,7 +34,9 @@
     }
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
   body {
     margin: 0;
     background: var(--bg);
@@ -178,8 +180,9 @@
 
 <h3>1. Packages</h3>
 <p>
-  The example targets PHP 8.3 (Ubuntu 24.04, Debian 13). On a host with PHP 8.2, use the
-  matching <code>php8.2-*</code> packages instead.
+  The example targets PHP 8.3 (Ubuntu 24.04). Debian 13 ships PHP 8.4, so use the matching
+  <code>php8.4-*</code> packages and FPM socket/service names there. On a host with PHP 8.2
+  (Debian 12, Ubuntu 22.04), use <code>php8.2-*</code>.
 </p>
 <pre><code>sudo apt update
 sudo apt install nginx postgresql postgresql-client \
@@ -240,11 +243,13 @@ putenv('TTRSS_SELF_URL_PATH=https://reader.example.com/');
 sudo chmod 600 /var/www/tt-rss/config.php</code></pre>
 
 <h3>5. Create the schema</h3>
-<pre><code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
-<p>Then make the writable directories belong to the PHP user:</p>
-<pre><code>sudo mkdir -p /var/www/tt-rss/feed-icons
+<p>Create the writable directories and hand them to the PHP user first; the updater takes a lock in <code>lock/</code>:</p>
+<pre><code>sudo mkdir -p /var/www/tt-rss/cache/images /var/www/tt-rss/cache/upload \
+    /var/www/tt-rss/cache/export /var/www/tt-rss/lock /var/www/tt-rss/feed-icons
 sudo chown -R www-data:www-data /var/www/tt-rss/cache \
     /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code></pre>
+<p>Then create the schema:</p>
+<pre><code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
 
 <div class="note">
   <p>The first login is <code>admin</code> / <code>password</code>. Change it immediately, or
@@ -278,6 +283,11 @@ sudo chown -R www-data:www-data /var/www/tt-rss/cache \
         try_files $uri $uri/ =404;
     }
 }</code></pre>
+<p>
+  The socket and service names follow the installed PHP version: <code>php8.3-fpm</code> on
+  Ubuntu 24.04, <code>php8.4-fpm</code> on Debian 13, and <code>php8.2-fpm</code> on older
+  hosts. Adjust both the <code>fastcgi_pass</code> path and the reload command accordingly.
+</p>
 <p>
   Terminate TLS here (with your own certificate or certbot) and keep
   <code>TTRSS_SELF_URL_PATH</code> on the same scheme and host that browsers use. If you embed
@@ -407,7 +417,7 @@ docker compose up -d</code></pre>
   need their own Composer packages. In a source checkout, install them with:
 </p>
 <pre><code>for dir in plugins/*/; do
-  [ -f "${dir}composer.json" ] &amp;&amp; sudo composer install --working-dir="$dir" --no-dev --no-interaction
+  [ -f "${dir}composer.json" ] &amp;&amp; composer install --working-dir="$dir" --no-dev --no-interaction
 done</code></pre>
 <p>
   The container image builds these dependencies automatically. Release tarballs include the
@@ -438,7 +448,8 @@ corepack pnpm run build</code></pre>
   </li>
   <li>Run <code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
   — the container does this for you when <code>TTRSS_UPDATE_SCHEMA=1</code>.</li>
-  <li>Reload PHP-FPM so opcache picks up the new code: <code>sudo systemctl reload php8.3-fpm</code>.</li>
+  <li>Reload PHP-FPM so opcache picks up the new code:
+  <code>sudo systemctl reload php8.3-fpm</code> (use <code>php8.4-fpm</code> on Debian 13).</li>
   <li>Restart the updater unit you created (or recreate the compose <code>updater</code>
   service) so it loads the new code too.</li>
 </ol>
@@ -448,25 +459,39 @@ corepack pnpm run build</code></pre>
 </p>
 
 <h2 id="backup">Backup and restore</h2>
-<p>Back up the database, the feed icons, and your local configuration:</p>
-<pre><code>pg_dump -Fc -U ttrss ttrss &gt; ttrss.dump
-tar -czf ttrss-files.tar.gz -C /var/www/tt-rss \
-    config.php feed-icons plugins.local themes.local templates.local</code></pre>
+<p>Back up the database, the feed icons, and your local configuration to a private directory outside the web root:</p>
+<pre><code>mkdir -p -m 700 ~/tt-rss-backups
+pg_dump -h 127.0.0.1 -U ttrss -Fc -f ~/tt-rss-backups/tt-rss.dump ttrss
+sudo tar -czf ~/tt-rss-backups/tt-rss-files.tar.gz -C /var/www/tt-rss \
+    config.php feed-icons plugins.local themes.local templates.local
+sudo chown "$USER": ~/tt-rss-backups/tt-rss-files.tar.gz
+chmod 600 ~/tt-rss-backups/*</code></pre>
+<p>
+  <code>pg_dump</code> connects over TCP and prompts for the <code>ttrss</code> password;
+  for unattended backups use <code>~/.pgpass</code> or <code>PGPASSWORD</code>. The
+  <code>tar</code> runs as root because <code>config.php</code> and <code>feed-icons/</code>
+  belong to <code>www-data</code>; it exits non-zero if any file cannot be read. Keeping the
+  archive in your home directory means the web server never serves it.
+</p>
 <p>
   Drop <code>plugins.local</code>, <code>themes.local</code> and <code>templates.local</code>
   from the <code>tar</code> command if you do not use local overrides.
 </p>
 <p>To restore into a fresh install:</p>
 <pre><code>sudo -u postgres createdb --owner=ttrss ttrss
-pg_restore -U ttrss -d ttrss ttrss.dump
-sudo tar -xzf ttrss-files.tar.gz -C /var/www/tt-rss
+pg_restore -h 127.0.0.1 -U ttrss -d ttrss ~/tt-rss-backups/tt-rss.dump
+sudo tar -xzf ~/tt-rss-backups/tt-rss-files.tar.gz -C /var/www/tt-rss
 sudo chown www-data:www-data /var/www/tt-rss/config.php
 sudo chmod 600 /var/www/tt-rss/config.php
-sudo chown -R www-data:www-data /var/www/tt-rss/feed-icons
+sudo mkdir -p /var/www/tt-rss/cache/images /var/www/tt-rss/cache/upload \
+    /var/www/tt-rss/cache/export /var/www/tt-rss/lock
+sudo chown -R www-data:www-data /var/www/tt-rss/cache \
+    /var/www/tt-rss/feed-icons /var/www/tt-rss/lock
 sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
 <p>
-  <code>cache/</code> and <code>lock/</code> are disposable; tt-rss recreates their contents.
-  The named volumes in <code>docker-compose.yml</code> hold the same data for the container.
+  <code>cache/</code> and <code>lock/</code> hold disposable data, but the required
+  subdirectories above must exist and be writable. The named volumes in
+  <code>docker-compose.yml</code> hold the same data for the container.
 </p>
 
 <h2 id="troubleshooting">Troubleshooting</h2>
