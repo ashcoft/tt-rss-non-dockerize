@@ -132,19 +132,18 @@ class AltchaChallenge {
                 }
         }
 
-        static function verify(string $payload): bool {
-                if (session_status() !== PHP_SESSION_ACTIVE) {
-                        session_start();
-                }
-
+        /** @return array{challenge: string, salt: string, signature: string, number: int|float|string}|null */
+        private static function decodePayload(string $payload): ?array {
                 $decoded = base64_decode(strtr($payload, '-_', '+/'), true);
+
                 if ($decoded === false) {
-                        return false;
+                        return null;
                 }
 
                 $data = json_decode($decoded, true);
+
                 if (!is_array($data)) {
-                        return false;
+                        return null;
                 }
 
                 $challenge = (string) ($data['challenge'] ?? '');
@@ -152,12 +151,22 @@ class AltchaChallenge {
                 $signature = (string) ($data['signature'] ?? '');
                 $number = $data['number'] ?? null;
 
-                if ($challenge === '' || $salt === '' || $signature === '' || !is_numeric($number)) {
-                        return false;
+                if ($challenge === '' || $salt === '' || $signature === '' || is_numeric($number) === false) {
+                        return null;
                 }
 
-                $expected = hash_hmac('sha256', $challenge, self::hmacKey());
-                if (!hash_equals($expected, $signature)) {
+                return [
+                        'challenge' => $challenge,
+                        'salt' => $salt,
+                        'signature' => $signature,
+                        'number' => $number,
+                ];
+        }
+
+        private static function verifySignature(array $data): bool {
+                $expected = hash_hmac('sha256', $data['challenge'], self::hmacKey());
+
+                if (hash_equals($expected, $data['signature']) === false) {
                         return false;
                 }
 
@@ -165,10 +174,10 @@ class AltchaChallenge {
                         return false;
                 }
 
-                if (!hash_equals($challenge, hash('sha256', $salt . (int) $number))) {
-                        return false;
-                }
+                return hash_equals($data['challenge'], hash('sha256', $data['salt'] . (int) $data['number']));
+        }
 
+        private static function consumeIssuedChallenge(string $challenge): bool {
                 $file = self::sessionStoreDir() . '/' . hash('sha256', session_id());
                 $handle = @fopen($file, 'r+');
 
@@ -183,7 +192,7 @@ class AltchaChallenge {
                 $issued = json_decode((string) stream_get_contents($handle), true);
                 $issued = is_array($issued) ? $issued : [];
 
-                if (!isset($issued[$challenge]) || (int) $issued[$challenge] < time()) {
+                if (isset($issued[$challenge]) === false || (int) $issued[$challenge] < time()) {
                         flock($handle, LOCK_UN);
                         fclose($handle);
                         return false;
@@ -200,4 +209,23 @@ class AltchaChallenge {
 
                 return true;
         }
+
+        static function verify(string $payload): bool {
+                if (session_status() !== PHP_SESSION_ACTIVE) {
+                        session_start();
+                }
+
+                $data = self::decodePayload($payload);
+
+                if ($data === null) {
+                        return false;
+                }
+
+                if (self::verifySignature($data) === false) {
+                        return false;
+                }
+
+                return self::consumeIssuedChallenge($data['challenge']);
+        }
+
 }
