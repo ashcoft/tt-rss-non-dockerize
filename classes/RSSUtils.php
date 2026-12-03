@@ -421,12 +421,13 @@ class RSSUtils {
 				continue;
 			}
 
+			$processed++;
+
 			if (Article::hasCachedRemoteImage($link) === false && Article::remoteImageBudgetExhausted() === true) {
 				$stopped = true;
 				break;
 			}
 
-			$processed++;
 			$image = Article::fetchRemoteImage($link, true);
 
 			if ($image === "") {
