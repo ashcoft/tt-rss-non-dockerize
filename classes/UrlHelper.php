@@ -15,13 +15,13 @@ class UrlHelper {
 		"application/x-bittorrent" => [ "magnet" ],
 	];
 
-	static string $fetch_last_error;
-	static int $fetch_last_error_code;
-	static string $fetch_last_error_content;
-	static string $fetch_last_content_type;
-	static string $fetch_last_modified;
-	static string $fetch_effective_url;
-	static string $fetch_effective_ip_addr;
+	static string $fetch_last_error = "";
+	static int $fetch_last_error_code = -1;
+	static string $fetch_last_error_content = "";
+	static string $fetch_last_content_type = "";
+	static string $fetch_last_modified = "";
+	static string $fetch_effective_url = "";
+	static string $fetch_effective_ip_addr = "";
 
 	public static ?GuzzleHttp\ClientInterface $client = null;
 	private static ?bool $usingCurl = null;
@@ -534,6 +534,7 @@ class UrlHelper {
 		$http_accept = $options["http_accept"] ?? false;
 		$http_referrer = $options["http_referrer"] ?? false;
 		$encoding = $options["encoding"] ?? false;
+		$strict_private_ip = $options["strict_private_ip"] ?? false;
 
 		$url = str_replace(' ', '%20', ltrim($url ?? '', ' '));
 
@@ -570,8 +571,9 @@ class UrlHelper {
 			$req_options[GuzzleHttp\RequestOptions::ALLOW_REDIRECTS] = [
 				'max' => 20,
 				'track_redirects' => true,
-				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) {
-					if (!self::validate($uri, true)) {
+				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip) {
+					if (!self::validate($uri, true)
+							|| ($strict_private_ip === true && self::has_disallowed_ip((string) $uri, true, false) === true)) {
 						self::$fetch_effective_url = (string) $uri;
 						throw new GuzzleHttp\Exception\ResponseException('URL received during redirection failed extended validation.',
 							$request, $response);

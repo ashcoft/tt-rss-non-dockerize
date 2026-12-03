@@ -51,7 +51,9 @@ class RSSUtils {
 
 			$x = match ($k) {
 				'content' => strip_tags((string) $v),
-				'tags', 'enclosures' => implode(',', $v),
+				'tags' => implode(',', $v),
+				'enclosures' => implode(',', array_filter($v,
+					static fn($enc) => ($enc instanceof FeedEnclosure) === false || $enc->generated === false)),
 				default => (string) $v,
 			};
 
@@ -849,11 +851,11 @@ class RSSUtils {
 					$enclosures[] = $e;
 				}
 
-				if ($entry_link !== false
+				if ($entry_link !== false && $entry_link !== ""
 						&& $remoteImageProbes < self::MAX_REMOTE_IMAGE_PROBES_PER_FEED
 						&& self::articleHasImage($enclosures, $entry_content) === false) {
 					$remoteImageProbes++;
-					$remoteImage = Article::fetchRemoteImage($entry_link, true);
+					$remoteImage = Article::fetchRemoteImage($entry_link, true, true);
 
 					if ($remoteImage !== "") {
 						$type = UrlHelper::guessContentTypeFromUrl($remoteImage);
@@ -863,6 +865,7 @@ class RSSUtils {
 						$enc->length = "0";
 						$enc->height = "0";
 						$enc->width = "0";
+						$enc->generated = true;
 						$enclosures[] = $enc;
 					}
 				}

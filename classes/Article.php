@@ -602,7 +602,7 @@ class Article extends Handler_Protected {
 		$cache = DiskCache::instance("images");
 
 		foreach ($encs as $enc) {
-			if ($enc->content_type === "") {
+			if ($enc->content_type === null || $enc->content_type === "") {
 				$enc->content_type = UrlHelper::guessContentTypeFromUrl($enc->content_url);
 			}
 
@@ -717,28 +717,32 @@ class Article extends Handler_Protected {
 	 * Fetch the social preview image from an article page, with a small
 	 * per-request budget and a disk cache (including negative results).
 	 */
-	public static function fetchRemoteImage(string $url, bool $ignoreBudget = false): string {
+	public static function fetchRemoteImage(string $url, bool $allowDownload = true, bool $ignoreBudget = false): string {
 		$image = "";
 
 		if (Config::get(Config::FETCH_ARTICLE_IMAGES) === true) {
-			$image = self::cachedRemoteImage($url, $ignoreBudget);
+			$image = self::cachedRemoteImage($url, $allowDownload, $ignoreBudget);
 		}
 
 		return $image;
 	}
 
-	private static function cachedRemoteImage(string $url, bool $ignoreBudget): string {
+	private static function cachedRemoteImage(string $url, bool $allowDownload, bool $ignoreBudget): string {
 		$image = "";
 		$url = UrlHelper::validate($url, true);
 
-		if ($url !== false && UrlHelper::has_disallowed_ip($url, true, false) === false) {
+		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, false) === false) {
 			$cache = DiskCache::instance("images");
 			$cacheKey = hash("sha256", "og_image:" . $url);
 
 			if ($cache->exists($cacheKey) === true) {
 				$image = (string)$cache->get($cacheKey);
-			} elseif (($ignoreBudget === true || self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES) && $cache->is_writable() === true) {
-				self::$remoteImageFetches++;
+			} elseif ($allowDownload === true
+					&& ($ignoreBudget === true || self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES)
+					&& $cache->is_writable() === true) {
+				if ($ignoreBudget === false) {
+					self::$remoteImageFetches++;
+				}
 				$image = self::downloadRemoteImage($url);
 				$cache->put($cacheKey, $image);
 			}
@@ -758,6 +762,7 @@ class Article extends Handler_Protected {
 			"url" => $url,
 			"max_size" => $maxSize,
 			"timeout" => $timeout,
+			"strict_private_ip" => true,
 		]);
 
 		$isHtml = $contentType === ""
@@ -847,7 +852,7 @@ class Article extends Handler_Protected {
 				$articleLink = (string)($headline["link"] ?? "");
 
 				if ($articleLink !== "") {
-					$article_image = self::fetchRemoteImage($articleLink);
+					$article_image = self::fetchRemoteImage($articleLink, false);
 				}
 			}
 
