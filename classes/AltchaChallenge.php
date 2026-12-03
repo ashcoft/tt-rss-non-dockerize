@@ -104,6 +104,16 @@ class AltchaChallenge {
                 return self::withStoreLock(static fn() => self::createLocked());
         }
 
+        /** @param resource $handle @param array<string, int> $issued */
+        private static function writeIssued($handle, array $issued): void {
+                $json = json_encode($issued);
+
+                if ($json === false || rewind($handle) === false || ftruncate($handle, 0) === false
+                                || fwrite($handle, $json) === false || fflush($handle) === false) {
+                        throw new RuntimeException('Could not write the Altcha challenge store.');
+                }
+        }
+
         /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
         private static function createLocked(): array {
                 $salt = bin2hex(random_bytes(16));
@@ -124,17 +134,14 @@ class AltchaChallenge {
                 $issued = json_decode((string) stream_get_contents($handle), true);
                 $issued = is_array($issued) === true ? $issued : [];
                 $issued = array_filter($issued, static fn($expires) => is_int($expires) && $expires >= $now);
-
+                /** @var array<string, int> $issued */
                 if (count($issued) >= self::MAX_ISSUED) {
                         $issued = array_slice($issued, -(self::MAX_ISSUED - 1), null, true);
                 }
 
                 $issued[$challenge] = $now + self::TTL;
 
-                rewind($handle);
-                ftruncate($handle, 0);
-                fwrite($handle, (string) json_encode($issued));
-                fflush($handle);
+                self::writeIssued($handle, $issued);
                 flock($handle, LOCK_UN);
                 fclose($handle);
                 @chmod($file, 0600);
@@ -190,12 +197,18 @@ class AltchaChallenge {
                         return null;
                 }
 
-                return [
+                $result = [
                         'challenge' => $challenge,
                         'salt' => $salt,
                         'signature' => $signature,
                         'number' => $number,
                 ];
+
+                if (isset($data['expires'])) {
+                        $result['expires'] = $data['expires'];
+                }
+
+                return $result;
         }
 
         /** @param array{challenge: string, salt: string, signature: string, number: int|float|string, expires?: int|string} $data */
@@ -227,7 +240,8 @@ class AltchaChallenge {
 
                 $issued = json_decode((string) stream_get_contents($handle), true);
                 $issued = is_array($issued) === true ? $issued : [];
-
+                $issued = array_filter($issued, static fn($expires) => is_int($expires));
+                /** @var array<string, int> $issued */
                 if (isset($issued[$challenge]) === false || (int) $issued[$challenge] < time()) {
                         flock($handle, LOCK_UN);
                         fclose($handle);
@@ -236,10 +250,7 @@ class AltchaChallenge {
 
                 unset($issued[$challenge]);
 
-                rewind($handle);
-                ftruncate($handle, 0);
-                fwrite($handle, (string) json_encode($issued));
-                fflush($handle);
+                self::writeIssued($handle, $issued);
                 flock($handle, LOCK_UN);
                 fclose($handle);
 
