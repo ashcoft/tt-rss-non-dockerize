@@ -116,6 +116,16 @@ final class UrlHelperTest extends TestCase {
         $this->assertSame('', ArticleImage::extract('', 'https://93.184.216.34/article')); // NOSONAR
     }
 
+    public function test_extractOgImage_uses_base_href(): void {
+        $html = '<html><head>
+            <base href="https://93.184.216.34/assets/">
+            <meta property="og:image" content="hero.jpg">
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/assets/hero.jpg',
+            ArticleImage::extract($html, 'https://93.184.216.34/news/story')); // NOSONAR
+    }
+
     public function test_build_url_fragment_no_query(): void {
         $this->assertEquals(
             'http://example.com#top',

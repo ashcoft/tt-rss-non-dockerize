@@ -34,6 +34,16 @@ class ArticleImage {
         private static function findOgImage(DOMDocument $doc, string $base_url): string {
                 $image = "";
                 $xpath = new DOMXPath($doc);
+                $baseNode = $xpath->query("//base[@href]/@href")->item(0);
+
+                if ($baseNode !== null) {
+                        $resolvedBase = UrlHelper::rewrite_relative($base_url, trim((string)$baseNode->nodeValue), "base", "href");
+
+                        if ($resolvedBase !== false && $resolvedBase !== "") {
+                                $base_url = $resolvedBase;
+                        }
+                }
+
                 $queries = [
                         "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
                         "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
