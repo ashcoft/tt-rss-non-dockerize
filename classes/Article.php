@@ -602,7 +602,7 @@ class Article extends Handler_Protected {
 		$cache = DiskCache::instance("images");
 
 		foreach ($encs as $enc) {
-			if (!$enc->content_type) {
+			if ($enc->content_type === "") {
 				$enc->content_type = UrlHelper::guessContentTypeFromUrl($enc->content_url);
 			}
 
@@ -717,27 +717,27 @@ class Article extends Handler_Protected {
 	 * Fetch the social preview image from an article page, with a small
 	 * per-request budget and a disk cache (including negative results).
 	 */
-	public static function fetchRemoteImage(string $url): string {
+	public static function fetchRemoteImage(string $url, bool $ignoreBudget = false): string {
 		$image = "";
 
-		if (Config::get(Config::FETCH_ARTICLE_IMAGES)) {
-			$image = self::cachedRemoteImage($url);
+		if (Config::get(Config::FETCH_ARTICLE_IMAGES) === true) {
+			$image = self::cachedRemoteImage($url, $ignoreBudget);
 		}
 
 		return $image;
 	}
 
-	private static function cachedRemoteImage(string $url): string {
+	private static function cachedRemoteImage(string $url, bool $ignoreBudget): string {
 		$image = "";
 		$url = UrlHelper::validate($url, true);
 
-		if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
+		if ($url !== false && UrlHelper::has_disallowed_ip($url, true, false) === false) {
 			$cache = DiskCache::instance("images");
 			$cacheKey = hash("sha256", "og_image:" . $url);
 
-			if ($cache->exists($cacheKey)) {
+			if ($cache->exists($cacheKey) === true) {
 				$image = (string)$cache->get($cacheKey);
-			} elseif (self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES && $cache->is_writable()) {
+			} elseif (($ignoreBudget === true || self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES) && $cache->is_writable() === true) {
 				self::$remoteImageFetches++;
 				$image = self::downloadRemoteImage($url);
 				$cache->put($cacheKey, $image);
@@ -749,17 +749,21 @@ class Article extends Handler_Protected {
 
 	private static function downloadRemoteImage(string $url): string {
 		$image = "";
-		$html = UrlHelper::fetch([
-			"url" => $url,
-			"max_size" => min(2 * 1024 * 1024, (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE)),
-			"timeout" => min(10, (int)Config::get(Config::FILE_FETCH_TIMEOUT)),
-		]);
-		$contentType = UrlHelper::$fetch_last_content_type;
+		$maxSize = (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE);
+		$timeout = (int)Config::get(Config::FILE_FETCH_TIMEOUT);
+		$maxSize = $maxSize > 0 ? min(2 * 1024 * 1024, $maxSize) : 2 * 1024 * 1024;
+		$timeout = $timeout > 0 ? min(10, $timeout) : 10;
 
-		if ($html && ($contentType === ""
+		[$html, $contentType, $effectiveUrl] = UrlHelper::fetchWithState([
+			"url" => $url,
+			"max_size" => $maxSize,
+			"timeout" => $timeout,
+		]);
+
+		if ($html !== false && ($contentType === ""
 				|| str_contains($contentType, "text/html")
 				|| str_contains($contentType, "application/xhtml"))) {
-			$image = ArticleImage::extract($html, UrlHelper::$fetch_effective_url ?: $url);
+			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
 		}
 
 		return $image;
@@ -837,7 +841,7 @@ class Article extends Handler_Protected {
 					}
 				}
 
-			if (!$article_image && !$article_stream && !empty($headline["link"])) {
+			if ($article_image === "" && $article_stream === "" && isset($headline["link"]) && $headline["link"] !== "") {
 				$article_image = self::fetchRemoteImage((string)$headline["link"]);
 			}
 

@@ -709,6 +709,39 @@ class UrlHelper {
 	}
 
 	/**
+	 * Run a fetch without leaking its result statics into the caller's state.
+	 *
+	 * @param array<string, mixed> $options
+	 * @return array{0: false|string, 1: string, 2: string}
+	 */
+	public static function fetchWithState(array $options): array {
+		$state = [
+			self::$fetch_last_error,
+			self::$fetch_last_error_code,
+			self::$fetch_last_error_content,
+			self::$fetch_last_content_type,
+			self::$fetch_last_modified,
+			self::$fetch_effective_url,
+			self::$fetch_effective_ip_addr,
+		];
+
+		try {
+			$body = self::fetch($options);
+			return [$body, self::$fetch_last_content_type, self::$fetch_effective_url];
+		} finally {
+			[
+				self::$fetch_last_error,
+				self::$fetch_last_error_code,
+				self::$fetch_last_error_content,
+				self::$fetch_last_content_type,
+				self::$fetch_last_modified,
+				self::$fetch_effective_url,
+				self::$fetch_effective_ip_addr,
+			] = $state;
+		}
+	}
+
+	/**
 	 * @return false|string false if the provided URL didn't match expected patterns, otherwise the video ID string
 	 */
 	public static function url_to_youtube_vid(string $url): false|string {

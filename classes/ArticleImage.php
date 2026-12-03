@@ -12,7 +12,7 @@ class ArticleImage {
                 if (trim($html) !== "") {
                         $doc = self::loadHtmlDocument($html);
 
-                        if ($doc) {
+                        if ($doc !== null) {
                                 $image = self::findOgImage($doc, $base_url);
                         }
                 }
@@ -28,7 +28,7 @@ class ArticleImage {
                 libxml_clear_errors();
                 libxml_use_internal_errors($previous);
 
-                return $loaded ? $doc : null;
+                return $loaded !== false ? $doc : null;
         }
 
         private static function findOgImage(DOMDocument $doc, string $base_url): string {
@@ -61,10 +61,10 @@ class ArticleImage {
         private static function resolveImageCandidate(string $src, string $base_url): string {
                 $image = "";
 
-                if ($src !== "" && !str_starts_with($src, "data:")) {
+                if ($src !== "" && str_starts_with($src, "data:") === false) {
                         $candidate = UrlHelper::rewrite_relative($base_url, $src, "img", "src");
 
-                        if ($candidate && !UrlHelper::has_disallowed_ip($candidate, true, false)) {
+                        if ($candidate !== false && UrlHelper::has_disallowed_ip($candidate, true, false) === false) {
                                 $image = $candidate;
                         }
                 }

@@ -105,7 +105,7 @@ abstract class FeedItem_Common extends FeedItem {
 				$enc->type = strtolower("$medium/generic");
 			}
 
-			if (!$enc->type) {
+			if ($enc->type === "") {
 				$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 			}
 
@@ -134,7 +134,7 @@ abstract class FeedItem_Common extends FeedItem {
 					$enc->type = strtolower("$medium/generic");
 				}
 
-				if (!$enc->type) {
+				if ($enc->type === "") {
 					$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 				}
 

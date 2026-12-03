@@ -14,6 +14,9 @@ class RSSUtils {
 		'image/vnd.microsoft.icon',
 	];
 
+	/** how many article pages to probe for an image during one feed update */
+	private const MAX_REMOTE_IMAGE_PROBES_PER_FEED = 10;
+
 	/**
 	 * @param array<string, mixed> $article
 	 */
@@ -736,6 +739,8 @@ class RSSUtils {
 
 			$tstart = time();
 
+			$remoteImageProbes = 0;
+
 			foreach ($items as $item) {
 				Debug::log(Debug::SEPARATOR, Debug::LOG_VERBOSE);
 
@@ -844,13 +849,20 @@ class RSSUtils {
 					$enclosures[] = $e;
 				}
 
-				if (!$base_entry_id && $entry_link && !self::articleHasImage($enclosures, $entry_content)) {
-					$remote_image = Article::fetchRemoteImage($entry_link);
+				if ($entry_link !== false
+						&& $remoteImageProbes < self::MAX_REMOTE_IMAGE_PROBES_PER_FEED
+						&& self::articleHasImage($enclosures, $entry_content) === false) {
+					$remoteImageProbes++;
+					$remoteImage = Article::fetchRemoteImage($entry_link, true);
 
-					if ($remote_image) {
+					if ($remoteImage !== "") {
+						$type = UrlHelper::guessContentTypeFromUrl($remoteImage);
 						$enc = new FeedEnclosure();
-						$enc->link = $remote_image;
-						$enc->type = UrlHelper::guessContentTypeFromUrl($remote_image) ?: "image/generic";
+						$enc->link = $remoteImage;
+						$enc->type = $type !== "" ? $type : "image/generic";
+						$enc->length = "0";
+						$enc->height = "0";
+						$enc->width = "0";
 						$enclosures[] = $enc;
 					}
 				}
