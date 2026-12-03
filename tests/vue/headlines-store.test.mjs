@@ -316,3 +316,19 @@ test('loadMore stops when a page contains no new rows', async () => {
   assert.equal(store.hasMore.value, false);
 });
 
+test('loadMore stops paging after a request failure', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+
+  const store = storeWith(Array.from({ length: 30 }, (_, index) => index + 1));
+  store.hasMore.value = true;
+
+  await store.loadMore(6, false);
+
+  assert.equal(store.headlines.value.length, 30);
+  assert.equal(store.hasMore.value, false);
+});
+

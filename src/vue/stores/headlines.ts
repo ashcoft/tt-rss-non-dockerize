@@ -346,6 +346,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         hasMore.value = false;
       }
     } catch (err) {
+      // Stop auto-paging after a failure; the post-load re-check would
+      // otherwise immediately retry the same request in a loop.
+      hasMore.value = false;
       console.error('Failed to load more headlines:', err);
     } finally {
       if (sequence === loadSequence) loadingMore.value = false;
