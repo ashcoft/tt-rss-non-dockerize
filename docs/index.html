@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tiny Tiny RSS — non-Docker install guide</title>
-<meta name="description" content="Install Tiny Tiny RSS natively on Debian/Ubuntu with nginx, PHP-FPM and PostgreSQL, or run the published container image.">
+<title>Tiny Tiny RSS — install guide</title>
+<meta name="description" content="Install Tiny Tiny RSS natively on Debian or Ubuntu with nginx, PHP-FPM and PostgreSQL, or run the published container image.">
+<meta property="og:title" content="Tiny Tiny RSS — install guide">
+<meta property="og:description" content="Native Debian/Ubuntu install and container image for this tt-rss fork, with the Feedly theme and Vue frontend.">
+<meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128225;</text></svg>">
 <style>
   :root {
@@ -31,6 +34,9 @@
     }
   }
   * { box-sizing: border-box; }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
   body {
     margin: 0;
     background: var(--bg);
@@ -38,6 +44,18 @@
     font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   .wrap { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem 4rem; }
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 10;
+    padding: .5rem 1rem;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--accent);
+    border-radius: 0 0 8px;
+  }
+  .skip:focus { left: 0; }
   header {
     border-bottom: 1px solid var(--line);
     padding: 2.5rem 0 1.5rem;
@@ -56,8 +74,8 @@
     font-size: .875rem;
   }
   .links a:hover { border-color: var(--accent); color: var(--accent); }
-  h2 { margin: 2.5rem 0 .75rem; font-size: 1.35rem; letter-spacing: -.01em; }
-  h3 { margin: 1.75rem 0 .5rem; font-size: 1.05rem; }
+  h2 { margin: 2.5rem 0 .75rem; font-size: 1.35rem; letter-spacing: -.01em; scroll-margin-top: 1rem; }
+  h3 { margin: 1.75rem 0 .5rem; font-size: 1.05rem; scroll-margin-top: 1rem; }
   p, li { max-width: 48rem; }
   a { color: var(--accent); }
   code {
@@ -66,6 +84,7 @@
     background: var(--code-bg);
     padding: .1em .35em;
     border-radius: 4px;
+    overflow-wrap: anywhere;
   }
   pre {
     background: var(--code-bg);
@@ -76,7 +95,7 @@
     font-size: .85rem;
     line-height: 1.5;
   }
-  pre code { background: none; padding: 0; font-size: inherit; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
   .note, .warn {
     border-left: 3px solid var(--accent);
     background: var(--note-bg);
@@ -86,9 +105,11 @@
   }
   .warn { border-left-color: #d08b2c; background: var(--warn-bg); }
   .note p, .warn p { margin: .25rem 0; }
-  table { border-collapse: collapse; width: 100%; margin: .75rem 0 1rem; font-size: .92rem; }
+  .table-wrap { overflow-x: auto; margin: .75rem 0 1rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
   th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
+  td code { white-space: nowrap; }
   nav.toc { border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 1.5rem 0 2rem; }
   nav.toc p { margin: 0 0 .5rem; font-weight: 600; }
   nav.toc ol { margin: 0; padding-left: 1.2rem; }
@@ -97,14 +118,15 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
 
 <header>
-  <h1>Tiny Tiny RSS — non-Docker install guide</h1>
+  <h1>Tiny Tiny RSS — install guide</h1>
   <p>
-    This fork of tt-rss ships the Feedly theme and the Vue frontend, and is meant to be run
-    straight from a checkout or a release tarball on a normal LAMP/LEMP host. Nothing here
-    needs Docker; a container image is published as a convenience.
+    This fork ships the Feedly theme and the Vue frontend. Run it straight from a checkout or a
+    release tarball on a normal LAMP/LEMP host, or use the published container image. Docker is
+    optional.
   </p>
   <div class="links">
     <a href="https://github.com/ashcoft/tt-rss-non-dockerize">Source</a>
@@ -114,7 +136,9 @@
   </div>
 </header>
 
-<nav class="toc">
+<main id="main">
+
+<nav class="toc" aria-label="On this page">
   <p>On this page</p>
   <ol>
     <li><a href="#requirements">Requirements</a></li>
@@ -122,23 +146,29 @@
     <li><a href="#webserver">Web server</a></li>
     <li><a href="#feeds">Fetching feeds</a></li>
     <li><a href="#container">Container image</a></li>
+    <li><a href="#configuration">Configuration reference</a></li>
+    <li><a href="#plugins">Bundled plugins</a></li>
     <li><a href="#upgrade">Upgrading</a></li>
+    <li><a href="#backup">Backup and restore</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
   </ol>
 </nav>
 
 <h2 id="requirements">Requirements</h2>
 
+<div class="table-wrap">
 <table>
   <thead><tr><th>Component</th><th>Version / notes</th></tr></thead>
   <tbody>
-    <tr><td>PHP</td><td>8.2 or newer (8.3 is what the image uses). Needs <code>pdo_pgsql</code>, <code>intl</code>, <code>mbstring</code>, <code>curl</code>, <code>gd</code>, <code>iconv</code>, <code>xml</code>, <code>zip</code>, <code>pcntl</code>, <code>posix</code>, <code>openssl</code>, <code>sodium</code>, <code>exif</code>, <code>fileinfo</code>.</td></tr>
+    <tr><td>PHP</td><td>8.2 or newer (the image uses 8.3). Needs <code>pdo_pgsql</code>, <code>intl</code>, <code>mbstring</code>, <code>curl</code>, <code>gd</code>, <code>iconv</code>, <code>xml</code>, <code>zip</code>, <code>pcntl</code>, <code>posix</code>, <code>openssl</code>, <code>sodium</code>, <code>exif</code>, <code>fileinfo</code>. Check what is loaded with <code>php -m</code>.</td></tr>
     <tr><td>Database</td><td>PostgreSQL (16 in <code>docker-compose.yml</code>); PostgreSQL is the only supported backend.</td></tr>
     <tr><td>Web server</td><td>nginx or Apache with PHP-FPM.</td></tr>
-    <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies; release tarballs already contain the core <code>vendor/</code>.</td></tr>
+    <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies. Release tarballs contain the core <code>vendor/</code> but not plugin dependencies.</td></tr>
     <tr><td>Node.js 24 + pnpm 9</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
+    <tr><td>Writable paths</td><td><code>cache/</code>, <code>feed-icons/</code> and <code>lock/</code> must be writable by the PHP user.</td></tr>
   </tbody>
 </table>
+</div>
 
 <div class="note">
   <p><strong>Configuration is optional.</strong> tt-rss reads <code>TTRSS_*</code> environment
@@ -149,21 +179,39 @@
 <h2 id="native">Native install (Debian/Ubuntu)</h2>
 
 <h3>1. Packages</h3>
-<pre><code>sudo apt install nginx postgresql php8.3-fpm php8.3-pgsql php8.3-intl \
-    php8.3-mbstring php8.3-curl php8.3-gd php8.3-xml php8.3-zip \
-    php8.3-opcache composer</code></pre>
+<p>
+  The example targets PHP 8.3 (Ubuntu 24.04). Debian 13 ships PHP 8.4, so use the matching
+  <code>php8.4-*</code> packages and FPM socket/service names there. On a host with PHP 8.2
+  (Debian 12, Ubuntu 22.04), use <code>php8.2-*</code>.
+</p>
+<pre><code>sudo apt update
+sudo apt install nginx postgresql postgresql-client \
+    php8.3-fpm php8.3-cli php8.3-pgsql php8.3-intl php8.3-mbstring \
+    php8.3-curl php8.3-gd php8.3-xml php8.3-zip php8.3-opcache \
+    composer git curl unzip</code></pre>
 
 <h3>2. Get the code</h3>
 <p>Either unpack a release tarball (it includes <code>vendor/</code> and the built <code>dist/</code>):</p>
 <pre><code>sudo mkdir -p /var/www/tt-rss
-curl -L -o tt-rss.tar.gz https://github.com/ashcoft/tt-rss-non-dockerize/releases/latest/download/tt-rss.tar.gz
-sudo tar -xzf tt-rss.tar.gz -C /var/www/tt-rss</code></pre>
+curl -L -o /tmp/tt-rss.tar.gz https://github.com/ashcoft/tt-rss-non-dockerize/releases/latest/download/tt-rss.tar.gz
+sudo tar -xzf /tmp/tt-rss.tar.gz -C /var/www/tt-rss</code></pre>
 <p>…or clone and build the frontend yourself:</p>
-<pre><code>git clone https://github.com/ashcoft/tt-rss-non-dockerize.git /var/www/tt-rss
+<pre><code>sudo git clone https://github.com/ashcoft/tt-rss-non-dockerize.git /var/www/tt-rss
+sudo chown -R "$USER": /var/www/tt-rss
 cd /var/www/tt-rss
-composer install --no-dev
+composer install --no-dev --no-interaction
 corepack pnpm install --frozen-lockfile
 corepack pnpm run build          # writes dist/, required by index.php</code></pre>
+<p>
+  Run the build as your own user. The web server only needs read access to the application
+  files; the writable paths are handed to <code>www-data</code> below.
+</p>
+<p>
+  Release archives intentionally leave out <code>config.php</code> and the contents of
+  <code>cache/</code>, <code>lock/</code>, <code>feed-icons/</code>, <code>plugins.local/</code>,
+  <code>themes.local/</code> and <code>templates.local/</code>, so unpacking over an existing
+  install keeps your local configuration and data.
+</p>
 
 <h3>3. Database</h3>
 <pre><code>sudo -u postgres createuser --pwprompt ttrss
@@ -181,17 +229,27 @@ putenv('TTRSS_SELF_URL_PATH=https://reader.example.com/');
 // putenv('TTRSS_SINGLE_USER_MODE=true');   // only behind your own auth
 </code></pre>
 <p>
-  <code>SELF_URL_PATH</code> is optional: by default the URL is derived from the
-  <code>Host</code> header. Set it (and optionally
-  <code>putenv('TTRSS_FORCE_SELF_URL_PATH_USAGE=true')</code>) when a reverse proxy rewrites
-  the host.
+  Set <code>TTRSS_SELF_URL_PATH</code> to the exact public URL, including the scheme and a
+  trailing slash. tt-rss otherwise derives the URL from the <code>Host</code> header, which
+  breaks behind a reverse proxy or when cron runs from the CLI. Set
+  <code>putenv('TTRSS_FORCE_SELF_URL_PATH_USAGE=true')</code> when the proxy rewrites the host.
 </p>
+<p>
+  If the <code>php</code> binary is not at <code>/usr/bin/php</code>, set
+  <code>TTRSS_PHP_EXECUTABLE</code>; the updater uses it to spawn background jobs.
+</p>
+<p>Keep the file readable by PHP only:</p>
+<pre><code>sudo chown www-data:www-data /var/www/tt-rss/config.php
+sudo chmod 600 /var/www/tt-rss/config.php</code></pre>
 
 <h3>5. Create the schema</h3>
-<pre><code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
-<p>Then make the writable directories belong to the PHP user:</p>
-<pre><code>sudo chown -R www-data:www-data /var/www/tt-rss/cache \
+<p>Create the writable directories and hand them to the PHP user first; the updater takes a lock in <code>lock/</code>:</p>
+<pre><code>sudo mkdir -p /var/www/tt-rss/cache/images /var/www/tt-rss/cache/upload \
+    /var/www/tt-rss/cache/export /var/www/tt-rss/lock /var/www/tt-rss/feed-icons
+sudo chown -R www-data:www-data /var/www/tt-rss/cache \
     /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code></pre>
+<p>Then create the schema:</p>
+<pre><code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
 
 <div class="note">
   <p>The first login is <code>admin</code> / <code>password</code>. Change it immediately, or
@@ -205,12 +263,16 @@ putenv('TTRSS_SELF_URL_PATH=https://reader.example.com/');
     listen 443 ssl http2;
     server_name reader.example.com;
 
+    # ssl_certificate     /etc/letsencrypt/live/reader.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/reader.example.com/privkey.pem;
+
     root /var/www/tt-rss;
     index index.php;
 
     client_max_body_size 32m;
 
-    location ~ ^/(config\.php|\.) { deny all; }
+    location = /config.php { deny all; }
+    location ~ /\.(?!well-known) { deny all; }
 
     location ~ \.php$ {
         include snippets/fastcgi-php.conf;
@@ -222,7 +284,14 @@ putenv('TTRSS_SELF_URL_PATH=https://reader.example.com/');
     }
 }</code></pre>
 <p>
-  To embed tt-rss in another origin's iframe (a Nextcloud “external site”, for example), send a
+  The socket and service names follow the installed PHP version: <code>php8.3-fpm</code> on
+  Ubuntu 24.04, <code>php8.4-fpm</code> on Debian 13, and <code>php8.2-fpm</code> on older
+  hosts. Adjust both the <code>fastcgi_pass</code> path and the reload command accordingly.
+</p>
+<p>
+  Terminate TLS here (with your own certificate or certbot) and keep
+  <code>TTRSS_SELF_URL_PATH</code> on the same scheme and host that browsers use. If you embed
+  tt-rss in another origin's iframe (a Nextcloud “external site”, for example), send a
   <code>frame-ancestors</code> policy instead of <code>X-Frame-Options</code>:
 </p>
 <pre><code>add_header Content-Security-Policy "frame-ancestors 'self' https://cloud.example.com" always;</code></pre>
@@ -231,6 +300,12 @@ putenv('TTRSS_SELF_URL_PATH=https://reader.example.com/');
   nginx config; on your own server add
   <code>location = /healthz { rewrite ^ /public.php?op=healthcheck last; }</code> if you want the
   same probe.
+</p>
+<p>
+  Plugins that expose an <code>api/</code> directory rely on <code>PATH_INFO</code>. If you use
+  such a plugin from <code>plugins.local/</code>, add a PHP location for it that sets
+  <code>fastcgi_param PATH_INFO $fastcgi_path_info;</code>, mirroring the container's
+  <code>docker/nginx.conf</code>.
 </p>
 
 <h2 id="feeds">Fetching feeds</h2>
@@ -249,14 +324,31 @@ Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target</code></pre>
+<p>
+  Run only one updater per install. Both paths take a lock in <code>lock/</code> and refuse to
+  start twice. If <code>php</code> lives elsewhere, use the same path as
+  <code>TTRSS_PHP_EXECUTABLE</code>.
+</p>
 
 <h2 id="container">Container image</h2>
 <p>
-  Every push to <code>main</code> publishes a multi-arch image to GHCR. It bundles nginx,
-  PHP-FPM and the built Vue bundle, listens on port 8080, and is configured entirely through
-  <code>TTRSS_*</code> variables:
+  Every push to <code>main</code> (and <code>legacy</code>) publishes a multi-arch image to
+  GHCR. It bundles nginx, PHP-FPM and the built Vue bundle, listens on port 8080, and is
+  configured entirely through <code>TTRSS_*</code> variables.
 </p>
-<pre><code>docker run -d --name tt-rss -p 8080:8080 \
+<p>The reference deployment is the repository's compose file:</p>
+<pre><code>git clone https://github.com/ashcoft/tt-rss-non-dockerize.git
+cd tt-rss-non-dockerize
+docker compose up -d</code></pre>
+<p>
+  Open <code>http://localhost:8080</code> and sign in as <code>admin</code> /
+  <code>password</code>. The compose file runs PostgreSQL, the app and an <code>updater</code>
+  service running <code>update_daemon2.php</code>, with named volumes for the database,
+  <code>cache/</code> and <code>feed-icons/</code>. Change the default database password and
+  <code>TTRSS_SELF_URL_PATH</code> before exposing it.
+</p>
+<p>Or run the image directly:</p>
+<pre><code>docker run -d --name tt-rss --restart unless-stopped -p 8080:8080 \
   -e TTRSS_DB_HOST=db -e TTRSS_DB_NAME=ttrss \
   -e TTRSS_DB_USER=ttrss -e TTRSS_DB_PASS=secret \
   -e TTRSS_SELF_URL_PATH=http://localhost:8080 \
@@ -265,60 +357,165 @@ WantedBy=multi-user.target</code></pre>
   -v tt-rss-icons:/var/www/html/feed-icons \
   ghcr.io/ashcoft/tt-rss-non-dockerize:latest</code></pre>
 <p>
-  <code>TTRSS_UPDATE_SCHEMA=1</code> runs <code>update.php --update-schema</code> before the
-  server starts, which is what makes a first boot and every upgrade work unattended. The
-  repository's <code>docker-compose.yml</code> wires the app to PostgreSQL and adds an
-  <code>updater</code> service running <code>update_daemon2.php</code>.
+  <code>TTRSS_UPDATE_SCHEMA=1</code> runs <code>update.php --update-schema=force-yes</code>
+  before the server starts, which is what makes a first boot and every upgrade work
+  unattended. The image's <code>HEALTHCHECK</code> probes
+  <code>public.php?op=healthcheck</code> (also reachable as <code>/healthz</code>).
 </p>
 <p>
-  Tags: <code>latest</code> (default branch), the branch name, <code>sha-&lt;commit&gt;</code>,
-  and <code>{{version}}</code> / <code>{{major}}.{{minor}}</code> for <code>v*</code> tags.
+  The <code>db</code> hostname assumes PostgreSQL is reachable on a Docker network, as in the
+  compose file. For a database on the host or elsewhere, use its address instead.
+</p>
+<p>
+  Tags: <code>latest</code> (default branch), the branch names <code>main</code> and
+  <code>legacy</code>, <code>sha-&lt;commit&gt;</code>, and the release series
+  (<code>1.9.17</code> and <code>1.9</code> for a <code>1.9.17</code> tag).
+</p>
+
+<h2 id="configuration">Configuration reference</h2>
+<p>
+  Values come from <code>classes/Config.php</code> and can be overridden with
+  <code>TTRSS_&lt;NAME&gt;</code> environment variables or <code>putenv()</code> in
+  <code>config.php</code>. Booleans accept <code>true</code>/<code>1</code> and
+  <code>false</code>/<code>0</code>.
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Variable</th><th>Default</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>TTRSS_DB_HOST</code></td><td><code>db</code></td><td>Use <code>127.0.0.1</code> for a local PostgreSQL.</td></tr>
+    <tr><td><code>TTRSS_DB_PORT</code></td><td><code>5432</code></td><td></td></tr>
+    <tr><td><code>TTRSS_DB_NAME</code></td><td>empty</td><td>Required.</td></tr>
+    <tr><td><code>TTRSS_DB_USER</code></td><td>empty</td><td>Required.</td></tr>
+    <tr><td><code>TTRSS_DB_PASS</code></td><td>empty</td><td>Required.</td></tr>
+    <tr><td><code>TTRSS_SELF_URL_PATH</code></td><td><code>https://example.com/tt-rss</code></td><td>Public URL with a trailing slash. Set it for proxies, CLI jobs and stable links.</td></tr>
+    <tr><td><code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code></td><td><code>false</code></td><td>Always use <code>SELF_URL_PATH</code> instead of the request's <code>Host</code> header.</td></tr>
+    <tr><td><code>TTRSS_SINGLE_USER_MODE</code></td><td><code>false</code></td><td>Skip the login form. Only enable behind your own authentication.</td></tr>
+    <tr><td><code>TTRSS_PHP_EXECUTABLE</code></td><td><code>/usr/bin/php</code></td><td>CLI binary used to spawn background jobs.</td></tr>
+    <tr><td><code>TTRSS_CACHE_DIR</code></td><td><code>cache</code></td><td>Must be writable; <code>cache/images</code>, <code>cache/upload</code> and <code>cache/export</code> must exist.</td></tr>
+    <tr><td><code>TTRSS_LOCK_DIRECTORY</code></td><td><code>lock</code></td><td>Must be writable.</td></tr>
+    <tr><td><code>TTRSS_PLUGINS</code></td><td><code>auth_internal</code></td><td>Comma-separated plugins loaded for everyone. At least one <code>auth_*</code> plugin is required.</td></tr>
+    <tr><td><code>TTRSS_ENCRYPTION_KEY</code></td><td>empty</td><td>Required by some authentication and credential-storing plugins.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>
+  <code>TTRSS_UPDATE_SCHEMA</code> is read by the container entrypoint, not by
+  <code>Config</code>; use <code>update.php --update-schema</code> on a native install.
+</p>
+
+<h2 id="plugins">Bundled plugins</h2>
+<p>
+  The repository ships the plugins maintained by the tt-rss project alongside the core
+  plugins. Their UI is Vue-native: no Dojo, Dijit or Dojox module is required, and plugin
+  settings render as ordinary forms in Preferences.
+</p>
+<p>
+  Enable a plugin under <strong>Preferences → Plugins</strong>. A plugin directory in
+  <code>plugins/</code> takes precedence over a same-named directory in
+  <code>plugins.local/</code>; use the latter for your own copies or overrides. A few plugins
+  need their own Composer packages. In a source checkout, install them with:
+</p>
+<pre><code>for dir in plugins/*/; do
+  [ -f "${dir}composer.json" ] &amp;&amp; composer install --working-dir="$dir" --no-dev --no-interaction
+done</code></pre>
+<p>
+  The container image builds these dependencies automatically. Release tarballs include the
+  core <code>vendor/</code> but not plugin <code>vendor/</code> directories (their
+  <code>composer.json</code> files are omitted too), so install plugins with Composer
+  dependencies from a checkout or use the image.
+</p>
+<p>
+  Plugins must declare <code>api_version()</code> 2 (the current <code>PluginHost</code> API).
+  A plugin that still reports version 1 is skipped with an <code>E_USER_WARNING</code>; the
+  reason is shown in the UI.
+</p>
+<p>
+  The bundled set includes readability, media handling (YouTube, video autoplay/preload, image
+  placeholders, perceptual image hash), sharing (mail, mailto, shared feeds), authentication
+  (OIDC, internal, remote), caching (S3), hotkey variants, search integrations, post delay,
+  virtual feeds, and the card/grid layouts.
 </p>
 
 <h2 id="upgrade">Upgrading</h2>
 <ol>
-  <li>Back up the database (<code>pg_dump</code>) and <code>feed-icons/</code>.</li>
+  <li>Back up the database and <code>feed-icons/</code> (see <a href="#backup">Backup and restore</a>).</li>
   <li>Replace the application files (tarball, <code>git pull</code>, or a new image tag).</li>
-  <li>Run <code>php update.php --update-schema</code> — the container does this for you when
-  <code>TTRSS_UPDATE_SCHEMA=1</code>.</li>
-  <li>Reload PHP-FPM so opcache picks up the new code: <code>systemctl reload php8.3-fpm</code>.</li>
+  <li>Reinstall PHP and frontend dependencies if you run from a clone:
+<pre><code>composer install --no-dev --no-interaction
+corepack pnpm install --frozen-lockfile
+corepack pnpm run build</code></pre>
+  </li>
+  <li>Run <code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
+  — the container does this for you when <code>TTRSS_UPDATE_SCHEMA=1</code>.</li>
+  <li>Reload PHP-FPM so opcache picks up the new code:
+  <code>sudo systemctl reload php8.3-fpm</code> (use <code>php8.4-fpm</code> on Debian 13).</li>
+  <li>Restart the updater unit you created (or recreate the compose <code>updater</code>
+  service) so it loads the new code too.</li>
 </ol>
+<p>
+  For the container, <code>docker compose pull &amp;&amp; docker compose up -d</code> recreates
+  the app and updater with the new image; keep <code>TTRSS_UPDATE_SCHEMA=1</code> on the app.
+</p>
 
-<h2 id="plugins">Bundled plugins</h2>
+<h2 id="backup">Backup and restore</h2>
+<p>Back up the database, the feed icons, and your local configuration to a private directory outside the web root:</p>
+<pre><code>mkdir -p ~/tt-rss-backups
+chmod 700 ~/tt-rss-backups
+pg_dump -h 127.0.0.1 -U ttrss -Fc -f ~/tt-rss-backups/tt-rss.dump ttrss
+sudo tar -czf ~/tt-rss-backups/tt-rss-files.tar.gz -C /var/www/tt-rss \
+    config.php feed-icons plugins.local themes.local templates.local
+sudo chown "$USER": ~/tt-rss-backups/tt-rss-files.tar.gz
+chmod 600 ~/tt-rss-backups/*</code></pre>
 <p>
-  The repository ships the plugins maintained by the tt-rss project alongside
-  the core plugins. Their UI is Vue-native: no Dojo, Dijit or Dojox module is
-  required, and plugin settings render as ordinary forms in Preferences.
+  <code>pg_dump</code> connects over TCP and prompts for the <code>ttrss</code> password;
+  for unattended backups use <code>~/.pgpass</code> or <code>PGPASSWORD</code>. Make sure the
+  backup directory is mode 700 before writing; if the <code>chmod</code> fails, stop and fix
+  it. The <code>tar</code> runs as root because <code>config.php</code> and
+  <code>feed-icons/</code> belong to <code>www-data</code>; it exits non-zero if any file
+  cannot be read. Keeping the archive in your home directory means the web server never
+  serves it.
 </p>
 <p>
-  Enable a plugin under <strong>Preferences → Plugins</strong>. A few plugins
-  need their own Composer packages; run <code>composer install</code> in the
-  plugin directory (the container image does this automatically at build time):
+  Drop <code>plugins.local</code>, <code>themes.local</code> and <code>templates.local</code>
+  from the <code>tar</code> command if you do not use local overrides.
 </p>
-<pre><code>for dir in plugins/*/; do
-  [ -f "${dir}composer.json" ] &amp;&amp; composer install --working-dir="$dir" --no-dev
-done</code></pre>
+<p>To restore into a fresh install:</p>
+<pre><code>sudo -u postgres createdb --owner=ttrss ttrss
+pg_restore -h 127.0.0.1 -U ttrss -d ttrss ~/tt-rss-backups/tt-rss.dump
+sudo tar -xzf ~/tt-rss-backups/tt-rss-files.tar.gz -C /var/www/tt-rss
+sudo chown www-data:www-data /var/www/tt-rss/config.php
+sudo chmod 600 /var/www/tt-rss/config.php
+sudo mkdir -p /var/www/tt-rss/cache/images /var/www/tt-rss/cache/upload \
+    /var/www/tt-rss/cache/export /var/www/tt-rss/lock
+sudo chown -R www-data:www-data /var/www/tt-rss/cache \
+    /var/www/tt-rss/feed-icons /var/www/tt-rss/lock
+sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code></pre>
 <p>
-  The bundled set includes readability, media handling (YouTube, video
-  autoplay/preload, image placeholders, perceptual image hash), sharing
-  (mail, mailto, shared feeds), authentication (OIDC, internal, remote),
-  caching (S3), hotkey variants, search integrations, post delay, virtual
-  feeds, and the card/grid layouts.
+  <code>cache/</code> and <code>lock/</code> hold disposable data, but the required
+  subdirectories above must exist and be writable. The named volumes in
+  <code>docker-compose.yml</code> hold the same data for the container.
 </p>
 
 <h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table-wrap">
 <table>
   <thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
   <tbody>
-    <tr><td>Blank page or a “dist/ missing” error</td><td>The Vue bundle was never built. Run <code>pnpm run build</code>, or use a release tarball that already contains <code>dist/</code>.</td></tr>
+    <tr><td>Blank page or an unstyled shell</td><td>The Vue bundle is missing. Check that <code>dist/.vite/manifest.json</code> exists, then run <code>pnpm run build</code> or use a release tarball that already contains <code>dist/</code>. Also check the PHP error log.</td></tr>
     <tr><td>“Schema version is wrong”</td><td>Run <code>php update.php --update-schema=force-yes</code>.</td></tr>
-    <tr><td>Feeds never update</td><td>No cron entry and no <code>update_daemon2.php</code> process, or the PHP user cannot write to <code>cache/</code> and <code>lock/</code>.</td></tr>
+    <tr><td>Feeds never update</td><td>No cron entry and no <code>update_daemon2.php</code> process, or the PHP user cannot write to <code>cache/</code> and <code>lock/</code>. Run only one updater.</td></tr>
     <tr><td>“Unable to connect to database”</td><td>Check the <code>TTRSS_DB_*</code> values reach PHP. With a hand-written FPM pool, <code>clear_env</code> must be <code>no</code>.</td></tr>
     <tr><td>Favicon/preview images broken</td><td>PHP lacks <code>gd</code> (or <code>exif</code>), or <code>feed-icons/</code> is not writable.</td></tr>
-    <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is bundled in <code>plugins/af_readability</code>. The message names the reason when it is skipped; an outdated copy reporting API version 1 is skipped, so remove any older copy from <code>plugins.local/</code>. “Not installed” means it is missing from <code>plugins/</code> and <code>plugins.local/</code>; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
-    <tr><td>Logins loop behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the public URL and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
+    <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is bundled in <code>plugins/af_readability</code>. The message names the reason when it is skipped: “reports API version 1” means the copy being loaded is outdated (a bundled <code>plugins/</code> copy wins over <code>plugins.local/</code>); “is not installed” means no copy is in either directory; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
+    <tr><td>Logins loop or CSRF/scheme errors behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the exact public URL (scheme, host, port, trailing slash) and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
+    <tr><td>Uploads fail with 413</td><td>Raise <code>client_max_body_size</code> in nginx and <code>upload_max_filesize</code>/<code>post_max_size</code> in PHP.</td></tr>
+    <tr><td>“Please don't run this script as root”</td><td>Run PHP-FPM and the updater as a non-root user. The image runs PHP-FPM workers as <code>www-data</code> and the schema updater through <code>su-exec</code>.</td></tr>
   </tbody>
 </table>
+</div>
+
+</main>
 
 <footer>
   <p>
