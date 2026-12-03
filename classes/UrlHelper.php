@@ -77,6 +77,43 @@ class UrlHelper {
 	}
 
 	/**
+	 * Guess an enclosure content type from the URL path extension.
+	 *
+	 * Feeds often omit the enclosure type. Without one, image enclosures are
+	 * invisible to the article preview and skipped by enclosure caching.
+	 */
+	public static function guess_content_type_from_url(string $url): string {
+		$path = parse_url($url, PHP_URL_PATH);
+
+		if (!is_string($path) || $path === '') {
+			return '';
+		}
+
+		return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+			'jpg', 'jpeg' => 'image/jpeg',
+			'png' => 'image/png',
+			'gif' => 'image/gif',
+			'webp' => 'image/webp',
+			'avif' => 'image/avif',
+			'svg' => 'image/svg+xml',
+			'bmp' => 'image/bmp',
+			'tif', 'tiff' => 'image/tiff',
+			'ico' => 'image/x-icon',
+			'mp3' => 'audio/mpeg',
+			'm4a' => 'audio/mp4',
+			'oga', 'ogg' => 'audio/ogg',
+			'opus' => 'audio/opus',
+			'wav' => 'audio/wav',
+			'flac' => 'audio/flac',
+			'm4v', 'mp4' => 'video/mp4',
+			'webm' => 'video/webm',
+			'mov' => 'video/quicktime',
+			'ogv' => 'video/ogg',
+			default => '',
+		};
+	}
+
+	/**
 	 * Converts a (possibly) relative URL to a absolute one, using provided base URL.
 	 * Provides some exceptions for additional schemes like data: if called with owning element/attribute.
 	 *

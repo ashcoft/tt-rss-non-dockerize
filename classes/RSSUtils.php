@@ -1356,8 +1356,9 @@ class RSSUtils {
 
 		if ($cache->is_writable()) {
 			foreach ($enclosures as $enc) {
+				$content_type = $enc->type ?: UrlHelper::guess_content_type_from_url($enc->link);
 
-				if (preg_match("/(image|audio|video)/", $enc->type)) {
+				if (preg_match("/(image|audio|video)/", $content_type)) {
 					$src = UrlHelper::rewrite_relative($site_url, $enc->link);
 
 					$local_filename = sha1($src);

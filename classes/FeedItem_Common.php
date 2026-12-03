@@ -105,6 +105,10 @@ abstract class FeedItem_Common extends FeedItem {
 				$enc->type = strtolower("$medium/generic");
 			}
 
+			if (!$enc->type) {
+				$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
+			}
+
 			$desc = $this->xpath->query("media:description", $enclosure)->item(0);
 			if ($desc) $enc->title = clean($desc->nodeValue);
 
@@ -128,6 +132,10 @@ abstract class FeedItem_Common extends FeedItem {
 				$medium = clean($content->getAttribute("medium"));
 				if (!$enc->type && $medium) {
 					$enc->type = strtolower("$medium/generic");
+				}
+
+				if (!$enc->type) {
+					$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
 				}
 
 				$desc = $this->xpath->query("media:description", $content)->item(0);

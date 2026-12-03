@@ -597,6 +597,10 @@ class Article extends Handler_Protected {
 		$cache = DiskCache::instance("images");
 
 		foreach ($encs as $enc) {
+			if (!$enc->content_type) {
+				$enc->content_type = UrlHelper::guess_content_type_from_url($enc->content_url);
+			}
+
 			$cache_key = sha1($enc->content_url);
 
 			// DiskCache rewrites content_url to a redirect, so callers that have
@@ -764,7 +768,13 @@ class Article extends Handler_Protected {
 
 			if (!$article_image)
 				foreach ($enclosures as $enc) {
-					if (str_contains($enc["content_type"], "image/")) {
+					$content_type = (string)($enc["content_type"] ?? "");
+
+					if (!$content_type) {
+						$content_type = UrlHelper::guess_content_type_from_url((string)($enc["content_url"] ?? ""));
+					}
+
+					if (str_contains($content_type, "image/")) {
 						$article_image = $enc["content_url"];
 						break;
 					}

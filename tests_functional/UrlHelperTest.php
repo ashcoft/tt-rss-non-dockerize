@@ -61,6 +61,28 @@ final class UrlHelperTest extends TestCase {
         );
     }
 
+    // ------------------------------------------------------------------------
+    // guess_content_type_from_url
+    // ------------------------------------------------------------------------
+
+    public function test_guess_content_type_from_url_image(): void {
+        $this->assertSame('image/jpeg', UrlHelper::guess_content_type_from_url('https://example.com/photo.JPG?w=1200'));
+        $this->assertSame('image/png', UrlHelper::guess_content_type_from_url('https://example.com/photo.png'));
+        $this->assertSame('image/webp', UrlHelper::guess_content_type_from_url('/images/photo.webp'));
+        $this->assertSame('image/svg+xml', UrlHelper::guess_content_type_from_url('https://example.com/logo.svg'));
+    }
+
+    public function test_guess_content_type_from_url_media(): void {
+        $this->assertSame('audio/mpeg', UrlHelper::guess_content_type_from_url('https://example.com/episode.mp3'));
+        $this->assertSame('video/mp4', UrlHelper::guess_content_type_from_url('https://example.com/clip.mp4?token=x'));
+    }
+
+    public function test_guess_content_type_from_url_unknown(): void {
+        $this->assertSame('', UrlHelper::guess_content_type_from_url('https://example.com/article'));
+        $this->assertSame('', UrlHelper::guess_content_type_from_url('https://example.com/download.php?id=1'));
+        $this->assertSame('', UrlHelper::guess_content_type_from_url(''));
+    }
+
     public function test_build_url_fragment_no_query(): void {
         $this->assertEquals(
             'http://example.com#top',
