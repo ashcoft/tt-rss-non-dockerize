@@ -713,21 +713,25 @@ class Article extends Handler_Protected {
 		return $rv;
 	}
 
+	public static function resetRemoteImageFetchBudget(): void {
+		self::$remoteImageFetches = 0;
+	}
+
 	/**
 	 * Fetch the social preview image from an article page, with a small
 	 * per-request budget and a disk cache (including negative results).
 	 */
-	public static function fetchRemoteImage(string $url, bool $allowDownload = true, bool $ignoreBudget = false): string {
+	public static function fetchRemoteImage(string $url, bool $allowDownload = true): string {
 		$image = "";
 
 		if (Config::get(Config::FETCH_ARTICLE_IMAGES) === true) {
-			$image = self::cachedRemoteImage($url, $allowDownload, $ignoreBudget);
+			$image = self::cachedRemoteImage($url, $allowDownload);
 		}
 
 		return $image;
 	}
 
-	private static function cachedRemoteImage(string $url, bool $allowDownload, bool $ignoreBudget): string {
+	private static function cachedRemoteImage(string $url, bool $allowDownload): string {
 		$image = "";
 		$url = UrlHelper::validate($url, true);
 
@@ -738,11 +742,9 @@ class Article extends Handler_Protected {
 			if ($cache->exists($cacheKey) === true) {
 				$image = (string)$cache->get($cacheKey);
 			} elseif ($allowDownload === true
-					&& ($ignoreBudget === true || self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES)
+					&& self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES
 					&& $cache->is_writable() === true) {
-				if ($ignoreBudget === false) {
-					self::$remoteImageFetches++;
-				}
+				self::$remoteImageFetches++;
 				$image = self::downloadRemoteImage($url);
 				$cache->put($cacheKey, $image);
 			}

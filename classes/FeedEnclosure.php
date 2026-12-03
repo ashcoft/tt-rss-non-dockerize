@@ -6,7 +6,6 @@ class FeedEnclosure implements \Stringable {
 	public string $title = '';
 	public string $height = '';
 	public string $width = '';
-	public bool $generated = false;
 
 	public function __toString(): string {
 		return sprintf(
