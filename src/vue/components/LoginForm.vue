@@ -64,7 +64,7 @@
             challenge="public.php?op=loginchallenge"
             name="altcha"
             auto="onload"
-            hidefooter
+            :hidefooter="true"
             @statechange="onAltchaStateChange"
           ></altcha-widget>
           <v-alert
@@ -114,8 +114,15 @@ import { useAuthStore } from '../stores/auth';
 type AltchaWidget = HTMLElement & { reset?: () => void };
 type AltchaGlobal = { algorithms: Map<string, () => Worker> };
 
-const altchaGlobal = (globalThis as { $altcha?: AltchaGlobal }).$altcha;
-altchaGlobal?.algorithms.set('SHA-256', () => new ShaWorker());
+const registerAltchaWorker = () => {
+  const altchaGlobal = (globalThis as { $altcha?: AltchaGlobal }).$altcha;
+
+  if (altchaGlobal && !altchaGlobal.algorithms.has('SHA-256')) {
+    altchaGlobal.algorithms.set('SHA-256', () => new ShaWorker());
+  }
+};
+
+registerAltchaWorker();
 
 const authStore = useAuthStore();
 const emit = defineEmits<{ (e: 'logged-in'): void }>();
@@ -132,17 +139,27 @@ const altchaRef = ref<AltchaWidget | null>(null);
 const altchaPayload = ref('');
 
 const onAltchaStateChange = (event: Event) => {
-  const detail = (event as CustomEvent<{ state?: string; payload?: string }>).detail;
-  altchaPayload.value =
-    detail?.state === 'verified' && typeof detail.payload === 'string' ? detail.payload : '';
+  const detail = (event as CustomEvent<unknown>).detail;
+
+  if (detail && typeof detail === 'object') {
+    const { state, payload } = detail as { state?: unknown; payload?: unknown };
+    altchaPayload.value = state === 'verified' && typeof payload === 'string' ? payload : '';
+  }
 };
 
 const resetAltcha = () => {
   altchaPayload.value = '';
-  altchaRef.value?.reset?.();
+
+  if (altchaRef.value?.reset) {
+    altchaRef.value.reset();
+  } else {
+    console.warn('[LoginForm] Altcha widget reset() is not available');
+  }
 };
 
 onMounted(async () => {
+  registerAltchaWorker();
+
   try {
     const response = await api.getLoginFormButtons();
     if (response.status === 0 && response.content.trim() !== '') {
