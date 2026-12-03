@@ -759,7 +759,7 @@ class Article extends Handler_Protected {
 		if ($html && ($contentType === ""
 				|| str_contains($contentType, "text/html")
 				|| str_contains($contentType, "application/xhtml"))) {
-			$image = UrlHelper::extractOgImage($html, UrlHelper::$fetch_effective_url ?: $url);
+			$image = ArticleImage::extract($html, UrlHelper::$fetch_effective_url ?: $url);
 		}
 
 		return $image;

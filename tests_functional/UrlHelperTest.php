@@ -90,7 +90,7 @@ final class UrlHelperTest extends TestCase {
         </head></html>';
 
         $this->assertSame('https://93.184.216.34/og.jpg', // NOSONAR
-            UrlHelper::extractOgImage($html, 'https://93.184.216.34/article')); // NOSONAR
+            ArticleImage::extract($html, 'https://93.184.216.34/article')); // NOSONAR
     }
 
     public function test_extractOgImage_resolves_relative_and_falls_back(): void {
@@ -100,7 +100,7 @@ final class UrlHelperTest extends TestCase {
         </head></html>';
 
         $this->assertSame('https://93.184.216.34/media/photo.jpg', // NOSONAR
-            UrlHelper::extractOgImage($html, 'https://93.184.216.34/news/article')); // NOSONAR
+            ArticleImage::extract($html, 'https://93.184.216.34/news/article')); // NOSONAR
     }
 
     public function test_extractOgImage_rejects_private_targets(): void {
@@ -108,12 +108,12 @@ final class UrlHelperTest extends TestCase {
             <meta property="og:image" content="http://127.0.0.1/photo.jpg"> // NOSONAR
         </head></html>';
 
-        $this->assertSame('', UrlHelper::extractOgImage($html, 'https://93.184.216.34/article')); // NOSONAR
+        $this->assertSame('', ArticleImage::extract($html, 'https://93.184.216.34/article')); // NOSONAR
     }
 
     public function test_extractOgImage_missing(): void {
-        $this->assertSame('', UrlHelper::extractOgImage('<html><body>No image</body></html>', 'https://93.184.216.34/article')); // NOSONAR
-        $this->assertSame('', UrlHelper::extractOgImage('', 'https://93.184.216.34/article')); // NOSONAR
+        $this->assertSame('', ArticleImage::extract('<html><body>No image</body></html>', 'https://93.184.216.34/article')); // NOSONAR
+        $this->assertSame('', ArticleImage::extract('', 'https://93.184.216.34/article')); // NOSONAR
     }
 
     public function test_build_url_fragment_no_query(): void {
