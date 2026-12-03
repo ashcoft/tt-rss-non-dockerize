@@ -9,7 +9,14 @@
 class AltchaChallenge {
         private const MAX_NUMBER = 100000;
         private const TTL = 300;
-        private const ISSUED_KEY = 'altcha_issued';
+
+        private static function challenge_dir(): string {
+                $dir = rtrim((string) Config::get(Config::CACHE_DIR), "/") . "/altcha/issued";
+                if (is_dir($dir) === false) {
+                        @mkdir($dir, 0777, true);
+                }
+                return $dir;
+        }
 
         private static function hmac_key(): string {
                 $env = getenv('TTRSS_ALTCHA_HMAC_KEY');
@@ -18,7 +25,7 @@ class AltchaChallenge {
                 }
 
                 $dir = rtrim((string) Config::get(Config::CACHE_DIR), '/') . '/altcha';
-                if (!is_dir($dir)) {
+                if (is_dir($dir) === false) {
                         @mkdir($dir, 0777, true);
                 }
                 $file = $dir . '/hmac.key';
@@ -65,15 +72,13 @@ class AltchaChallenge {
                 $number = random_int(1000, self::MAX_NUMBER);
                 $challenge = hash('sha256', $salt . $number);
                 $now = time();
-                $issued = $_SESSION[self::ISSUED_KEY] ?? [];
-                $issued = array_filter($issued, static fn($expires) => is_int($expires) && $expires >= $now);
-
-                if (count($issued) >= 20) {
-                        $issued = array_slice($issued, -19, null, true);
+                $dir = self::challenge_dir();
+                foreach (glob($dir . "/issued-*") ?: [] as $file) {
+                        if (@filemtime($file) < $now - self::TTL) {
+                                @unlink($file);
+                        }
                 }
-
-                $issued[$challenge] = $now + self::TTL;
-                $_SESSION[self::ISSUED_KEY] = $issued;
+                @file_put_contents($dir . "/issued-" . $challenge, session_id(), LOCK_EX);
 
                 return [
                         'algorithm' => 'SHA-256',
@@ -122,15 +127,19 @@ class AltchaChallenge {
                         return false;
                 }
 
-                $issued = $_SESSION[self::ISSUED_KEY] ?? [];
-
-                if (!isset($issued[$challenge]) || (int) $issued[$challenge] < time()) {
+                $file = self::challenge_dir() . "/issued-" . $challenge;
+                if (is_file($file) === false) {
                         return false;
                 }
-
-                unset($issued[$challenge]);
-                $_SESSION[self::ISSUED_KEY] = $issued;
-
+                $issuedSession = trim((string) @file_get_contents($file));
+                if (hash_equals($issuedSession, session_id()) === false) {
+                        return false;
+                }
+                if (@filemtime($file) < time() - self::TTL) {
+                        @unlink($file);
+                        return false;
+                }
+                @unlink($file);
                 return true;
         }
 }
