@@ -355,6 +355,23 @@ class RSSUtils {
 		}
 	}
 
+	/**
+	 * Whether an item already carries an image in its enclosures or content.
+	 *
+	 * @param array<int, FeedEnclosure> $enclosures
+	 */
+	private static function article_has_image(array $enclosures, string $content): bool {
+		foreach ($enclosures as $enc) {
+			$type = $enc->type ?: UrlHelper::guess_content_type_from_url($enc->link);
+
+			if (str_contains($type, "image/")) {
+				return true;
+			}
+		}
+
+		return preg_match('/<img\b|<video\b[^>]*\bposter\s*=|<iframe\b[^>]*youtube\.com\/embed\//i', $content) === 1;
+	}
+
 	static function update_rss_feed(int $feed, bool $no_cache = false, bool $html_output = false) : bool {
 
 		Debug::enable_html($html_output);
@@ -825,6 +842,17 @@ class RSSUtils {
 					}
 
 					$enclosures[] = $e;
+				}
+
+				if (!$base_entry_id && $entry_link && !self::article_has_image($enclosures, $entry_content)) {
+					$remote_image = Article::fetch_remote_image($entry_link);
+
+					if ($remote_image) {
+						$enc = new FeedEnclosure();
+						$enc->link = $remote_image;
+						$enc->type = UrlHelper::guess_content_type_from_url($remote_image) ?: "image/generic";
+						$enclosures[] = $enc;
+					}
 				}
 
 				$article = ["owner_uid" => $feed_obj->owner_uid, // read only

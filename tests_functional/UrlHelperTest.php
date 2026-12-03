@@ -83,6 +83,39 @@ final class UrlHelperTest extends TestCase {
         $this->assertSame('', UrlHelper::guess_content_type_from_url(''));
     }
 
+    public function test_extract_og_image_prefers_open_graph(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="https://93.184.216.34/og.jpg">
+            <meta name="twitter:image" content="https://93.184.216.34/twitter.jpg">
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/og.jpg',
+            UrlHelper::extract_og_image($html, 'https://93.184.216.34/article'));
+    }
+
+    public function test_extract_og_image_resolves_relative_and_falls_back(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="data:image/png;base64,AAAA">
+            <meta name="twitter:image" content="/media/photo.jpg">
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/media/photo.jpg',
+            UrlHelper::extract_og_image($html, 'https://93.184.216.34/news/article'));
+    }
+
+    public function test_extract_og_image_rejects_private_targets(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="http://127.0.0.1/photo.jpg">
+        </head></html>';
+
+        $this->assertSame('', UrlHelper::extract_og_image($html, 'https://93.184.216.34/article'));
+    }
+
+    public function test_extract_og_image_missing(): void {
+        $this->assertSame('', UrlHelper::extract_og_image('<html><body>No image</body></html>', 'https://93.184.216.34/article'));
+        $this->assertSame('', UrlHelper::extract_og_image('', 'https://93.184.216.34/article'));
+    }
+
     public function test_build_url_fragment_no_query(): void {
         $this->assertEquals(
             'http://example.com#top',

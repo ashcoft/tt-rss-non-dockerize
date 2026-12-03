@@ -114,6 +114,59 @@ class UrlHelper {
 	}
 
 	/**
+	 * Extract the social preview image from an article page.
+	 *
+	 * Checks Open Graph, Twitter card, schema.org and image_src metadata before
+	 * falling back to the first content image.
+	 */
+	public static function extract_og_image(string $html, string $base_url): string {
+		if (trim($html) === '') {
+			return '';
+		}
+
+		$doc = new DOMDocument();
+		$previous = libxml_use_internal_errors(true);
+		$loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
+			LIBXML_NOWARNING | LIBXML_NOERROR);
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
+
+		if (!$loaded) {
+			return '';
+		}
+
+		$xpath = new DOMXPath($doc);
+		$queries = [
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
+			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
+			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
+			"//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
+			"//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
+			"//img[@src]/@src",
+		];
+
+		foreach ($queries as $query) {
+			foreach ($xpath->query($query) as $node) {
+				$src = trim((string)$node->nodeValue);
+
+				if ($src === '' || str_starts_with($src, 'data:')) {
+					continue;
+				}
+
+				$image = self::rewrite_relative($base_url, $src, 'img', 'src');
+
+				if ($image && !self::has_disallowed_ip($image, true, false)) {
+					return $image;
+				}
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Converts a (possibly) relative URL to a absolute one, using provided base URL.
 	 * Provides some exceptions for additional schemes like data: if called with owning element/attribute.
 	 *
