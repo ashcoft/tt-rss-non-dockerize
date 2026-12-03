@@ -101,7 +101,7 @@
           :data-score="headline.score"
           tabindex="0"
           @click="onRowClick($event, headline)"
-          @keydown.enter="selectHeadline(headline)"
+          @keydown.enter.self="selectHeadline(headline)"
           @contextmenu.prevent="contextMenuId = headline.id"
         >
           <v-menu
@@ -185,7 +185,7 @@
               <span
                 class="titleWrap hl-title v-list-item-title headline-title"
                 @click.stop="selectHeadline(headline)"
-                @keydown.enter.stop="selectHeadline(headline)"
+                @keydown.enter.self.stop="selectHeadline(headline)"
               >
                 <span v-if="debugIds" class="hl-debug">{{ headline.id }}/{{ headline.feed_id }}</span>
                 <a
@@ -282,6 +282,7 @@
                   :title="headline.feed_title"
                   @click.stop="emit('action', headline, 'open_feed')"
                   @keydown.enter.stop="emit('action', headline, 'open_feed')"
+                  @keydown.space.stop.prevent="emit('action', headline, 'open_feed')"
                 >
                   <img
                     v-if="headline.feed_has_icon && !iconFailed.has(headline.feed_id)"
@@ -301,10 +302,13 @@
               class="headline-image-preview"
               :src="headline.image_preview"
               alt=""
+              role="button"
+              :aria-label="`Open article: ${headline.title}`"
               loading="lazy"
               tabindex="0"
               @click.stop="openOriginal(headline)"
               @keydown.enter.stop="openOriginal(headline)"
+              @keydown.space.stop.prevent="openOriginal(headline)"
             />
           </template>
 
@@ -369,7 +373,7 @@
             <div
               class="title hl-title v-list-item-title headline-title"
               @click.stop="selectHeadline(headline)"
-              @keydown.enter.stop="selectHeadline(headline)"
+              @keydown.enter.self.stop="selectHeadline(headline)"
             >
               <span class="hl-content">
                 <span v-if="debugIds" class="hl-debug">{{ headline.id }}/{{ headline.feed_id }}</span>
@@ -451,6 +455,7 @@
                 :title="headline.feed_title"
                 @click.stop="emit('action', headline, 'open_feed')"
                 @keydown.enter.stop="emit('action', headline, 'open_feed')"
+                @keydown.space.stop.prevent="emit('action', headline, 'open_feed')"
               >
                 <img
                   v-if="headline.feed_has_icon && !iconFailed.has(headline.feed_id)"
@@ -482,7 +487,7 @@
             class="content headline-content"
             tabindex="0"
             @click="onContentClick($event, headline)"
-            @keydown.enter.stop="openOriginal(headline)"
+            @keydown.enter.self.stop="openOriginal(headline)"
           >
             <div
               v-for="videoId in headlineYoutubeEmbeds(headline)"
@@ -790,7 +795,7 @@ const observeStickyRows = () => {
     stickyHeaderObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const header = entry.target.closest('.cdm')?.querySelector('.header');
+          const header = entry.target.closest('.cdm')?.querySelector<HTMLElement>('.header');
           if (!header) continue;
           if (entry.isIntersecting) delete header.dataset.isStuck;
           else header.dataset.isStuck = 'true';
