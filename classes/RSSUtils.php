@@ -382,7 +382,13 @@ class RSSUtils {
 	 * Downloads are limited by Article's per-feed budget; cache hits are free,
 	 * so repeated updates gradually fill in older articles.
 	 */
-	private static function backfillArticleImages(int $feed, int $owner_uid, PDO $pdo): void {
+	private static function backfillArticleImages(int $feed, int $owner_uid, PDO $pdo, int $tstart): void {
+		if (Config::get(Config::FETCH_ARTICLE_IMAGES) !== true) {
+			return;
+		}
+
+		$offsetFile = rtrim((string) Config::get(Config::CACHE_DIR), "/") . "/article-image-backfill-" . $feed;
+		$offset = max(0, (int) @file_get_contents($offsetFile));
 		$sth = $pdo->prepare("SELECT e.id, e.link, e.content
 			FROM ttrss_entries e
 			JOIN ttrss_user_entries ue ON ue.ref_id = e.id
@@ -390,8 +396,10 @@ class RSSUtils {
 				AND NOT EXISTS (SELECT 1 FROM ttrss_enclosures enc
 					WHERE enc.post_id = e.id AND enc.content_type LIKE 'image/%')
 			ORDER BY e.id DESC
-			LIMIT 100");
+			LIMIT 100 OFFSET " . $offset);
 		$sth->execute([$feed, $owner_uid]);
+		$maxExecution = (int) ini_get("max_execution_time");
+		$processed = 0;
 
 		$find = $pdo->prepare("SELECT id FROM ttrss_enclosures WHERE post_id = ? AND content_url = ?");
 		$update = $pdo->prepare("UPDATE ttrss_enclosures SET content_type = ? WHERE id = ?");
@@ -400,6 +408,12 @@ class RSSUtils {
 			VALUES (?, ?, ?, ?, ?, ?, ?)");
 
 		while ($row = $sth->fetch(PDO::FETCH_ASSOC)) {
+			$processed++;
+
+			if ($maxExecution > 0 && time() - $tstart >= $maxExecution * 0.7) {
+				break;
+			}
+
 			$link = (string)($row["link"] ?? "");
 
 			if ($link === "" || self::contentHasImage((string)($row["content"] ?? ""))) {
@@ -423,6 +437,8 @@ class RSSUtils {
 				$insert->execute([$image, $type, "", 0, (int)$row["id"], 0, 0]);
 			}
 		}
+
+		@file_put_contents($offsetFile, (string) ($processed < 100 ? 0 : $offset + 100));
 	}
 
 	static function update_rss_feed(int $feed, bool $no_cache = false, bool $html_output = false) : bool {
@@ -1382,8 +1398,7 @@ class RSSUtils {
 				Debug::log("article processed.", Debug::LOG_VERBOSE);
 			}
 
-			Article::resetRemoteImageFetchBudget();
-			self::backfillArticleImages($feed, $feed_obj->owner_uid, $pdo);
+			self::backfillArticleImages($feed, $feed_obj->owner_uid, $pdo, $tstart);
 
 			Debug::log(Debug::SEPARATOR, Debug::LOG_VERBOSE);
 
