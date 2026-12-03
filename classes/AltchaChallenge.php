@@ -71,12 +71,41 @@ class AltchaChallenge {
                 return $key;
         }
 
+        /**
+         * @template T
+         * @param callable(): T $callback
+         * @return T
+         */
+        private static function withStoreLock(callable $callback): mixed {
+                $handle = @fopen(self::cacheDir() . '/.lock', 'c');
+
+                if ($handle === false || flock($handle, LOCK_EX) === false) {
+                        if ($handle !== false) {
+                                fclose($handle);
+                        }
+
+                        throw new RuntimeException('Could not lock the Altcha challenge store.');
+                }
+
+                try {
+                        return $callback();
+                } finally {
+                        flock($handle, LOCK_UN);
+                        fclose($handle);
+                }
+        }
+
         /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
         static function create(): array {
                 if (session_status() !== PHP_SESSION_ACTIVE) {
                         session_start();
                 }
 
+                return self::withStoreLock(static fn() => self::createLocked());
+        }
+
+        /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
+        private static function createLocked(): array {
                 $salt = bin2hex(random_bytes(16));
                 $number = random_int(1000, self::MAX_NUMBER);
                 $challenge = hash('sha256', $salt . $number);
@@ -232,7 +261,11 @@ class AltchaChallenge {
                         return false;
                 }
 
-                return self::consumeIssuedChallenge($data['challenge']);
+                try {
+                        return self::withStoreLock(static fn() => self::consumeIssuedChallenge($data['challenge']));
+                } catch (RuntimeException $e) {
+                        return false;
+                }
         }
 
 }
