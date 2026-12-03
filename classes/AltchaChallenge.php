@@ -207,7 +207,7 @@ class AltchaChallenge {
                         'number' => $number,
                 ];
 
-                if (isset($data['expires'])) {
+                if (isset($data['expires']) === true) {
                         $result['expires'] = $data['expires'];
                 }
 
