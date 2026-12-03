@@ -289,13 +289,14 @@ runs, and loads `js/plugin-sdk.js` for the Vue-safe plugin globals
 (`App`, `Headlines`, `Feeds`, `Article`, `Notify`, `xhr`, `__`, `Plugins` and
 `PluginDialog`). No `require`, `dojo.*` or `dijit.*` runtime is provided.
 
-The login form uses the server's built-in proof-of-work challenge. The Altcha
-widget was removed: it creates a blob worker, and common Content-Security-Policy
-headers (`script-src 'self' ...`) block it, which produced repeated
-`worker-src` violations on the login page. `api.login()` still accepts an
-Altcha payload if another client supplies one, and the server continues to
-offer `/public.php?op=loginchallenge`. The login form is also gated on the
-session check, so an authenticated page load never mounts login UI at all.
+The login form uses the Altcha widget (`altcha/external`). The widget script is
+bundled by Vite and covered by `script-src 'self'`; its SHA-256 worker is emitted
+as a same-origin asset, so a CSP only needs `worker-src 'self'` and no `blob:`
+source. The widget posts a signed payload to `/public.php?op=login` and the
+server verifies it via `AltchaChallenge`. The self-hosted proof-of-work endpoint
+(`/public.php?op=loginpowchallenge`) remains as a fallback for clients that do
+not run the widget. The login form is gated on the session check, so an
+authenticated page load never mounts login UI at all.
 
 ### Dojo removed
 
