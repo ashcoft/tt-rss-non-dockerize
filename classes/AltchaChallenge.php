@@ -9,26 +9,35 @@
 class AltchaChallenge {
         private const MAX_NUMBER = 100000;
         private const TTL = 300;
+        private const MAX_ISSUED = 20;
 
-        private static function challenge_dir(): string {
-                $dir = rtrim((string) Config::get(Config::CACHE_DIR), "/") . "/altcha/issued";
+        private static function cacheDir(): string {
+                $dir = rtrim((string) Config::get(Config::CACHE_DIR), "/") . "/altcha";
+
                 if (is_dir($dir) === false) {
-                        @mkdir($dir, 0777, true);
+                        @mkdir($dir, 0700, true);
                 }
+
                 return $dir;
         }
 
-        private static function hmac_key(): string {
+        private static function sessionStoreDir(): string {
+                $dir = self::cacheDir() . "/sessions";
+
+                if (is_dir($dir) === false) {
+                        @mkdir($dir, 0700, true);
+                }
+
+                return $dir;
+        }
+
+        private static function hmacKey(): string {
                 $env = getenv('TTRSS_ALTCHA_HMAC_KEY');
                 if ($env) {
                         return $env;
                 }
 
-                $dir = rtrim((string) Config::get(Config::CACHE_DIR), '/') . '/altcha';
-                if (is_dir($dir) === false) {
-                        @mkdir($dir, 0777, true);
-                }
-                $file = $dir . '/hmac.key';
+                $file = self::cacheDir() . '/hmac.key';
                 if (is_file($file)) {
                         $key = trim((string) file_get_contents($file));
                         if ($key !== '') {
@@ -72,22 +81,55 @@ class AltchaChallenge {
                 $number = random_int(1000, self::MAX_NUMBER);
                 $challenge = hash('sha256', $salt . $number);
                 $now = time();
-                $dir = self::challenge_dir();
-                foreach (glob($dir . "/issued-*") ?: [] as $file) {
-                        if (@filemtime($file) < $now - self::TTL) {
-                                @unlink($file);
+                $file = self::sessionStoreDir() . '/' . hash('sha256', session_id());
+                $handle = @fopen($file, 'c+');
+
+                if ($handle === false || flock($handle, LOCK_EX) === false) {
+                        if ($handle !== false) {
+                                fclose($handle);
                         }
+
+                        throw new RuntimeException('Could not open the Altcha challenge store.');
                 }
-                @file_put_contents($dir . "/issued-" . $challenge, session_id(), LOCK_EX);
+
+                $issued = json_decode((string) stream_get_contents($handle), true);
+                $issued = is_array($issued) ? $issued : [];
+                $issued = array_filter($issued, static fn($expires) => is_int($expires) && $expires >= $now);
+
+                if (count($issued) >= self::MAX_ISSUED) {
+                        $issued = array_slice($issued, -(self::MAX_ISSUED - 1), null, true);
+                }
+
+                $issued[$challenge] = $now + self::TTL;
+
+                rewind($handle);
+                ftruncate($handle, 0);
+                fwrite($handle, (string) json_encode($issued));
+                fflush($handle);
+                flock($handle, LOCK_UN);
+                fclose($handle);
+                @chmod($file, 0600);
+
+                if (random_int(1, 100) === 1) {
+                        self::cleanupSessions($now);
+                }
 
                 return [
                         'algorithm' => 'SHA-256',
                         'challenge' => $challenge,
                         'salt' => $salt,
-                        'signature' => hash_hmac('sha256', $challenge, self::hmac_key()),
+                        'signature' => hash_hmac('sha256', $challenge, self::hmacKey()),
                         'maxnumber' => self::MAX_NUMBER,
-                        'expires' => time() + self::TTL,
+                        'expires' => $now + self::TTL,
                 ];
+        }
+
+        private static function cleanupSessions(int $now): void {
+                foreach (glob(self::sessionStoreDir() . '/*') ?: [] as $file) {
+                        if (@filemtime($file) < $now - self::TTL) {
+                                @unlink($file);
+                        }
+                }
         }
 
         static function verify(string $payload): bool {
@@ -114,7 +156,7 @@ class AltchaChallenge {
                         return false;
                 }
 
-                $expected = hash_hmac('sha256', $challenge, self::hmac_key());
+                $expected = hash_hmac('sha256', $challenge, self::hmacKey());
                 if (!hash_equals($expected, $signature)) {
                         return false;
                 }
@@ -127,19 +169,35 @@ class AltchaChallenge {
                         return false;
                 }
 
-                $file = self::challenge_dir() . "/issued-" . $challenge;
-                if (is_file($file) === false) {
+                $file = self::sessionStoreDir() . '/' . hash('sha256', session_id());
+                $handle = @fopen($file, 'r+');
+
+                if ($handle === false || flock($handle, LOCK_EX) === false) {
+                        if ($handle !== false) {
+                                fclose($handle);
+                        }
+
                         return false;
                 }
-                $issuedSession = trim((string) @file_get_contents($file));
-                if (hash_equals($issuedSession, session_id()) === false) {
+
+                $issued = json_decode((string) stream_get_contents($handle), true);
+                $issued = is_array($issued) ? $issued : [];
+
+                if (!isset($issued[$challenge]) || (int) $issued[$challenge] < time()) {
+                        flock($handle, LOCK_UN);
+                        fclose($handle);
                         return false;
                 }
-                if (@filemtime($file) < time() - self::TTL) {
-                        @unlink($file);
-                        return false;
-                }
-                @unlink($file);
+
+                unset($issued[$challenge]);
+
+                rewind($handle);
+                ftruncate($handle, 0);
+                fwrite($handle, (string) json_encode($issued));
+                fflush($handle);
+                flock($handle, LOCK_UN);
+                fclose($handle);
+
                 return true;
         }
 }
