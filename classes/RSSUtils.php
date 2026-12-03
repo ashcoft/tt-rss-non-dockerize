@@ -400,6 +400,7 @@ class RSSUtils {
 		$sth->execute([$feed, $owner_uid]);
 		$maxExecution = (int) ini_get("max_execution_time");
 		$processed = 0;
+		$stopped = false;
 
 		$find = $pdo->prepare("SELECT id FROM ttrss_enclosures WHERE post_id = ? AND content_url = ?");
 		$update = $pdo->prepare("UPDATE ttrss_enclosures SET content_type = ? WHERE id = ?");
@@ -408,18 +409,24 @@ class RSSUtils {
 			VALUES (?, ?, ?, ?, ?, ?, ?)");
 
 		while ($row = $sth->fetch(PDO::FETCH_ASSOC)) {
-			$processed++;
-
 			if ($maxExecution > 0 && time() - $tstart >= $maxExecution * 0.7) {
+				$stopped = true;
 				break;
 			}
 
 			$link = (string)($row["link"] ?? "");
 
 			if ($link === "" || self::contentHasImage((string)($row["content"] ?? ""))) {
+				$processed++;
 				continue;
 			}
 
+			if (Article::hasCachedRemoteImage($link) === false && Article::remoteImageBudgetExhausted() === true) {
+				$stopped = true;
+				break;
+			}
+
+			$processed++;
 			$image = Article::fetchRemoteImage($link, true);
 
 			if ($image === "") {
@@ -438,7 +445,15 @@ class RSSUtils {
 			}
 		}
 
-		@file_put_contents($offsetFile, (string) ($processed < 100 ? 0 : $offset + 100));
+		if ($stopped === true) {
+			$offset += $processed;
+		} elseif ($processed < 100) {
+			$offset = 0;
+		} else {
+			$offset += $processed;
+		}
+
+		@file_put_contents($offsetFile, (string) $offset);
 	}
 
 	static function update_rss_feed(int $feed, bool $no_cache = false, bool $html_output = false) : bool {

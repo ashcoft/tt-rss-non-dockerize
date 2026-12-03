@@ -717,6 +717,22 @@ class Article extends Handler_Protected {
 		self::$remoteImageFetches = 0;
 	}
 
+	public static function remoteImageBudgetExhausted(): bool {
+		return self::$remoteImageFetches >= self::MAX_REMOTE_IMAGE_FETCHES;
+	}
+
+	public static function hasCachedRemoteImage(string $url): bool {
+		$url = UrlHelper::validate($url, true);
+
+		if ($url === false || $url === "") {
+			return false;
+		}
+
+		$cache = DiskCache::instance("images");
+
+		return $cache->exists(hash("sha256", "og_image:" . $url));
+	}
+
 	/**
 	 * Fetch the social preview image from an article page, with a small
 	 * per-request budget and a disk cache (including negative results).
