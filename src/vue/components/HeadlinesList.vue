@@ -833,13 +833,27 @@ const autoCatchupOnScroll = () => {
   });
 };
 
-const { setupScrollListener } = useInfiniteScroll({
-  enabled: computed(() => Boolean(props.hasMore) && !props.loading && !props.loadingMore),
+const { setupScrollListener, checkNow: checkInfiniteScroll } = useInfiniteScroll({
+  enabled: computed(() =>
+    Boolean(props.hasMore) && !props.loading && !props.loadingMore && !props.firstIdChanged
+  ),
   onScroll: autoCatchupOnScroll,
   onLoadMore: () => {
     emit('load-more');
   },
 });
+
+// Legacy onLoaded() re-runs the scroll handler after appending a page. Without
+// this, a page that still does not fill the viewport waits for another scroll
+// event before requesting the next one.
+watch(
+  () => [props.loadingMore, props.hasMore, props.headlines.length, props.firstIdChanged] as const,
+  async () => {
+    await nextTick();
+    checkInfiniteScroll();
+  },
+  { flush: 'post' }
+);
 
 onMounted(() => {
   if (listRef.value) setupScrollListener(listRef.value);
@@ -868,6 +882,7 @@ const resetForNewView = async () => {
 
   await nextTick();
   observeAutoCatchupRows();
+  checkInfiniteScroll();
   observeStickyRows();
 };
 
@@ -978,18 +993,15 @@ async function runPluginLeftButton(
 /** Rows swiped away on the phone layout, hidden until the list reloads. */
 const swipedIds = ref<Set<number>>(new Set());
 
-/** VFEED_GROUP_BY_FEED groups all rows of a feed together under one heading. */
-const displayHeadlines = computed(() => {
-  const visible = props.headlines.filter(headline => !swipedIds.value.has(headline.id));
-  if (!props.groupByFeed) return visible;
-  const groups = new Map<number, Headline[]>();
-  for (const headline of visible) {
-    const group = groups.get(headline.feed_id) ?? [];
-    group.push(headline);
-    groups.set(headline.feed_id, group);
-  }
-  return [...groups.values()].flat();
-});
+/**
+ * VFEED_GROUP_BY_FEED: the backend returns virtual-feed rows in feed order and
+ * the template inserts a heading whenever the feed changes. Do not regroup here:
+ * regrouping moves newly appended rows into an earlier group above the viewport,
+ * which shifts the list while the reader is scrolling.
+ */
+const displayHeadlines = computed(() =>
+  props.headlines.filter(headline => !swipedIds.value.has(headline.id))
+);
 
 const gridSpanIds = ref<Set<number>>(new Set());
 

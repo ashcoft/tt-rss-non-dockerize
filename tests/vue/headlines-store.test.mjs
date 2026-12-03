@@ -267,3 +267,68 @@ test('loadMore offsets by the rows still in an unread-only view', async () => {
   await store.loadMore(6, false);
   assert.match(calls.at(-1), /skip=5/);
 });
+
+test('loadMore stops when the backend reports new articles at the top', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () =>
+      JSON.stringify({
+        headlines: { content: [headline(31)], first_id: 999, first_id_changed: true },
+        'headlines-info': { count: 1 },
+      }),
+  });
+
+  const store = storeWith([1, 2, 3]);
+  store.hasMore.value = true;
+
+  await store.loadMore(6, false);
+
+  assert.equal(store.headlines.value.length, 3);
+  assert.equal(store.firstIdChanged.value, true);
+  assert.equal(store.hasMore.value, false);
+});
+
+test('loadMore stops when a page contains no new rows', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () =>
+      JSON.stringify({
+        headlines: {
+          content: Array.from({ length: 30 }, (_, index) => headline(index + 1)),
+          first_id: 1,
+        },
+        'headlines-info': { count: 30 },
+      }),
+  });
+
+  const store = storeWith(Array.from({ length: 30 }, (_, index) => index + 1));
+  store.hasMore.value = true;
+
+  await store.loadMore(6, false);
+
+  assert.equal(store.headlines.value.length, 30);
+  assert.equal(store.hasMore.value, false);
+});
+
+test('loadMore stops paging after a request failure', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+
+  const store = storeWith(Array.from({ length: 30 }, (_, index) => index + 1));
+  store.hasMore.value = true;
+
+  await store.loadMore(6, false);
+
+  assert.equal(store.headlines.value.length, 30);
+  assert.equal(store.hasMore.value, false);
+});
+

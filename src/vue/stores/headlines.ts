@@ -274,7 +274,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         cursorId.value = headlines.value[0]?.id ?? null;
         selectedHeadlineIds.value = new Set();
         // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
-        hasMore.value = response.content.headlines.length >= pageSize;
+        hasMore.value = response.content.firstIdChanged === false
+          && response.content.headlines.length >= pageSize;
         notice.value = response.content.message;
         feedsWithErrors.value = response.content.feedsWithErrors;
         feedError.value = response.content.feedError;
@@ -327,15 +328,27 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         const existing = new Set(headlines.value.map(headline => headline.id));
         const unique = newHeadlines.filter(headline => !existing.has(headline.id));
 
-        headlines.value.push(...unique);
         firstIdChanged.value = response.content.firstIdChanged;
-        // Only continue if we got a full page of results.
-        hasMore.value = newHeadlines.length >= pageSize;
+
+        // Legacy stops appending and shows the reload link when the first
+        // article changed; continuing here mixes the old and new result sets.
+        if (response.content.firstIdChanged) {
+          hasMore.value = false;
+          return;
+        }
+
+        headlines.value.push(...unique);
+        // Stop when the page made no progress, otherwise duplicate-only pages
+        // would keep the infinite-scroll loop requesting the same rows.
+        hasMore.value = unique.length > 0 && newHeadlines.length >= pageSize;
       } else {
         console.warn('Load more returned non-success status:', response.status);
         hasMore.value = false;
       }
     } catch (err) {
+      // Stop auto-paging after a failure; the post-load re-check would
+      // otherwise immediately retry the same request in a loop.
+      hasMore.value = false;
       console.error('Failed to load more headlines:', err);
     } finally {
       if (sequence === loadSequence) loadingMore.value = false;
