@@ -368,7 +368,13 @@ class Handler_Public extends Handler {
     /** Altcha challenge consumed by the login widget. */
     function loginchallenge(): void {
             header('Content-Type: application/json');
-            print json_encode(AltchaChallenge::create());
+
+            try {
+                    print json_encode(AltchaChallenge::create());
+            } catch (RuntimeException $e) {
+                    http_response_code(503);
+                    print json_encode(['error' => 'Challenge service unavailable.']);
+            }
     }
 
     /**
