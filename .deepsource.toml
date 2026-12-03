@@ -4,7 +4,6 @@ test_patterns = [
   "**/tests/**/*.php",
   "**/tests_functional/**/*.php",
   "**/tests_integration/**/*.php",
-  "**/tests/integration/selenium_test.py"
 ]
 
 exclude_patterns = [

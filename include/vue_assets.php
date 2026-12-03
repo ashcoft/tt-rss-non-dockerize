@@ -59,9 +59,9 @@ class VueAssets {
         /**
          * Render the Vue shell and finish the response.
          *
-         * Emits the same cache headers as the Dojo shell: the page embeds this
-         * session's CSRF token and stylesheets, so it must not be stored by a
-         * shared cache but should stay eligible for the back/forward cache.
+         * The page embeds this session's CSRF token and stylesheets, so it must
+         * not be stored by a shared cache but should stay eligible for the
+         * back/forward cache.
          */
         public static function serve_vue_shell(bool $openPreferences = false): void {
                 header('Content-Type: text/html; charset=utf-8');
@@ -74,8 +74,7 @@ class VueAssets {
                 $csrf_token = $_SESSION['csrf_token'] ?? '';
 
                 // Tells the app to open the preferences dialog on mount. Used by
-                // prefs.php, which now serves this same shell instead of the
-                // legacy Dojo preferences page.
+                // prefs.php, which serves this same shell.
                 $open_preferences = $openPreferences;
 
                 ob_start();

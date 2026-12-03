@@ -203,7 +203,7 @@ function xhrJson(url, params = {}, complete = undefined) {
 	return xhr.json(url, params, complete);
 }
 
-/* common helpers not worthy of separate Dojo modules */
+/* small helpers shared by the PHP-rendered utility pages */
 
 /* exported Lists */
 const Lists = {

@@ -75,9 +75,7 @@ app.use(pinia);
 // Use Vuetify UI framework
 app.use(vuetify);
 
-// Mount the app
-// The app will be mounted to the element with id="vue-app"
-// This allows for gradual migration - the Dojo app can coexist with Vue components
+// Mount the app on the #vue-app element the PHP shell renders.
 const mountPoint = document.getElementById('vue-app');
 
 if (mountPoint) {
