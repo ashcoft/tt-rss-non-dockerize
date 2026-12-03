@@ -99,7 +99,9 @@
           :data-orig-feed-id="headline.feed_id"
           :data-orig-feed-title="headline.feed_title"
           :data-score="headline.score"
+          tabindex="0"
           @click="onRowClick($event, headline)"
+          @keydown.enter.self="selectHeadline(headline)"
           @contextmenu.prevent="contextMenuId = headline.id"
         >
           <v-menu
@@ -183,6 +185,7 @@
               <span
                 class="titleWrap hl-title v-list-item-title headline-title"
                 @click.stop="selectHeadline(headline)"
+                @keydown.enter.self.stop="selectHeadline(headline)"
               >
                 <span v-if="debugIds" class="hl-debug">{{ headline.id }}/{{ headline.feed_id }}</span>
                 <a
@@ -274,8 +277,12 @@
                 <span
                   v-if="!isVfeed"
                   class="icon-feed"
+                  role="button"
+                  tabindex="0"
                   :title="headline.feed_title"
                   @click.stop="emit('action', headline, 'open_feed')"
+                  @keydown.enter.stop="emit('action', headline, 'open_feed')"
+                  @keydown.space.stop.prevent="emit('action', headline, 'open_feed')"
                 >
                   <img
                     v-if="headline.feed_has_icon && !iconFailed.has(headline.feed_id)"
@@ -295,8 +302,13 @@
               class="headline-image-preview"
               :src="headline.image_preview"
               alt=""
+              role="button"
+              :aria-label="`Open article: ${headline.title}`"
               loading="lazy"
+              tabindex="0"
               @click.stop="openOriginal(headline)"
+              @keydown.enter.stop="openOriginal(headline)"
+              @keydown.space.stop.prevent="openOriginal(headline)"
             />
           </template>
 
@@ -358,7 +370,11 @@
               </button>
             </div>
 
-            <div class="title hl-title v-list-item-title headline-title" @click.stop="selectHeadline(headline)">
+            <div
+              class="title hl-title v-list-item-title headline-title"
+              @click.stop="selectHeadline(headline)"
+              @keydown.enter.self.stop="selectHeadline(headline)"
+            >
               <span class="hl-content">
                 <span v-if="debugIds" class="hl-debug">{{ headline.id }}/{{ headline.feed_id }}</span>
                 <a
@@ -434,8 +450,12 @@
               <span
                 v-if="!isVfeed"
                 class="icon-feed"
+                role="button"
+                tabindex="0"
                 :title="headline.feed_title"
                 @click.stop="emit('action', headline, 'open_feed')"
+                @keydown.enter.stop="emit('action', headline, 'open_feed')"
+                @keydown.space.stop.prevent="emit('action', headline, 'open_feed')"
               >
                 <img
                   v-if="headline.feed_has_icon && !iconFailed.has(headline.feed_id)"
@@ -465,7 +485,9 @@
           <div
             v-if="combined && isExpanded(headline)"
             class="content headline-content"
+            tabindex="0"
             @click="onContentClick($event, headline)"
+            @keydown.enter.self.stop="openOriginal(headline)"
           >
             <div
               v-for="videoId in headlineYoutubeEmbeds(headline)"
@@ -736,22 +758,20 @@ const observeAutoCatchupRows = () => {
   const container = listRef.value;
   if (!container) return;
 
-  if (!autoCatchupObserver) {
-    autoCatchupObserver = new IntersectionObserver((entries) => {
-      if (!props.autoCatchup || !props.combined) return;
-      const rootTop = entries[0]?.rootBounds?.top ?? container.getBoundingClientRect().top;
-      const ids: number[] = [];
-      for (const entry of entries) {
-        if (entry.isIntersecting) continue;
-        if (entry.boundingClientRect.bottom > rootTop) continue;
-        const row = entry.target as HTMLElement;
-        if (row.classList.contains('headline-read')) continue;
-        const id = Number(row.dataset.headlineId);
-        if (Number.isFinite(id)) ids.push(id);
-      }
-      if (ids.length > 0) emitAutoCatchup(ids);
-    }, { root: container, threshold: 0 });
-  }
+  autoCatchupObserver ??= new IntersectionObserver((entries) => {
+    if (!props.autoCatchup || !props.combined) return;
+    const rootTop = entries[0]?.rootBounds?.top ?? container.getBoundingClientRect().top;
+    const ids: number[] = [];
+    for (const entry of entries) {
+      if (entry.isIntersecting) continue;
+      if (entry.boundingClientRect.bottom > rootTop) continue;
+      const row = entry.target as HTMLElement;
+      if (row.classList.contains('headline-read')) continue;
+      const id = Number(row.dataset.headlineId);
+      if (Number.isFinite(id)) ids.push(id);
+    }
+    if (ids.length > 0) emitAutoCatchup(ids);
+  }, { root: container, threshold: 0 });
 
   container.querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]').forEach((row) => {
     if (observedRows.has(row)) return;
@@ -775,10 +795,10 @@ const observeStickyRows = () => {
     stickyHeaderObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const header = entry.target.closest('.cdm')?.querySelector('.header');
+          const header = entry.target.closest('.cdm')?.querySelector<HTMLElement>('.header');
           if (!header) continue;
-          if (entry.isIntersecting) header.removeAttribute('data-is-stuck');
-          else header.setAttribute('data-is-stuck', 'true');
+          if (entry.isIntersecting) delete header.dataset.isStuck;
+          else header.dataset.isStuck = 'true';
         }
       },
       { threshold: [0, 1], root: container }
@@ -1513,10 +1533,6 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 0 0 2px;
   color: rgba(var(--v-theme-on-background), 0.55);
   font-size: 0.75rem;
-}
-
-.hl-tag {
-  color: rgba(var(--v-theme-on-background), 0.55);
 }
 
 .headline-preview {

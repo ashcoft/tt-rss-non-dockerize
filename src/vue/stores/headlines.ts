@@ -436,7 +436,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       
       articleIds.forEach(id => {
         const headline = headlines.value.find(h => h.id === id);
-        if (headline && headline.is_read) {
+        if (headline?.is_read) {
           headline.is_read = false;
           const delta = feedUnreadDeltas.get(headline.feed_id) || 0;
           feedUnreadDeltas.set(headline.feed_id, delta + 1);
