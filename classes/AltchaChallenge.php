@@ -93,7 +93,7 @@ class AltchaChallenge {
                 }
 
                 $issued = json_decode((string) stream_get_contents($handle), true);
-                $issued = is_array($issued) ? $issued : [];
+                $issued = is_array($issued) === true ? $issued : [];
                 $issued = array_filter($issued, static fn($expires) => is_int($expires) && $expires >= $now);
 
                 if (count($issued) >= self::MAX_ISSUED) {
@@ -125,7 +125,13 @@ class AltchaChallenge {
         }
 
         private static function cleanupSessions(int $now): void {
-                foreach (glob(self::sessionStoreDir() . '/*') ?: [] as $file) {
+                $files = glob(self::sessionStoreDir() . '/*');
+
+                if (is_array($files) === false) {
+                        $files = [];
+                }
+
+                foreach ($files as $file) {
                         if (@filemtime($file) < $now - self::TTL) {
                                 @unlink($file);
                         }
@@ -163,6 +169,7 @@ class AltchaChallenge {
                 ];
         }
 
+        /** @param array{challenge: string, salt: string, signature: string, number: int|float|string, expires?: int|string} $data */
         private static function verifySignature(array $data): bool {
                 $expected = hash_hmac('sha256', $data['challenge'], self::hmacKey());
 
@@ -190,7 +197,7 @@ class AltchaChallenge {
                 }
 
                 $issued = json_decode((string) stream_get_contents($handle), true);
-                $issued = is_array($issued) ? $issued : [];
+                $issued = is_array($issued) === true ? $issued : [];
 
                 if (isset($issued[$challenge]) === false || (int) $issued[$challenge] < time()) {
                         flock($handle, LOCK_UN);
