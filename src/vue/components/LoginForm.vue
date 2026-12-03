@@ -57,6 +57,16 @@
             class="forgot-link"
             href="public.php?op=forgotpass"
           >I forgot my password</a>
+          <altcha-widget
+            v-if="!authStore.otpRequired"
+            ref="altchaRef"
+            class="login-altcha"
+            challenge="public.php?op=loginchallenge"
+            name="altcha"
+            auto="onload"
+            hidefooter
+            @statechange="onAltchaStateChange"
+          ></altcha-widget>
           <v-alert
             v-if="authStore.error"
             type="error"
@@ -95,8 +105,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import DOMPurify from 'dompurify';
+import 'altcha/external';
+import 'altcha/altcha.css';
+import ShaWorker from 'altcha/workers/sha?worker';
 import api from '../api/client';
 import { useAuthStore } from '../stores/auth';
+
+type AltchaWidget = HTMLElement & { reset?: () => void };
+type AltchaGlobal = { algorithms: Map<string, () => Worker> };
+
+const altchaGlobal = (globalThis as { $altcha?: AltchaGlobal }).$altcha;
+altchaGlobal?.algorithms.set('SHA-256', () => new ShaWorker());
 
 const authStore = useAuthStore();
 const emit = defineEmits<{ (e: 'logged-in'): void }>();
@@ -109,6 +128,19 @@ const bwLimit = ref(false);
 const otp = ref('');
 const website = ref('');
 const pluginButtonsHtml = ref('');
+const altchaRef = ref<AltchaWidget | null>(null);
+const altchaPayload = ref('');
+
+const onAltchaStateChange = (event: Event) => {
+  const detail = (event as CustomEvent<{ state?: string; payload?: string }>).detail;
+  altchaPayload.value =
+    detail?.state === 'verified' && typeof detail.payload === 'string' ? detail.payload : '';
+};
+
+const resetAltcha = () => {
+  altchaPayload.value = '';
+  altchaRef.value?.reset?.();
+};
 
 onMounted(async () => {
   try {
@@ -128,10 +160,13 @@ const submit = async () => {
     safeMode: safeMode.value,
     bwLimit: bwLimit.value,
     honeypot: website.value,
+    altcha: altchaPayload.value || undefined,
   });
   if (ok) {
     emit('logged-in');
     authStore.setLoggedIn(true);
+  } else {
+    resetAltcha();
   }
 };
 
@@ -188,6 +223,11 @@ const submitOtp = async () => {
 
 .forgot-link:hover {
   text-decoration: underline;
+}
+
+.login-altcha {
+  display: block;
+  margin: 0 0 12px;
 }
 
 .login-honeypot {
