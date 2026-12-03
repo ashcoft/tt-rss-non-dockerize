@@ -460,7 +460,8 @@ corepack pnpm run build</code></pre>
 
 <h2 id="backup">Backup and restore</h2>
 <p>Back up the database, the feed icons, and your local configuration to a private directory outside the web root:</p>
-<pre><code>mkdir -p -m 700 ~/tt-rss-backups
+<pre><code>mkdir -p ~/tt-rss-backups
+chmod 700 ~/tt-rss-backups
 pg_dump -h 127.0.0.1 -U ttrss -Fc -f ~/tt-rss-backups/tt-rss.dump ttrss
 sudo tar -czf ~/tt-rss-backups/tt-rss-files.tar.gz -C /var/www/tt-rss \
     config.php feed-icons plugins.local themes.local templates.local
@@ -468,10 +469,12 @@ sudo chown "$USER": ~/tt-rss-backups/tt-rss-files.tar.gz
 chmod 600 ~/tt-rss-backups/*</code></pre>
 <p>
   <code>pg_dump</code> connects over TCP and prompts for the <code>ttrss</code> password;
-  for unattended backups use <code>~/.pgpass</code> or <code>PGPASSWORD</code>. The
-  <code>tar</code> runs as root because <code>config.php</code> and <code>feed-icons/</code>
-  belong to <code>www-data</code>; it exits non-zero if any file cannot be read. Keeping the
-  archive in your home directory means the web server never serves it.
+  for unattended backups use <code>~/.pgpass</code> or <code>PGPASSWORD</code>. Make sure the
+  backup directory is mode 700 before writing; if the <code>chmod</code> fails, stop and fix
+  it. The <code>tar</code> runs as root because <code>config.php</code> and
+  <code>feed-icons/</code> belong to <code>www-data</code>; it exits non-zero if any file
+  cannot be read. Keeping the archive in your home directory means the web server never
+  serves it.
 </p>
 <p>
   Drop <code>plugins.local</code>, <code>themes.local</code> and <code>templates.local</code>
