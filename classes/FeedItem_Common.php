@@ -106,7 +106,7 @@ abstract class FeedItem_Common extends FeedItem {
 			}
 
 			if (!$enc->type) {
-				$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
+				$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 			}
 
 			$desc = $this->xpath->query("media:description", $enclosure)->item(0);
@@ -135,7 +135,7 @@ abstract class FeedItem_Common extends FeedItem {
 				}
 
 				if (!$enc->type) {
-					$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
+					$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 				}
 
 				$desc = $this->xpath->query("media:description", $content)->item(0);

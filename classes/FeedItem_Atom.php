@@ -194,7 +194,7 @@ class FeedItem_Atom extends FeedItem_Common {
 					}
 
 					if (!$enc->type) {
-						$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
+						$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 					}
 
 					$encs[] = $enc;

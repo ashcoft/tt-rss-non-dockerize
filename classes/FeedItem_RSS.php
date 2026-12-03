@@ -145,7 +145,7 @@ class FeedItem_RSS extends FeedItem_Common {
 			$enc->width = clean($enclosure->getAttribute('width'));
 
 			if (!$enc->type) {
-				$enc->type = UrlHelper::guess_content_type_from_url($enc->link);
+				$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
 			}
 
 			$encs[] = $enc;

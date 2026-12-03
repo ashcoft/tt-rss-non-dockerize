@@ -7,7 +7,7 @@ class Article extends Handler_Protected {
 	/** how many article pages to probe for an image in one request */
 	private const MAX_REMOTE_IMAGE_FETCHES = 10;
 
-	private static int $remote_image_fetches = 0;
+	private static int $remoteImageFetches = 0;
 
 	const CATCHUP_MODE_MARK_AS_READ = 0;
 	const CATCHUP_MODE_MARK_AS_UNREAD = 1;
@@ -603,7 +603,7 @@ class Article extends Handler_Protected {
 
 		foreach ($encs as $enc) {
 			if (!$enc->content_type) {
-				$enc->content_type = UrlHelper::guess_content_type_from_url($enc->content_url);
+				$enc->content_type = UrlHelper::guessContentTypeFromUrl($enc->content_url);
 			}
 
 			$cache_key = sha1($enc->content_url);
@@ -717,50 +717,40 @@ class Article extends Handler_Protected {
 	 * Fetch the social preview image from an article page, with a small
 	 * per-request budget and a disk cache (including negative results).
 	 */
-	public static function fetch_remote_image(string $url): string {
-		if (!Config::get(Config::FETCH_ARTICLE_IMAGES)) {
-			return '';
-		}
-
-		$url = UrlHelper::validate($url, true);
-
-		if (!$url || UrlHelper::has_disallowed_ip($url, true, false)) {
-			return '';
-		}
-
-		$cache = DiskCache::instance("images");
-		$cache_key = sha1("og_image:" . $url);
-
-		if ($cache->exists($cache_key)) {
-			return (string)$cache->get($cache_key);
-		}
-
-		if (self::$remote_image_fetches >= self::MAX_REMOTE_IMAGE_FETCHES) {
-			return '';
-		}
-
-		self::$remote_image_fetches++;
-
-		if (!$cache->is_writable()) {
-			return '';
-		}
-
-		$html = UrlHelper::fetch([
-			"url" => $url,
-			"max_size" => min(2 * 1024 * 1024, (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE)),
-			"timeout" => min(10, (int)Config::get(Config::FILE_FETCH_TIMEOUT)),
-		]);
-
-		$content_type = UrlHelper::$fetch_last_content_type;
+	public static function fetchRemoteImage(string $url): string {
 		$image = "";
 
-		if ($html && ($content_type === ""
-				|| str_contains($content_type, "text/html")
-				|| str_contains($content_type, "application/xhtml"))) {
-			$image = UrlHelper::extract_og_image($html, UrlHelper::$fetch_effective_url ?: $url);
-		}
+		if (Config::get(Config::FETCH_ARTICLE_IMAGES)) {
+			$url = UrlHelper::validate($url, true);
 
-		$cache->put($cache_key, $image);
+			if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
+				$cache = DiskCache::instance("images");
+				$cacheKey = hash("sha256", "og_image:" . $url);
+
+				if ($cache->exists($cacheKey)) {
+					$image = (string)$cache->get($cacheKey);
+				} elseif (self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES) {
+					self::$remoteImageFetches++;
+
+					if ($cache->is_writable()) {
+						$html = UrlHelper::fetch([
+							"url" => $url,
+							"max_size" => min(2 * 1024 * 1024, (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE)),
+							"timeout" => min(10, (int)Config::get(Config::FILE_FETCH_TIMEOUT)),
+						]);
+						$contentType = UrlHelper::$fetch_last_content_type;
+
+						if ($html && ($contentType === ""
+								|| str_contains($contentType, "text/html")
+								|| str_contains($contentType, "application/xhtml"))) {
+							$image = UrlHelper::extractOgImage($html, UrlHelper::$fetch_effective_url ?: $url);
+						}
+
+						$cache->put($cacheKey, $image);
+					}
+				}
+			}
+		}
 
 		return $image;
 	}
@@ -828,7 +818,7 @@ class Article extends Handler_Protected {
 					$content_type = (string)($enc["content_type"] ?? "");
 
 					if (!$content_type) {
-						$content_type = UrlHelper::guess_content_type_from_url((string)($enc["content_url"] ?? ""));
+						$content_type = UrlHelper::guessContentTypeFromUrl((string)($enc["content_url"] ?? ""));
 					}
 
 					if (str_contains($content_type, "image/")) {
@@ -838,7 +828,7 @@ class Article extends Handler_Protected {
 				}
 
 			if (!$article_image && !$article_stream && !empty($headline["link"])) {
-				$article_image = self::fetch_remote_image((string)$headline["link"]);
+				$article_image = self::fetchRemoteImage((string)$headline["link"]);
 			}
 
 			if ($article_image) {

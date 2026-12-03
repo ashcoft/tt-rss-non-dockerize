@@ -82,7 +82,7 @@ class UrlHelper {
 	 * Feeds often omit the enclosure type. Without one, image enclosures are
 	 * invisible to the article preview and skipped by enclosure caching.
 	 */
-	public static function guess_content_type_from_url(string $url): string {
+	public static function guessContentTypeFromUrl(string $url): string {
 		$path = parse_url($url, PHP_URL_PATH);
 
 		if (!is_string($path) || $path === '') {
@@ -119,51 +119,50 @@ class UrlHelper {
 	 * Checks Open Graph, Twitter card, schema.org and image_src metadata before
 	 * falling back to the first content image.
 	 */
-	public static function extract_og_image(string $html, string $base_url): string {
-		if (trim($html) === '') {
-			return '';
-		}
+	public static function extractOgImage(string $html, string $base_url): string {
+		$image = "";
 
-		$doc = new DOMDocument();
-		$previous = libxml_use_internal_errors(true);
-		$loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
-			LIBXML_NOWARNING | LIBXML_NOERROR);
-		libxml_clear_errors();
-		libxml_use_internal_errors($previous);
+		if (trim($html) !== "") {
+			$doc = new DOMDocument();
+			$previous = libxml_use_internal_errors(true);
+			$loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
+				LIBXML_NOWARNING | LIBXML_NOERROR);
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
 
-		if (!$loaded) {
-			return '';
-		}
+			if ($loaded) {
+				$xpath = new DOMXPath($doc);
+				$queries = [
+					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
+					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
+					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
+					"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
+					"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
+					"//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
+					"//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
+					"//img[@src]/@src",
+				];
 
-		$xpath = new DOMXPath($doc);
-		$queries = [
-			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
-			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
-			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
-			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
-			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
-			"//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
-			"//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
-			"//img[@src]/@src",
-		];
+				foreach ($queries as $query) {
+					foreach ($xpath->query($query) as $node) {
+						$src = trim((string)$node->nodeValue);
 
-		foreach ($queries as $query) {
-			foreach ($xpath->query($query) as $node) {
-				$src = trim((string)$node->nodeValue);
+						if ($src === "" || str_starts_with($src, "data:")) {
+							continue;
+						}
 
-				if ($src === '' || str_starts_with($src, 'data:')) {
-					continue;
-				}
+						$candidate = self::rewrite_relative($base_url, $src, "img", "src");
 
-				$image = self::rewrite_relative($base_url, $src, 'img', 'src');
-
-				if ($image && !self::has_disallowed_ip($image, true, false)) {
-					return $image;
+						if ($candidate && !self::has_disallowed_ip($candidate, true, false)) {
+							$image = $candidate;
+							break 2;
+						}
+					}
 				}
 			}
 		}
 
-		return '';
+		return $image;
 	}
 
 	/**

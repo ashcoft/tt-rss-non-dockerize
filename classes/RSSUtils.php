@@ -360,9 +360,9 @@ class RSSUtils {
 	 *
 	 * @param array<int, FeedEnclosure> $enclosures
 	 */
-	private static function article_has_image(array $enclosures, string $content): bool {
+	private static function articleHasImage(array $enclosures, string $content): bool {
 		foreach ($enclosures as $enc) {
-			$type = $enc->type ?: UrlHelper::guess_content_type_from_url($enc->link);
+			$type = $enc->type ?: UrlHelper::guessContentTypeFromUrl($enc->link);
 
 			if (str_contains($type, "image/")) {
 				return true;
@@ -844,13 +844,13 @@ class RSSUtils {
 					$enclosures[] = $e;
 				}
 
-				if (!$base_entry_id && $entry_link && !self::article_has_image($enclosures, $entry_content)) {
-					$remote_image = Article::fetch_remote_image($entry_link);
+				if (!$base_entry_id && $entry_link && !self::articleHasImage($enclosures, $entry_content)) {
+					$remote_image = Article::fetchRemoteImage($entry_link);
 
 					if ($remote_image) {
 						$enc = new FeedEnclosure();
 						$enc->link = $remote_image;
-						$enc->type = UrlHelper::guess_content_type_from_url($remote_image) ?: "image/generic";
+						$enc->type = UrlHelper::guessContentTypeFromUrl($remote_image) ?: "image/generic";
 						$enclosures[] = $enc;
 					}
 				}
@@ -1384,7 +1384,7 @@ class RSSUtils {
 
 		if ($cache->is_writable()) {
 			foreach ($enclosures as $enc) {
-				$content_type = $enc->type ?: UrlHelper::guess_content_type_from_url($enc->link);
+				$content_type = $enc->type ?: UrlHelper::guessContentTypeFromUrl($enc->link);
 
 				if (preg_match("/(image|audio|video)/", $content_type)) {
 					$src = UrlHelper::rewrite_relative($site_url, $enc->link);
