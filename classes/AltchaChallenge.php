@@ -9,7 +9,7 @@
 class AltchaChallenge {
         private const MAX_NUMBER = 100000;
         private const TTL = 300;
-        private const SESSION_KEY = 'altcha_used';
+        private const ISSUED_KEY = 'altcha_issued';
 
         private static function hmac_key(): string {
                 $env = getenv('TTRSS_ALTCHA_HMAC_KEY');
@@ -30,6 +30,26 @@ class AltchaChallenge {
                 }
 
                 $key = bin2hex(random_bytes(32));
+                $handle = @fopen($file, "x");
+
+                if ($handle !== false) {
+                        fwrite($handle, $key);
+                        fflush($handle);
+                        fclose($handle);
+                        @chmod($file, 0600);
+                        return $key;
+                }
+
+                for ($i = 0; $i < 50; $i++) {
+                        usleep(10000);
+                        $key = trim((string) @file_get_contents($file));
+
+                        if ($key !== "") {
+                                return $key;
+                        }
+                }
+
+                $key = bin2hex(random_bytes(32));
                 @file_put_contents($file, $key, LOCK_EX);
                 @chmod($file, 0600);
                 return $key;
@@ -37,9 +57,23 @@ class AltchaChallenge {
 
         /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
         static function create(): array {
+                if (session_status() !== PHP_SESSION_ACTIVE) {
+                        session_start();
+                }
+
                 $salt = bin2hex(random_bytes(16));
                 $number = random_int(1000, self::MAX_NUMBER);
                 $challenge = hash('sha256', $salt . $number);
+                $now = time();
+                $issued = $_SESSION[self::ISSUED_KEY] ?? [];
+                $issued = array_filter($issued, static fn($expires) => is_int($expires) && $expires >= $now);
+
+                if (count($issued) >= 20) {
+                        $issued = array_slice($issued, -19, null, true);
+                }
+
+                $issued[$challenge] = $now + self::TTL;
+                $_SESSION[self::ISSUED_KEY] = $issued;
 
                 return [
                         'algorithm' => 'SHA-256',
@@ -88,16 +122,14 @@ class AltchaChallenge {
                         return false;
                 }
 
-                $now = time();
-                $used = $_SESSION[self::SESSION_KEY] ?? [];
-                $used = array_filter($used, static fn($ts) => is_int($ts) && $ts >= $now - self::TTL);
+                $issued = $_SESSION[self::ISSUED_KEY] ?? [];
 
-                if (isset($used[$challenge])) {
+                if (!isset($issued[$challenge]) || (int) $issued[$challenge] < time()) {
                         return false;
                 }
 
-                $used[$challenge] = $now;
-                $_SESSION[self::SESSION_KEY] = $used;
+                unset($issued[$challenge]);
+                $_SESSION[self::ISSUED_KEY] = $issued;
 
                 return true;
         }
