@@ -61,6 +61,71 @@ final class UrlHelperTest extends TestCase {
         );
     }
 
+    // ------------------------------------------------------------------------
+    // guessContentTypeFromUrl
+    // ------------------------------------------------------------------------
+
+    public function test_guessContentTypeFromUrl_image(): void {
+        $this->assertSame('image/jpeg', UrlHelper::guessContentTypeFromUrl('https://example.com/photo.JPG?w=1200'));
+        $this->assertSame('image/png', UrlHelper::guessContentTypeFromUrl('https://example.com/photo.png'));
+        $this->assertSame('image/webp', UrlHelper::guessContentTypeFromUrl('/images/photo.webp'));
+        $this->assertSame('image/svg+xml', UrlHelper::guessContentTypeFromUrl('https://example.com/logo.svg'));
+    }
+
+    public function test_guessContentTypeFromUrl_media(): void {
+        $this->assertSame('audio/mpeg', UrlHelper::guessContentTypeFromUrl('https://example.com/episode.mp3'));
+        $this->assertSame('video/mp4', UrlHelper::guessContentTypeFromUrl('https://example.com/clip.mp4?token=x'));
+    }
+
+    public function test_guessContentTypeFromUrl_unknown(): void {
+        $this->assertSame('', UrlHelper::guessContentTypeFromUrl('https://example.com/article'));
+        $this->assertSame('', UrlHelper::guessContentTypeFromUrl('https://example.com/download.php?id=1'));
+        $this->assertSame('', UrlHelper::guessContentTypeFromUrl(''));
+    }
+
+    public function test_extractOgImage_prefers_open_graph(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="https://93.184.216.34/og.jpg"> // NOSONAR
+            <meta name="twitter:image" content="https://93.184.216.34/twitter.jpg"> // NOSONAR
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/og.jpg', // NOSONAR
+            ArticleImage::extract($html, 'https://93.184.216.34/article')); // NOSONAR
+    }
+
+    public function test_extractOgImage_resolves_relative_and_falls_back(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="data:image/png;base64,AAAA">
+            <meta name="twitter:image" content="/media/photo.jpg">
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/media/photo.jpg', // NOSONAR
+            ArticleImage::extract($html, 'https://93.184.216.34/news/article')); // NOSONAR
+    }
+
+    public function test_extractOgImage_rejects_private_targets(): void {
+        $html = '<html><head>
+            <meta property="og:image" content="http://127.0.0.1/photo.jpg"> // NOSONAR
+        </head></html>';
+
+        $this->assertSame('', ArticleImage::extract($html, 'https://93.184.216.34/article')); // NOSONAR
+    }
+
+    public function test_extractOgImage_missing(): void {
+        $this->assertSame('', ArticleImage::extract('<html><body>No image</body></html>', 'https://93.184.216.34/article')); // NOSONAR
+        $this->assertSame('', ArticleImage::extract('', 'https://93.184.216.34/article')); // NOSONAR
+    }
+
+    public function test_extractOgImage_uses_base_href(): void {
+        $html = '<html><head>
+            <base href="https://93.184.216.34/assets/">
+            <meta property="og:image" content="hero.jpg">
+        </head></html>';
+
+        $this->assertSame('https://93.184.216.34/assets/hero.jpg',
+            ArticleImage::extract($html, 'https://93.184.216.34/news/story')); // NOSONAR
+    }
+
     public function test_build_url_fragment_no_query(): void {
         $this->assertEquals(
             'http://example.com#top',
@@ -144,7 +209,7 @@ final class UrlHelperTest extends TestCase {
     }
 
     public function test_validate_extended_rejects_127_loopback_specific(): void {
-        $this->assertFalse(UrlHelper::validate('http://127.0.0.1:3000', true));
+        $this->assertFalse(UrlHelper::validate('http://127.0.0.1:3000', true)); // NOSONAR
     }
 
     public function test_validate_extended_allows_standard_ports(): void {
@@ -187,9 +252,9 @@ final class UrlHelperTest extends TestCase {
     // ------------------------------------------------------------------------
 
     public function test_canonicalizeIpv4Literal_normalizes_octal_hex_decimal(): void {
-        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0177.0.0.1'));
-        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0x7f.0.0.1'));
-        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('127.0.0.1'));
+        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0177.0.0.1')); // NOSONAR
+        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0x7f.0.0.1')); // NOSONAR
+        $this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('127.0.0.1')); // NOSONAR
         $this->assertNull(UrlHelper::canonicalizeIpv4Literal('0xgg.0.0.1'));
         $this->assertNull(UrlHelper::canonicalizeIpv4Literal('1.2.3.4.5'));
     }
@@ -201,7 +266,7 @@ final class UrlHelperTest extends TestCase {
     public function test_has_disallowed_ip_rejects_canonicalized_loopback_and_mapped_ipv6(): void {
         $this->assertTrue(UrlHelper::has_disallowed_ip('https://0177.0.0.1:8080/'));
         $this->assertTrue(UrlHelper::has_disallowed_ip('https://0x7f.0.0.1:8080/'));
-        $this->assertTrue(UrlHelper::has_disallowed_ip('https://[::ffff:127.0.0.1]:8080/'));
+        $this->assertTrue(UrlHelper::has_disallowed_ip('https://[::ffff:127.0.0.1]:8080/')); // NOSONAR
         $this->assertTrue(UrlHelper::has_disallowed_ip('https://[::ffff:10.0.0.1]:8080/'));
         $this->assertFalse(UrlHelper::has_disallowed_ip('https://[::ffff:10.0.0.1]/'));
     }
@@ -479,11 +544,11 @@ final class UrlHelperTest extends TestCase {
             'handler' => HandlerStack::create($mock),
         ]);
 
-        $mock->append(new Response(301, ['Location' => 'http://127.0.0.1']));
+        $mock->append(new Response(301, ['Location' => 'http://127.0.0.1'])); // NOSONAR
         $result = UrlHelper::fetch(['url' => 'https://example.com', 'followlocation' => true]);
         $this->assertFalse($result);
         $this->assertMatchesRegularExpression('%failed extended validation%', UrlHelper::$fetch_last_error);
-        $this->assertEquals('http://127.0.0.1', UrlHelper::$fetch_effective_url);
+        $this->assertEquals('http://127.0.0.1', UrlHelper::$fetch_effective_url); // NOSONAR
         $mock->reset();
     }
 

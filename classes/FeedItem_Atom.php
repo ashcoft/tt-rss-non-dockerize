@@ -193,6 +193,10 @@ class FeedItem_Atom extends FeedItem_Common {
 						$enc->link = UrlHelper::rewrite_relative($base, $enc->link);
 					}
 
+					if ($enc->type === "") {
+						$enc->type = UrlHelper::guessContentTypeFromUrl($enc->link);
+					}
+
 					$encs[] = $enc;
 				}
 			}

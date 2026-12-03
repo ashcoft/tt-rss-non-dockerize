@@ -15,13 +15,13 @@ class UrlHelper {
 		"application/x-bittorrent" => [ "magnet" ],
 	];
 
-	static string $fetch_last_error;
-	static int $fetch_last_error_code;
-	static string $fetch_last_error_content;
-	static string $fetch_last_content_type;
-	static string $fetch_last_modified;
-	static string $fetch_effective_url;
-	static string $fetch_effective_ip_addr;
+	static string $fetch_last_error = "";
+	static int $fetch_last_error_code = -1;
+	static string $fetch_last_error_content = "";
+	static string $fetch_last_content_type = "";
+	static string $fetch_last_modified = "";
+	static string $fetch_effective_url = "";
+	static string $fetch_effective_ip_addr = "";
 
 	public static ?GuzzleHttp\ClientInterface $client = null;
 	private static ?bool $usingCurl = null;
@@ -75,6 +75,44 @@ class UrlHelper {
 
 		return $tmp;
 	}
+
+	/**
+	 * Guess an enclosure content type from the URL path extension.
+	 *
+	 * Feeds often omit the enclosure type. Without one, image enclosures are
+	 * invisible to the article preview and skipped by enclosure caching.
+	 */
+	public static function guessContentTypeFromUrl(string $url): string {
+		$path = parse_url($url, PHP_URL_PATH);
+
+		if (!is_string($path) || $path === '') {
+			return '';
+		}
+
+		return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+			'jpg', 'jpeg' => 'image/jpeg',
+			'png' => 'image/png',
+			'gif' => 'image/gif',
+			'webp' => 'image/webp',
+			'avif' => 'image/avif',
+			'svg' => 'image/svg+xml',
+			'bmp' => 'image/bmp',
+			'tif', 'tiff' => 'image/tiff',
+			'ico' => 'image/x-icon',
+			'mp3' => 'audio/mpeg',
+			'm4a' => 'audio/mp4',
+			'oga', 'ogg' => 'audio/ogg',
+			'opus' => 'audio/opus',
+			'wav' => 'audio/wav',
+			'flac' => 'audio/flac',
+			'm4v', 'mp4' => 'video/mp4',
+			'webm' => 'video/webm',
+			'mov' => 'video/quicktime',
+			'ogv' => 'video/ogg',
+			default => '',
+		};
+	}
+
 
 	/**
 	 * Converts a (possibly) relative URL to a absolute one, using provided base URL.
@@ -496,6 +534,7 @@ class UrlHelper {
 		$http_accept = $options["http_accept"] ?? false;
 		$http_referrer = $options["http_referrer"] ?? false;
 		$encoding = $options["encoding"] ?? false;
+		$strict_private_ip = $options["strict_private_ip"] ?? false;
 
 		$url = str_replace(' ', '%20', ltrim($url ?? '', ' '));
 
@@ -532,8 +571,9 @@ class UrlHelper {
 			$req_options[GuzzleHttp\RequestOptions::ALLOW_REDIRECTS] = [
 				'max' => 20,
 				'track_redirects' => true,
-				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) {
-					if (!self::validate($uri, true)) {
+				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip) {
+					if (!self::validate($uri, true)
+							|| ($strict_private_ip === true && self::has_disallowed_ip((string) $uri, true, false) === true)) {
 						self::$fetch_effective_url = (string) $uri;
 						throw new GuzzleHttp\Exception\ResponseException('URL received during redirection failed extended validation.',
 							$request, $response);
@@ -668,6 +708,39 @@ class UrlHelper {
 		}
 
 		return $body;
+	}
+
+	/**
+	 * Run a fetch without leaking its result statics into the caller's state.
+	 *
+	 * @param array<string, mixed> $options
+	 * @return array{0: false|string, 1: string, 2: string}
+	 */
+	public static function fetchWithState(array $options): array {
+		$state = [
+			self::$fetch_last_error,
+			self::$fetch_last_error_code,
+			self::$fetch_last_error_content,
+			self::$fetch_last_content_type,
+			self::$fetch_last_modified,
+			self::$fetch_effective_url,
+			self::$fetch_effective_ip_addr,
+		];
+
+		try {
+			$body = self::fetch($options);
+			return [$body, self::$fetch_last_content_type, self::$fetch_effective_url];
+		} finally {
+			[
+				self::$fetch_last_error,
+				self::$fetch_last_error_code,
+				self::$fetch_last_error_content,
+				self::$fetch_last_content_type,
+				self::$fetch_last_modified,
+				self::$fetch_effective_url,
+				self::$fetch_effective_ip_addr,
+			] = $state;
+		}
 	}
 
 	/**

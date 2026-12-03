@@ -396,6 +396,7 @@ docker compose up -d</code></pre>
     <tr><td><code>TTRSS_LOCK_DIRECTORY</code></td><td><code>lock</code></td><td>Must be writable.</td></tr>
     <tr><td><code>TTRSS_PLUGINS</code></td><td><code>auth_internal</code></td><td>Comma-separated plugins loaded for everyone. At least one <code>auth_*</code> plugin is required.</td></tr>
     <tr><td><code>TTRSS_ENCRYPTION_KEY</code></td><td>empty</td><td>Required by some authentication and credential-storing plugins.</td></tr>
+    <tr><td><code>TTRSS_FETCH_ARTICLE_IMAGES</code></td><td><code>true</code></td><td>Fetch <code>og:image</code>/<code>twitter:image</code> from the article page when the feed provides no image. Set to <code>false</code> to disable.</td></tr>
   </tbody>
 </table>
 </div>

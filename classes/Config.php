@@ -148,6 +148,9 @@ class Config {
 	/** How long to wait for initial response from website when fetching remote files */
 	const FILE_FETCH_CONNECT_TIMEOUT = "FILE_FETCH_CONNECT_TIMEOUT";
 
+	/** fetch an article image from its page when the feed provides none */
+	const FETCH_ARTICLE_IMAGES = "FETCH_ARTICLE_IMAGES";
+
 	/** stop updating feeds if user haven't logged in for X days */
 	const DAEMON_UPDATE_LOGIN_LIMIT = "DAEMON_UPDATE_LOGIN_LIMIT";
 
@@ -283,6 +286,7 @@ class Config {
 		Config::FEED_FETCH_NO_CACHE_TIMEOUT => [ 15,					Config::T_INT ],
 		Config::FILE_FETCH_TIMEOUT => [ 45,								Config::T_INT ],
 		Config::FILE_FETCH_CONNECT_TIMEOUT => [ 15,					Config::T_INT ],
+		Config::FETCH_ARTICLE_IMAGES => [ "true",							Config::T_BOOL ],
 		Config::DAEMON_UPDATE_LOGIN_LIMIT => [ 30,					Config::T_INT ],
 		Config::DAEMON_FEED_LIMIT => [ 50,								Config::T_INT ],
 		Config::DAEMON_SLEEP_INTERVAL => [ 120,						Config::T_INT ],

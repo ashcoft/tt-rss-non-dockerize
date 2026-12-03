@@ -4,6 +4,11 @@ class Article extends Handler_Protected {
 	const ARTICLE_KIND_VIDEO = 2;
 	const ARTICLE_KIND_YOUTUBE = 3;
 
+	/** how many article pages to probe for an image in one request */
+	private const MAX_REMOTE_IMAGE_FETCHES = 10;
+
+	private static int $remoteImageFetches = 0;
+
 	const CATCHUP_MODE_MARK_AS_READ = 0;
 	const CATCHUP_MODE_MARK_AS_UNREAD = 1;
 	const CATCHUP_MODE_TOGGLE = 2;
@@ -597,6 +602,10 @@ class Article extends Handler_Protected {
 		$cache = DiskCache::instance("images");
 
 		foreach ($encs as $enc) {
+			if ($enc->content_type === null || $enc->content_type === "") {
+				$enc->content_type = UrlHelper::guessContentTypeFromUrl($enc->content_url);
+			}
+
 			$cache_key = sha1($enc->content_url);
 
 			// DiskCache rewrites content_url to a redirect, so callers that have
@@ -704,6 +713,87 @@ class Article extends Handler_Protected {
 		return $rv;
 	}
 
+	public static function resetRemoteImageFetchBudget(): void {
+		self::$remoteImageFetches = 0;
+	}
+
+	public static function remoteImageBudgetExhausted(): bool {
+		return self::$remoteImageFetches >= self::MAX_REMOTE_IMAGE_FETCHES;
+	}
+
+	public static function hasCachedRemoteImage(string $url): bool {
+		$url = UrlHelper::validate($url, true);
+
+		if ($url === false || $url === "") {
+			return false;
+		}
+
+		$cache = DiskCache::instance("images");
+
+		return $cache->exists(hash("sha256", "og_image:" . $url));
+	}
+
+	/**
+	 * Fetch the social preview image from an article page, with a small
+	 * per-request budget and a disk cache (including negative results).
+	 */
+	public static function fetchRemoteImage(string $url, bool $allowDownload = true): string {
+		$image = "";
+
+		if (Config::get(Config::FETCH_ARTICLE_IMAGES) === true) {
+			$image = self::cachedRemoteImage($url, $allowDownload);
+		}
+
+		return $image;
+	}
+
+	private static function cachedRemoteImage(string $url, bool $allowDownload): string {
+		$image = "";
+		$url = UrlHelper::validate($url, true);
+
+		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, false) === false) {
+			$cache = DiskCache::instance("images");
+			$cacheKey = hash("sha256", "og_image:" . $url);
+
+			if ($cache->exists($cacheKey) === true) {
+				$image = (string)$cache->get($cacheKey);
+			} elseif ($allowDownload === true
+					&& self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES
+					&& $cache->is_writable() === true) {
+				self::$remoteImageFetches++;
+				$image = self::downloadRemoteImage($url);
+				$cache->put($cacheKey, $image);
+			}
+		}
+
+		return $image;
+	}
+
+	private static function downloadRemoteImage(string $url): string {
+		$image = "";
+		$maxSize = (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE);
+		$timeout = (int)Config::get(Config::FILE_FETCH_TIMEOUT);
+		$maxSize = $maxSize > 0 ? min(2 * 1024 * 1024, $maxSize) : 2 * 1024 * 1024;
+		$timeout = $timeout > 0 ? min(10, $timeout) : 10;
+
+		[$html, $contentType, $effectiveUrl] = UrlHelper::fetchWithState([
+			"url" => $url,
+			"max_size" => $maxSize,
+			"timeout" => $timeout,
+			"strict_private_ip" => true,
+		]);
+
+		$isHtml = $contentType === ""
+			|| str_contains($contentType, "text/html") === true
+			|| str_contains($contentType, "application/xhtml") === true;
+
+		if ($html !== false && $isHtml === true) {
+			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
+		}
+
+		return $image;
+	}
+
 	/**
 	 * @param array<int, array<string, mixed>> $enclosures
 	 * @param array<string, mixed> $headline
@@ -764,11 +854,25 @@ class Article extends Handler_Protected {
 
 			if (!$article_image)
 				foreach ($enclosures as $enc) {
-					if (str_contains($enc["content_type"], "image/")) {
+					$content_type = (string)($enc["content_type"] ?? "");
+
+					if ($content_type === "") {
+						$content_type = UrlHelper::guessContentTypeFromUrl((string)($enc["content_url"] ?? ""));
+					}
+
+					if (str_contains($content_type, "image/") === true) {
 						$article_image = $enc["content_url"];
 						break;
 					}
 				}
+
+			if ($article_image === "" && $article_stream === "") {
+				$articleLink = (string)($headline["link"] ?? "");
+
+				if ($articleLink !== "") {
+					$article_image = self::fetchRemoteImage($articleLink, false);
+				}
+			}
 
 			if ($article_image) {
 				$article_image = UrlHelper::rewrite_relative($site_url, $article_image);

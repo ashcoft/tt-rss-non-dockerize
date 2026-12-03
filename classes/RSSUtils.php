@@ -355,9 +355,111 @@ class RSSUtils {
 		}
 	}
 
+	/**
+	 * Whether an item already carries an image in its enclosures or content.
+	 *
+	 * @param array<int, FeedEnclosure> $enclosures
+	 */
+	private static function articleHasImage(array $enclosures, string $content): bool {
+		foreach ($enclosures as $enc) {
+			$type = $enc->type ?: UrlHelper::guessContentTypeFromUrl($enc->link);
+
+			if (str_contains($type, "image/")) {
+				return true;
+			}
+		}
+
+		return self::contentHasImage($content);
+	}
+
+	private static function contentHasImage(string $content): bool {
+		return preg_match('/<img\b|<video\b[^>]*\bposter\s*=|<iframe\b[^>]*youtube\.com\/embed\//i', $content) === 1;
+	}
+
+	/**
+	 * Probe stored articles that are no longer in the current feed window.
+	 *
+	 * Downloads are limited by Article's per-feed budget; cache hits are free,
+	 * so repeated updates gradually fill in older articles.
+	 */
+	private static function backfillArticleImages(int $feed, int $owner_uid, PDO $pdo, int $tstart): void {
+		if (Config::get(Config::FETCH_ARTICLE_IMAGES) !== true) {
+			return;
+		}
+
+		$offsetFile = rtrim((string) Config::get(Config::CACHE_DIR), "/") . "/article-image-backfill-" . $feed;
+		$offset = max(0, (int) @file_get_contents($offsetFile));
+		$sth = $pdo->prepare("SELECT e.id, e.link, e.content
+			FROM ttrss_entries e
+			JOIN ttrss_user_entries ue ON ue.ref_id = e.id
+			WHERE ue.feed_id = ? AND ue.owner_uid = ?
+				AND NOT EXISTS (SELECT 1 FROM ttrss_enclosures enc
+					WHERE enc.post_id = e.id AND enc.content_type LIKE 'image/%')
+			ORDER BY e.id DESC
+			LIMIT 100 OFFSET " . $offset);
+		$sth->execute([$feed, $owner_uid]);
+		$maxExecution = (int) ini_get("max_execution_time");
+		$processed = 0;
+		$stopped = false;
+
+		$find = $pdo->prepare("SELECT id FROM ttrss_enclosures WHERE post_id = ? AND content_url = ?");
+		$update = $pdo->prepare("UPDATE ttrss_enclosures SET content_type = ? WHERE id = ?");
+		$insert = $pdo->prepare("INSERT INTO ttrss_enclosures
+			(content_url, content_type, title, duration, post_id, width, height)
+			VALUES (?, ?, ?, ?, ?, ?, ?)");
+
+		while ($row = $sth->fetch(PDO::FETCH_ASSOC)) {
+			if ($maxExecution > 0 && time() - $tstart >= $maxExecution * 0.7) {
+				$stopped = true;
+				break;
+			}
+
+			$link = (string)($row["link"] ?? "");
+
+			if ($link === "" || self::contentHasImage((string)($row["content"] ?? ""))) {
+				$processed++;
+				continue;
+			}
+
+			if (Article::hasCachedRemoteImage($link) === false && Article::remoteImageBudgetExhausted() === true) {
+				$stopped = true;
+				break;
+			}
+
+			$processed++;
+			$image = Article::fetchRemoteImage($link, true);
+
+			if ($image === "") {
+				continue;
+			}
+
+			$type = UrlHelper::guessContentTypeFromUrl($image);
+			$type = $type !== "" ? $type : "image/generic";
+			$find->execute([(int)$row["id"], $image]);
+			$existing = $find->fetch(PDO::FETCH_ASSOC);
+
+			if ($existing) {
+				$update->execute([$type, (int)$existing["id"]]);
+			} else {
+				$insert->execute([$image, $type, "", 0, (int)$row["id"], 0, 0]);
+			}
+		}
+
+		if ($stopped === true) {
+			$offset += $processed;
+		} elseif ($processed < 100) {
+			$offset = 0;
+		} else {
+			$offset += $processed;
+		}
+
+		@file_put_contents($offsetFile, (string) $offset);
+	}
+
 	static function update_rss_feed(int $feed, bool $no_cache = false, bool $html_output = false) : bool {
 
 		Debug::enable_html($html_output);
+		Article::resetRemoteImageFetchBudget();
 		Debug::log("start", Debug::LOG_VERBOSE);
 
 		$pdo = Db::pdo();
@@ -825,6 +927,22 @@ class RSSUtils {
 					}
 
 					$enclosures[] = $e;
+				}
+
+				if ($entry_link !== false && $entry_link !== ""
+						&& self::articleHasImage($enclosures, $entry_content) === false) {
+					$remoteImage = Article::fetchRemoteImage($entry_link, true);
+
+					if ($remoteImage !== "") {
+						$type = UrlHelper::guessContentTypeFromUrl($remoteImage);
+						$enc = new FeedEnclosure();
+						$enc->link = $remoteImage;
+						$enc->type = $type !== "" ? $type : "image/generic";
+						$enc->length = "0";
+						$enc->height = "0";
+						$enc->width = "0";
+						$enclosures[] = $enc;
+					}
 				}
 
 				$article = ["owner_uid" => $feed_obj->owner_uid, // read only
@@ -1295,6 +1413,8 @@ class RSSUtils {
 				Debug::log("article processed.", Debug::LOG_VERBOSE);
 			}
 
+			self::backfillArticleImages($feed, $feed_obj->owner_uid, $pdo, $tstart);
+
 			Debug::log(Debug::SEPARATOR, Debug::LOG_VERBOSE);
 
 			Debug::log("purging feed...", Debug::LOG_VERBOSE);
@@ -1356,8 +1476,9 @@ class RSSUtils {
 
 		if ($cache->is_writable()) {
 			foreach ($enclosures as $enc) {
+				$content_type = $enc->type ?: UrlHelper::guessContentTypeFromUrl($enc->link);
 
-				if (preg_match("/(image|audio|video)/", $enc->type)) {
+				if (preg_match("/(image|audio|video)/", $content_type)) {
 					$src = UrlHelper::rewrite_relative($site_url, $enc->link);
 
 					$local_filename = sha1($src);

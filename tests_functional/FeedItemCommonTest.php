@@ -467,6 +467,47 @@ final class FeedItemCommonTest extends TestCase {
         $this->assertEquals("987654", $encs[0]->length);
     }
 
+    public function test_rss_get_enclosures_infers_type_from_url(): void {
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Test</title>
+    <item>
+      <title>Untyped image</title>
+      <link>https://example.com/photo-article</link>
+      <enclosure url="https://example.com/photo.jpg?w=1200"/>
+      <media:content url="https://example.com/photo.webp"/>
+    </item>
+  </channel>
+</rss>';
+        $parser = new FeedParser($xml);
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        $encs = $items[0]->get_enclosures();
+        $this->assertCount(2, $encs);
+        $this->assertEquals("image/jpeg", $encs[0]->type);
+        $this->assertEquals("image/webp", $encs[1]->type);
+    }
+
+    public function test_atom_get_enclosures_infers_type_from_url(): void {
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Test</title>
+  <entry>
+    <title>Untyped image</title>
+    <link href="https://example.com/photo-article"/>
+    <link rel="enclosure" href="https://example.com/photo.png"/>
+  </entry>
+</feed>';
+        $parser = new FeedParser($xml);
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        $encs = $items[0]->get_enclosures();
+        $this->assertCount(1, $encs);
+        $this->assertEquals("image/png", $encs[0]->type);
+    }
+
     public function test_rss_get_enclosures_media_and_rss_combined(): void {
         $xml = '<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"
