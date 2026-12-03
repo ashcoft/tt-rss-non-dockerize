@@ -20,9 +20,8 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
   const loading = ref(false);
   const container = ref<HTMLElement | null>(null);
 
-  const handleScroll = () => {
-    onScroll?.();
-
+  /** Re-check the current distance from the bottom without a scroll event. */
+  const checkNow = () => {
     if (!container.value || !enabled.value || loading.value) return;
 
     const { scrollTop, scrollHeight, clientHeight } = container.value;
@@ -38,6 +37,11 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
           loading.value = false;
         });
     }
+  };
+
+  const handleScroll = () => {
+    onScroll?.();
+    checkNow();
   };
 
   const cleanup = () => {
@@ -58,6 +62,7 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
   return {
     loading,
     setupScrollListener,
+    checkNow,
   };
 }
 
