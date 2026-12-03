@@ -123,42 +123,62 @@ class UrlHelper {
 		$image = "";
 
 		if (trim($html) !== "") {
-			$doc = new DOMDocument();
-			$previous = libxml_use_internal_errors(true);
-			$loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
-				LIBXML_NOWARNING | LIBXML_NOERROR);
-			libxml_clear_errors();
-			libxml_use_internal_errors($previous);
+			$doc = self::loadHtmlDocument($html);
 
-			if ($loaded) {
-				$xpath = new DOMXPath($doc);
-				$queries = [
-					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
-					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
-					"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
-					"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
-					"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
-					"//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
-					"//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
-					"//img[@src]/@src",
-				];
+			if ($doc) {
+				$image = self::findOgImage($doc, $base_url);
+			}
+		}
 
-				foreach ($queries as $query) {
-					foreach ($xpath->query($query) as $node) {
-						$src = trim((string)$node->nodeValue);
+		return $image;
+	}
 
-						if ($src === "" || str_starts_with($src, "data:")) {
-							continue;
-						}
+	private static function loadHtmlDocument(string $html): ?DOMDocument {
+		$doc = new DOMDocument();
+		$previous = libxml_use_internal_errors(true);
+		$loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
+			LIBXML_NOWARNING | LIBXML_NOERROR);
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
 
-						$candidate = self::rewrite_relative($base_url, $src, "img", "src");
+		return $loaded ? $doc : null;
+	}
 
-						if ($candidate && !self::has_disallowed_ip($candidate, true, false)) {
-							$image = $candidate;
-							break 2;
-						}
-					}
+	private static function findOgImage(DOMDocument $doc, string $base_url): string {
+		$image = "";
+		$xpath = new DOMXPath($doc);
+		$queries = [
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
+			"//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
+			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
+			"//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
+			"//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
+			"//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
+			"//img[@src]/@src",
+		];
+
+		foreach ($queries as $query) {
+			foreach ($xpath->query($query) as $node) {
+				$image = self::resolveImageCandidate(trim((string)$node->nodeValue), $base_url);
+
+				if ($image !== "") {
+					break 2;
 				}
+			}
+		}
+
+		return $image;
+	}
+
+	private static function resolveImageCandidate(string $src, string $base_url): string {
+		$image = "";
+
+		if ($src !== "" && !str_starts_with($src, "data:")) {
+			$candidate = self::rewrite_relative($base_url, $src, "img", "src");
+
+			if ($candidate && !self::has_disallowed_ip($candidate, true, false)) {
+				$image = $candidate;
 			}
 		}
 

@@ -721,35 +721,45 @@ class Article extends Handler_Protected {
 		$image = "";
 
 		if (Config::get(Config::FETCH_ARTICLE_IMAGES)) {
-			$url = UrlHelper::validate($url, true);
+			$image = self::cachedRemoteImage($url);
+		}
 
-			if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
-				$cache = DiskCache::instance("images");
-				$cacheKey = hash("sha256", "og_image:" . $url);
+		return $image;
+	}
 
-				if ($cache->exists($cacheKey)) {
-					$image = (string)$cache->get($cacheKey);
-				} elseif (self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES) {
-					self::$remoteImageFetches++;
+	private static function cachedRemoteImage(string $url): string {
+		$image = "";
+		$url = UrlHelper::validate($url, true);
 
-					if ($cache->is_writable()) {
-						$html = UrlHelper::fetch([
-							"url" => $url,
-							"max_size" => min(2 * 1024 * 1024, (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE)),
-							"timeout" => min(10, (int)Config::get(Config::FILE_FETCH_TIMEOUT)),
-						]);
-						$contentType = UrlHelper::$fetch_last_content_type;
+		if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
+			$cache = DiskCache::instance("images");
+			$cacheKey = hash("sha256", "og_image:" . $url);
 
-						if ($html && ($contentType === ""
-								|| str_contains($contentType, "text/html")
-								|| str_contains($contentType, "application/xhtml"))) {
-							$image = UrlHelper::extractOgImage($html, UrlHelper::$fetch_effective_url ?: $url);
-						}
-
-						$cache->put($cacheKey, $image);
-					}
-				}
+			if ($cache->exists($cacheKey)) {
+				$image = (string)$cache->get($cacheKey);
+			} elseif (self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES && $cache->is_writable()) {
+				self::$remoteImageFetches++;
+				$image = self::downloadRemoteImage($url);
+				$cache->put($cacheKey, $image);
 			}
+		}
+
+		return $image;
+	}
+
+	private static function downloadRemoteImage(string $url): string {
+		$image = "";
+		$html = UrlHelper::fetch([
+			"url" => $url,
+			"max_size" => min(2 * 1024 * 1024, (int)Config::get(Config::MAX_DOWNLOAD_FILE_SIZE)),
+			"timeout" => min(10, (int)Config::get(Config::FILE_FETCH_TIMEOUT)),
+		]);
+		$contentType = UrlHelper::$fetch_last_content_type;
+
+		if ($html && ($contentType === ""
+				|| str_contains($contentType, "text/html")
+				|| str_contains($contentType, "application/xhtml"))) {
+			$image = UrlHelper::extractOgImage($html, UrlHelper::$fetch_effective_url ?: $url);
 		}
 
 		return $image;
