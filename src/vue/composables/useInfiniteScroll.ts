@@ -5,6 +5,10 @@
  * The trigger is based on remaining article count (not pixel distance),
  * so loading starts when only N articles are left below the viewport,
  * regardless of screen size or article height.
+ *
+ * A ResizeObserver re-checks when the container size changes (window
+ * resize, sidebar collapse/expand) so loading doesn't stall while
+ * scrolling is idle.
  */
 
 import { ref, onUnmounted, type Ref } from 'vue';
@@ -33,6 +37,7 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
 
   const loading = ref(false);
   let container: HTMLElement | null = null;
+  let resizeObserver: ResizeObserver | null = null;
 
   /** Re-check whether to load more based on remaining article count. */
   const checkNow = () => {
@@ -58,6 +63,8 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
   };
 
   const cleanup = () => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
     if (container) {
       container.removeEventListener('scroll', handleScroll);
       container = null;
@@ -68,6 +75,16 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
     cleanup();
     container = el;
     el.addEventListener('scroll', handleScroll);
+
+    // Re-check when the container size changes (window resize, sidebar
+    // collapse/expand, font/theme change) so loading doesn't stall while
+    // scrolling is idle.
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        checkNow();
+      });
+      resizeObserver.observe(el);
+    }
   };
 
   onUnmounted(cleanup);
