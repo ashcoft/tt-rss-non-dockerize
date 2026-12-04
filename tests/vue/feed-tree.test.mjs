@@ -493,3 +493,26 @@ test('FeedTree hides a nested read category and its parent', async () => {
   assert.ok(!titles.includes('Child Category'), `read child category should be hidden, saw: ${titles}`);
   assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
 });
+
+test('FeedTree emits browse-new-feed from the Special group action', async () => {
+  const browsed = [];
+  const { items } = mountFeedTree({
+    feeds,
+    categories: [],
+    labels: [],
+    onBrowseNewFeed: () => { browsed.push(true); },
+  });
+
+  await nextTick();
+
+  const browseItem = items.find((i) => i.title === 'Browse new feed');
+  assert.ok(
+    browseItem,
+    `expected a Browse new feed item, saw: ${JSON.stringify(items.map(i => i.title))}`
+  );
+  assert.equal(typeof browseItem.onClick, 'function', 'browse item must have a click handler');
+
+  browseItem.onClick();
+
+  assert.deepEqual(browsed, [true]);
+});
