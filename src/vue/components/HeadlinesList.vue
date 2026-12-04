@@ -870,7 +870,7 @@ const { setupScrollListener, checkNow: checkInfiniteScroll } = useInfiniteScroll
     let belowViewport = 0;
     root.querySelectorAll<HTMLElement>('[data-headline-id]').forEach((row) => {
       const rect = row.getBoundingClientRect();
-      if (rect.top >= containerRect.bottom) {
+      if (rect.bottom > containerRect.bottom) {
         belowViewport++;
       }
     });

@@ -9,6 +9,9 @@
  * A ResizeObserver re-checks when the container size changes (window
  * resize, sidebar collapse/expand) so loading doesn't stall while
  * scrolling is idle.
+ *
+ * Scroll handling measures remaining articles on every scroll event;
+ * callers should keep getRemaining cheap (e.g. count DOM nodes).
  */
 
 import { ref, onUnmounted, type Ref } from 'vue';
@@ -16,8 +19,8 @@ import { ref, onUnmounted, type Ref } from 'vue';
 export interface UseInfiniteScrollOptions {
   /** Number of remaining articles below the viewport that triggers load-more. */
   threshold?: number;
-  /** Function returning the number of articles below the viewport. */
-  getRemaining?: () => number;
+  /** Function returning the number of articles below the viewport (required). */
+  getRemaining: () => number;
   onLoadMore: () => Promise<void> | void;
   /** Called on every scroll event, before the load-more check. */
   onScroll?: () => void;
@@ -38,12 +41,13 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
   const loading = ref(false);
   let container: HTMLElement | null = null;
   let resizeObserver: ResizeObserver | null = null;
+  let scrollFrame: number | null = null;
 
   /** Re-check whether to load more based on remaining article count. */
   const checkNow = () => {
     if (!enabled.value || loading.value) return;
 
-    const remainingArticles = getRemaining?.() ?? 0;
+    const remainingArticles = getRemaining();
 
     if (remainingArticles <= threshold) {
       loading.value = true;
@@ -57,12 +61,27 @@ export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
     }
   };
 
+  /** Throttled scroll handler: at most one check per animation frame. */
   const handleScroll = () => {
     onScroll?.();
-    checkNow();
+    if (scrollFrame !== null) return;
+    if (typeof requestAnimationFrame !== 'undefined') {
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        checkNow();
+      });
+    } else {
+      checkNow();
+    }
   };
 
   const cleanup = () => {
+    if (scrollFrame !== null) {
+      if (typeof cancelAnimationFrame !== 'undefined') {
+        cancelAnimationFrame(scrollFrame);
+      }
+      scrollFrame = null;
+    }
     resizeObserver?.disconnect();
     resizeObserver = null;
     if (container) {

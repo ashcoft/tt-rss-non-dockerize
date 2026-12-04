@@ -27,6 +27,9 @@ class Af_Img_Phash extends Plugin {
 	/** @var bool True when the jenssegers/imagehash dependency is available. */
 	private $available = false;
 
+	/** @var bool True when the missing-dependency warning has been emitted once. */
+	private static $warned = false;
+
 	function about() {
 		return array(null,
 			"Filter duplicate images using perceptual hashing (requires GD/Imagick)",
@@ -71,9 +74,13 @@ class Af_Img_Phash extends Plugin {
 			$this->available = class_exists(\Jenssegers\ImageHash\Implementations\PerceptualHash::class);
 
 			if (!$this->available) {
-				trigger_error($this->__("af_img_phash: jenssegers/imagehash not installed; run composer install in plugins/af_img_phash"), E_USER_WARNING);
+				if (!self::$warned) {
+					trigger_error($this->__("af_img_phash: jenssegers/imagehash not installed; run composer install in plugins/af_img_phash"), E_USER_WARNING);
+					self::$warned = true;
+				}
 			} else {
 				$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
+				$host->add_hook($host::HOOK_RENDER_ARTICLE, $this, 100);
 				$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this, 100);
 				$host->add_hook($host::HOOK_RENDER_ARTICLE_API, $this, 100);
 				$host->add_hook($host::HOOK_ARTICLE_IMAGE, $this, 100);
