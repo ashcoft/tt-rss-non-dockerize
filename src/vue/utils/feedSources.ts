@@ -90,19 +90,21 @@ export const FEED_SOURCES: readonly FeedSource[] = [
 ];
 
 /** A YouTube channel id is `UC` followed by at least 20 url-safe characters. */
-const YOUTUBE_CHANNEL_ID = /UC[0-9A-Za-z_-]{20,}/;
+const YOUTUBE_CHANNEL_ID = /^UC[0-9A-Za-z_-]{20,}$/;
+/** The same id inside a channel URL, which may carry a trailing tab path. */
+const YOUTUBE_CHANNEL_IN_URL = /youtube\.com\/channel\/(UC[0-9A-Za-z_-]{20,})/;
 
 const trimSlashes = (value: string): string => value.replace(/\/+$/, '');
 
 export function youtubeFeedUrl(input: string): string | null {
   const value = input.trim();
-  const direct = value.match(new RegExp(`^${YOUTUBE_CHANNEL_ID.source}$`));
+  const direct = value.match(YOUTUBE_CHANNEL_ID);
 
   if (direct) {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${direct[0]}`;
   }
 
-  const inUrl = value.match(new RegExp(`youtube\\.com/channel/(${YOUTUBE_CHANNEL_ID.source})`));
+  const inUrl = value.match(YOUTUBE_CHANNEL_IN_URL);
 
   return inUrl ? `https://www.youtube.com/feeds/videos.xml?channel_id=${inUrl[1]}` : null;
 }
