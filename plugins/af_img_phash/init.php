@@ -69,7 +69,7 @@ class Af_Img_Phash extends Plugin {
 			// need it if not, so the plugin doesn't spam the event log.
 			$this->available = class_exists(\Jenssegers\ImageHash\Implementations\PerceptualHash::class);
 
-			if ($this->available) {
+			if ($this->available === TRUE) {
 				$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
 				$host->add_hook($host::HOOK_RENDER_ARTICLE, $this, 100);
 				$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this, 100);
@@ -405,7 +405,7 @@ class Af_Img_Phash extends Plugin {
 		if ($this->cache->exists($cached_file)) {
 			Debug::log("phash: using local cache...", Debug::LOG_VERBOSE);
 
-			if (!$this->available) {
+			if ($this->available === FALSE) {
 				Debug::log("phash: ImageHash dependency not available, skipping hash calculation", Debug::LOG_VERBOSE);
 				return true;
 			}
