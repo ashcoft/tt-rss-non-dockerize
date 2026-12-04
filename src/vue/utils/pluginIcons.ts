@@ -6,6 +6,7 @@ const PLUGIN_ICONS: Record<string, string> = {
   description: 'mdi-text-box-outline',
   share: 'mdi-share-variant',
   print: 'mdi-printer',
+  close: 'mdi-close',
 };
 
 export function pluginIcon(icon: string): string {

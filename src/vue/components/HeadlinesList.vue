@@ -861,6 +861,21 @@ const { setupScrollListener, checkNow: checkInfiniteScroll } = useInfiniteScroll
   onLoadMore: () => {
     emit('load-more');
   },
+  // Load more when only 8 articles remain below the viewport, so on-the-fly
+  // loading starts well before the user reaches the bottom of the page.
+  getRemaining: () => {
+    const root = listRef.value;
+    if (!root || typeof root.getBoundingClientRect !== 'function') return 0;
+    const containerRect = root.getBoundingClientRect();
+    let belowViewport = 0;
+    root.querySelectorAll<HTMLElement>('[data-headline-id]').forEach((row) => {
+      const rect = row.getBoundingClientRect();
+      if (rect.top >= containerRect.bottom) {
+        belowViewport++;
+      }
+    });
+    return belowViewport;
+  },
 });
 
 // Legacy onLoaded() re-runs the scroll handler after appending a page. Without
