@@ -1826,10 +1826,10 @@ useKeyboard({
 
 // Card-view plugins read the loaded rows through Headlines.headlines.
 watch(
-  () => headlinesStore.headlines,
+  () => [headlinesStore.headlines, headlinesStore.headlines.length] as const,
   (rows) => {
     syncLegacyHeadlines(
-      rows.map((row) => ({
+      rows[0].map((row) => ({
         id: row.id,
         title: row.title,
         link: row.link,

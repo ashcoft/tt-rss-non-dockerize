@@ -681,7 +681,7 @@ const dispatchRenderHooks = async () => {
   await nextTick();
 
   const root = listRef.value;
-  if (!root) return;
+  if (!root || typeof root.querySelectorAll !== 'function') return;
 
   for (const row of root.querySelectorAll<HTMLElement>('[data-article-id]')) {
     runPluginHook(HOOKS.HEADLINE_RENDERED, row);
@@ -728,7 +728,7 @@ const dedupeRenderedImages = (row: HTMLElement): void => {
 };
 
 watch(
-  () => [props.headlines, props.combined, props.cdmExpanded, props.activeId] as const,
+  () => [props.headlines, props.combined, props.cdmExpanded, props.activeId, props.headlines.length] as const,
   () => {
     void dispatchRenderHooks();
   },
@@ -879,6 +879,7 @@ onMounted(() => {
   if (listRef.value) setupScrollListener(listRef.value);
   observeAutoCatchupRows();
   observeStickyRows();
+  void dispatchRenderHooks();
 });
 
 /**

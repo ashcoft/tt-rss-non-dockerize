@@ -69,15 +69,45 @@
           </v-alert>
           <template v-else>
             <v-list density="compact" class="available-plugins">
-              <v-list-item v-for="plugin in availablePlugins" :key="plugin.name">
+              <v-list-item
+                v-for="plugin in installablePlugins"
+                :key="plugin.name"
+              >
                 <v-list-item-title>{{ plugin.name }}</v-list-item-title>
                 <v-list-item-subtitle>{{ plugin.description }}</v-list-item-subtitle>
                 <template #append>
-                  <v-btn size="small" variant="tonal" @click="install(plugin.name)">Install</v-btn>
+                  <v-btn
+                    size="small"
+                    variant="tonal"
+                    :disabled="busy"
+                    @click="install(plugin.name)"
+                  >
+                    Install
+                  </v-btn>
                 </template>
               </v-list-item>
-              <v-list-item v-if="availablePlugins.length === 0">
+              <v-list-item
+                v-for="plugin in alreadyInstalledAvailable"
+                :key="`installed-${plugin.name}`"
+              >
+                <v-list-item-title>{{ plugin.name }}</v-list-item-title>
+                <v-list-item-subtitle>{{ plugin.description }}</v-list-item-subtitle>
+                <template #append>
+                  <v-badge
+                    color="success"
+                    variant="tonal"
+                    overlap
+                    offset-x="0"
+                    offset-y="0"
+                    >Installed</v-badge
+                  >
+                </template>
+              </v-list-item>
+              <v-list-item v-if="installablePlugins.length === 0 && alreadyInstalledAvailable.length === 0">
                 <v-list-item-title>No plugins available.</v-list-item-title>
+              </v-list-item>
+              <v-list-item v-if="installablePlugins.length === 0 && alreadyInstalledAvailable.length > 0">
+                <v-list-item-title>All available plugins are already installed.</v-list-item-title>
               </v-list-item>
             </v-list>
           </template>
@@ -142,6 +172,21 @@ const availableLoaded = ref(false);
 const updateResult = ref('');
 
 const localPlugins = computed(() => plugins.value.filter((plugin) => plugin.is_local));
+
+/** Names of plugins already installed locally (from getPluginsList). */
+const installedNames = computed(() =>
+  new Set(plugins.value.map((plugin) => plugin.name))
+);
+
+/** Available marketplace plugins that are not already installed locally. */
+const installablePlugins = computed(() =>
+  availablePlugins.value.filter((plugin) => !installedNames.value.has(plugin.name))
+);
+
+/** Available plugins that are already installed (shown for reference, no install button). */
+const alreadyInstalledAvailable = computed(() =>
+  availablePlugins.value.filter((plugin) => installedNames.value.has(plugin.name))
+);
 
 const filteredPlugins = computed(() => {
   const query = search.value.trim().toLowerCase();
@@ -230,6 +275,10 @@ async function loadAvailable(): Promise<void> {
 }
 
 async function install(name: string): Promise<void> {
+  if (installedNames.value.has(name)) {
+    notify(`${name} is already installed.`, 'info');
+    return;
+  }
   busy.value = true;
   try {
     const previous = new Set(plugins.value.map((plugin) => plugin.name));
