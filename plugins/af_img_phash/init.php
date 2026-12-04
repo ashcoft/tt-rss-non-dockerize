@@ -24,6 +24,9 @@ class Af_Img_Phash extends Plugin {
 	/** @var array<string, bool> per-request memo of is_phash_duplicate() results */
 	private $dupe_memo = [];
 
+	/** @var bool True when the jenssegers/imagehash dependency is available. */
+	private $available = false;
+
 	function about() {
 		return array(null,
 			"Filter duplicate images using perceptual hashing (requires GD/Imagick)",
@@ -63,15 +66,22 @@ class Af_Img_Phash extends Plugin {
 
 		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($migrations->migrate()) {
-			$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
+			// Check if the ImageHash dependency is available; skip hooks that
+			// need it if not, so the plugin doesn't spam the event log.
+			$this->available = class_exists(\Jenssegers\ImageHash\Implementations\PerceptualHash::class);
+
+			if (!$this->available) {
+				trigger_error($this->__("af_img_phash: jenssegers/imagehash not installed; run composer install in plugins/af_img_phash"), E_USER_WARNING);
+			} else {
+				$host->add_hook($host::HOOK_ARTICLE_FILTER, $this, 100);
+				$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this, 100);
+				$host->add_hook($host::HOOK_RENDER_ARTICLE_API, $this, 100);
+				$host->add_hook($host::HOOK_ARTICLE_IMAGE, $this, 100);
+			}
 			$host->add_hook($host::HOOK_PREFS_TAB, $this);
 			$host->add_hook($host::HOOK_PREFS_EDIT_FEED, $this);
 			$host->add_hook($host::HOOK_PREFS_SAVE_FEED, $this);
 			$host->add_hook($host::HOOK_HOUSE_KEEPING, $this);
-			$host->add_hook($host::HOOK_RENDER_ARTICLE, $this, 100);
-			$host->add_hook($host::HOOK_RENDER_ARTICLE_CDM, $this, 100);
-			$host->add_hook($host::HOOK_RENDER_ARTICLE_API, $this, 100);
-			$host->add_hook($host::HOOK_ARTICLE_IMAGE, $this, 100);
 		}
 	}
 
@@ -396,6 +406,11 @@ class Af_Img_Phash extends Plugin {
 		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
 		if ($this->cache->exists($cached_file)) {
 			Debug::log("phash: using local cache...", Debug::LOG_VERBOSE);
+
+			if (!$this->available) {
+				Debug::log("phash: ImageHash dependency not available, skipping hash calculation", Debug::LOG_VERBOSE);
+				return true;
+			}
 
 			$implementation = new PerceptualHash();
 			$hasher = new ImageHash($implementation);
