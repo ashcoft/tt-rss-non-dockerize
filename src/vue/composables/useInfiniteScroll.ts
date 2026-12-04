@@ -15,7 +15,7 @@ export interface UseInfiniteScrollOptions {
 }
 
 export function useInfiniteScroll(options: UseInfiniteScrollOptions) {
-  const { threshold = 100, onLoadMore, onScroll, onError, enabled = ref(true) } = options;
+  const { threshold = 400, onLoadMore, onScroll, onError, enabled = ref(true) } = options;
   
   const loading = ref(false);
   const container = ref<HTMLElement | null>(null);
