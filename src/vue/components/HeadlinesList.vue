@@ -69,7 +69,7 @@
           v-if="groupByFeed && (headlineIndex === 0 || displayHeadlines[headlineIndex - 1].feed_id !== headline.feed_id)"
           class="feed-title"
         >
-          <span class="title">{{ headline.feed_title }}</span>
+          <span class="title">{{ headline.feed_title }}{{ feedsStore.feeds.find(f => f.id === headline.feed_id)?.unread > 0 ? ` (<span class="counter">{{ feedsStore.feeds.find(f => f.id === headline.feed_id)?.unread }}</span>)` : '' }}{{ feedsStore.categories.value.reduce((total, cat) => total + (cat.unread ?? 0), 0) > 0 ? ` (<span class="category-counter">{{ feedsStore.categories.value.reduce((total, cat) => total + (cat.unread ?? 0), 0) }}</span>)` : '' }}</span>
           <a
             href="#"
             class="catchup"
@@ -619,6 +619,9 @@ import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../u
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
+import { useFeedsStore } from '@/stores/feeds';
+
+const feedsStore = useFeedsStore();
 
 const props = defineProps<{
   headlines: Headline[];
