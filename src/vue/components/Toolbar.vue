@@ -156,9 +156,14 @@
             v-for="item in sortOptions"
             :key="item.value"
             :value="item.value"
+            :class="{ active: item.value === sortBy }"
+            :active="item.value === sortBy"
             @click="handleSort(item.value)"
           >
             <v-list-item-title>{{ item.title }}</v-list-item-title>
+            <template v-if="item.value === sortBy">
+              <v-icon size="18" color="primary">mdi-check</v-icon>
+            </template>
           </v-list-item>
         </v-list>
       </v-menu>
