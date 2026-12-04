@@ -261,7 +261,7 @@ class Af_Readability extends Plugin {
 					return $r->getContent();
 				}
 
-			} catch (Exception $e) {
+			} catch (Throwable $e) {
 				return false;
 			}
 		}
