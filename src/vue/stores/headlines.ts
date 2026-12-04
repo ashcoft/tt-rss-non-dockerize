@@ -351,7 +351,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       hasMore.value = false;
       console.error('Failed to load more headlines:', err);
     } finally {
-      if (sequence === loadSequence) loadingMore.value = false;
+      // Always reset loadingMore, even if loadSequence changed (e.g. a feed
+      // switch interrupted this load). Otherwise loadingMore stays true and
+      // infinite scroll is permanently blocked.
+      loadingMore.value = false;
     }
   }
 

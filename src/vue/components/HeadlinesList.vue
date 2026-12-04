@@ -880,6 +880,9 @@ onMounted(() => {
   observeAutoCatchupRows();
   observeStickyRows();
   void dispatchRenderHooks();
+  // Check immediately on mount in case the initial page already leaves the
+  // user within the load-more threshold of the bottom.
+  void nextTick().then(() => checkInfiniteScroll());
 });
 
 /**
