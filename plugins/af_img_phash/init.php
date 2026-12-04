@@ -5,7 +5,6 @@ if (file_exists(__DIR__ . "/vendor/autoload.php")) {
 }
 
 use \Jenssegers\ImageHash\Implementations\PerceptualHash;
-use \Jenssegers\ImageHash\ImageHash;
 
 class Af_Img_Phash extends Plugin {
 
@@ -75,7 +74,7 @@ class Af_Img_Phash extends Plugin {
 
 			if (!$this->available) {
 				if (!self::$warned) {
-					trigger_error($this->__("af_img_phash: jenssegers/imagehash not installed; run composer install in plugins/af_img_phash"), E_USER_WARNING);
+					Debug::log("af_img_phash: jenssegers/imagehash not installed; run composer install in plugins/af_img_phash", Debug::LOG_VERBOSE);
 					self::$warned = true;
 				}
 			} else {
