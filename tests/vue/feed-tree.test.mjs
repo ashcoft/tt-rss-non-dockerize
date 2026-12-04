@@ -361,3 +361,26 @@ test('FeedTree selects a label through its synthetic negative feed id', async ()
   // Labels::label_to_feed_id() is LABEL_BASE_INDEX - 1 - labelId.
   assert.deepEqual(selected, [[-1024 - 1 - 2, false]]);
 });
+
+test('FeedTree emits browse-new-feed from the Special group action', async () => {
+  const browsed = [];
+  const { items } = mountFeedTree({
+    feeds,
+    categories: [],
+    labels: [],
+    onBrowseNewFeed: () => { browsed.push(true); },
+  });
+
+  await nextTick();
+
+  const browseItem = items.find((i) => i.title === 'Browse new feed');
+  assert.ok(
+    browseItem,
+    `expected a Browse new feed item, saw: ${JSON.stringify(items.map(i => i.title))}`
+  );
+  assert.equal(typeof browseItem.onClick, 'function', 'browse item must have a click handler');
+
+  browseItem.onClick();
+
+  assert.deepEqual(browsed, [true]);
+});
