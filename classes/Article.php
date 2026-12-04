@@ -870,7 +870,7 @@ class Article extends Handler_Protected {
 				$articleLink = (string)($headline["link"] ?? "");
 
 				if ($articleLink !== "") {
-					$article_image = self::fetchRemoteImage($articleLink, false);
+					$article_image = self::fetchRemoteImage($articleLink, true);
 				}
 			}
 
