@@ -262,6 +262,7 @@ class Af_Readability extends Plugin {
 				}
 
 			} catch (Throwable $e) {
+				Debug::log("af_readability: " . $e->getMessage(), Debug::LOG_ERROR);
 				return false;
 			}
 		}
