@@ -30,63 +30,24 @@ export interface FeedSource {
   hint?: string;
 }
 
+/** Table entry helper: keeps the list below one line per source. */
+const source = (
+  id: FeedSourceId,
+  title: string,
+  label: string,
+  placeholder: string,
+  hint?: string
+): FeedSource => ({ id, title, label, placeholder, hint });
+
 export const FEED_SOURCES: readonly FeedSource[] = [
-  {
-    id: 'url',
-    title: 'Any site or feed URL',
-    label: 'Feed or site URL',
-    placeholder: 'https://example.com/',
-    hint: 'The feed is discovered from the page when the URL is not one itself.',
-  },
-  {
-    id: 'youtube',
-    title: 'YouTube channel',
-    label: 'Channel URL or ID',
-    placeholder: 'https://www.youtube.com/channel/UC…',
-    hint: 'Channel page → Share → Copy channel ID.',
-  },
-  {
-    id: 'podcast',
-    title: 'Podcast',
-    label: 'Search podcasts',
-    placeholder: 'search terms',
-    hint: 'Searches the Apple Podcasts catalogue.',
-  },
-  {
-    id: 'googlenews',
-    title: 'Google News',
-    label: 'Search query',
-    placeholder: 'self-hosting',
-    hint: 'Builds a news feed for the query.',
-  },
-  {
-    id: 'github',
-    title: 'GitHub releases',
-    label: 'Repository',
-    placeholder: 'owner/repo',
-    hint: 'New releases of the repository.',
-  },
-  {
-    id: 'mastodon',
-    title: 'Mastodon account',
-    label: 'Account',
-    placeholder: '@user@instance.social',
-    hint: 'The account’s public posts.',
-  },
-  {
-    id: 'hn',
-    title: 'Hacker News',
-    label: 'Feed',
-    placeholder: 'frontpage',
-    hint: 'frontpage, newest, ask, show, best, jobs, or an item id.',
-  },
-  {
-    id: 'rsshub',
-    title: 'RSSHub route',
-    label: 'Route',
-    placeholder: '/twitter/user/…',
-    hint: 'Needs your own RSSHub instance: the public one now rate-limits most routes.',
-  },
+  source('url', 'Any site or feed URL', 'Feed or site URL', 'https://example.com/', 'The feed is discovered from the page when the URL is not one itself.'),
+  source('youtube', 'YouTube channel', 'Channel URL or ID', 'https://www.youtube.com/channel/UC…', 'Channel page → Share → Copy channel ID.'),
+  source('podcast', 'Podcast', 'Search podcasts', 'search terms', 'Searches the Apple Podcasts catalogue.'),
+  source('googlenews', 'Google News', 'Search query', 'self-hosting', 'Builds a news feed for the query.'),
+  source('github', 'GitHub releases', 'Repository', 'owner/repo', 'New releases of the repository.'),
+  source('mastodon', 'Mastodon account', 'Account', '@user@instance.social', 'The account’s public posts.'),
+  source('hn', 'Hacker News', 'Feed', 'frontpage', 'frontpage, newest, ask, show, best, jobs, or an item id.'),
+  source('rsshub', 'RSSHub route', 'Route', '/twitter/user/…', 'Needs your own RSSHub instance: the public one now rate-limits most routes.'),
 ];
 
 /** A YouTube channel id is `UC` followed by at least 20 url-safe characters. */
