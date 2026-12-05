@@ -1,9 +1,11 @@
 /**
- * Phone-list gestures: pull-to-refresh and swipe-to-read.
+ * Phone-list gestures: pull-to-refresh, swipe-to-read and swipe-up at the end
+ * of the last page.
  *
- * Both mirror the legacy App.initPullToRefresh()/initSwipeToRead() behaviour
- * and only run on the narrow layout. The caller renders a badge for the pull
- * state and receives a callback when a swipe commits.
+ * These mirror the legacy App.initPullToRefresh(), initSwipeToRead() and
+ * initScrollToNextUnread() behaviour and only run on the narrow layout. The
+ * caller renders a badge for the pull state and receives a callback when a
+ * swipe commits.
  */
 
 import { onMounted, onUnmounted, ref, type Ref } from 'vue';
@@ -12,10 +14,17 @@ const PULL_THRESHOLD = 64;
 const PULL_MAX = 96;
 const SWIPE_LOCK = 10;
 const SWIPE_THRESHOLD = 80;
+const NEXT_UNREAD_THRESHOLD = 48;
 
 export interface PullAndSwipeOptions {
   onRefresh: () => void;
   onSwipeRead: (articleId: number) => void;
+  /** True when the end-of-list action is "next unread" and its link is reachable. */
+  nextUnreadReady?: () => boolean;
+  /** Called when the user swipes up at the end of the last page. */
+  onNextUnread?: () => void;
+  /** Identity of the current feed/view, used to cancel a stale gesture. */
+  nextUnreadViewKey?: () => unknown;
 }
 
 export function usePullAndSwipe(
@@ -33,6 +42,8 @@ export function usePullAndSwipe(
   let axis: '' | 'h' | 'v' = '';
   let dx = 0;
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+  let nextUnreadArmed = false;
+  let nextUnreadView: unknown;
 
   const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
 
@@ -91,6 +102,8 @@ export function usePullAndSwipe(
   };
 
   const onTouchStart = (event: TouchEvent) => {
+    nextUnreadArmed = false;
+    nextUnreadView = undefined;
     if (!isNarrow() || event.touches.length !== 1) return;
     const element = container.value;
     if (!element) return;
@@ -107,6 +120,9 @@ export function usePullAndSwipe(
       !target.classList.contains('swipe-anim')
         ? target
         : null;
+
+    nextUnreadArmed = Boolean(options.onNextUnread) && Boolean(options.nextUnreadReady?.());
+    if (nextUnreadArmed) nextUnreadView = options.nextUnreadViewKey?.();
   };
 
   const onTouchMove = (event: TouchEvent) => {
@@ -154,7 +170,31 @@ export function usePullAndSwipe(
     row.style.transform = `translateX(${dx}px)`;
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (event: TouchEvent) => {
+    const advance = nextUnreadArmed;
+    nextUnreadArmed = false;
+
+    if (advance && event.touches.length === 0 && event.changedTouches.length) {
+      const touch = event.changedTouches[0];
+      const dy = startY - touch.clientY;
+      const touchDx = Math.abs(touch.clientX - startX);
+      const sameView = options.nextUnreadViewKey?.() === nextUnreadView;
+
+      if (
+        axis !== 'h' &&
+        dy >= NEXT_UNREAD_THRESHOLD &&
+        touchDx < dy &&
+        sameView &&
+        options.nextUnreadReady?.()
+      ) {
+        pulling = false;
+        pullDistance.value = 0;
+        cleanupSwipe();
+        options.onNextUnread?.();
+        return;
+      }
+    }
+
     if (pulling) {
       pulling = false;
       if (pullDistance.value >= PULL_THRESHOLD) {
@@ -195,6 +235,8 @@ export function usePullAndSwipe(
   const onTouchCancel = () => {
     pulling = false;
     pullDistance.value = 0;
+    nextUnreadArmed = false;
+    nextUnreadView = undefined;
     cleanupSwipe();
   };
 
