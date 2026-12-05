@@ -12,6 +12,7 @@ export function loadTsModule(filename, localRequire) {
   });
 
   const module = { exports: {} };
-  new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
+  // Evaluates the local TypeScript source transpiled above, not user input.
+  new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports); // NOSONAR
   return module.exports;
 }
