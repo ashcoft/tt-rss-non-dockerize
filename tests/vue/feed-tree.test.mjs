@@ -361,3 +361,55 @@ test('FeedTree selects a label through its synthetic negative feed id', async ()
   // Labels::label_to_feed_id() is LABEL_BASE_INDEX - 1 - labelId.
   assert.deepEqual(selected, [[-1024 - 1 - 2, false]]);
 });
+
+test('FeedTree hides read categories when hideRead is set', async () => {
+  const { items } = mountFeedTree({
+    feeds: [
+      { id: 7, title: 'Unread Feed', unread: 2, cat_id: 4 },
+      { id: 8, title: 'Read Feed', unread: 0, cat_id: 3 },
+    ],
+    categories: [
+      { id: 3, title: 'Read Category', unread: 0, parent_id: null },
+      { id: 4, title: 'Unread Category', unread: 2, parent_id: null },
+    ],
+    labels: [],
+    hideRead: true,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Unread Category'), `expected the unread category, saw: ${titles}`);
+  assert.ok(!titles.includes('Read Category'), `read category should be hidden, saw: ${titles}`);
+});
+
+test('FeedTree keeps a read category visible when it contains the active feed', async () => {
+  const { items } = mountFeedTree({
+    feeds: [{ id: 9, title: 'Active Feed', unread: 0, cat_id: 3 }],
+    categories: [{ id: 3, title: 'Read Category', unread: 0, parent_id: null }],
+    labels: [],
+    hideRead: true,
+    activeFeedId: 9,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Read Category'), `active feed's category must stay visible, saw: ${titles}`);
+});
+
+test('FeedTree keeps the selected read category visible', async () => {
+  const { items } = mountFeedTree({
+    feeds: [{ id: 9, title: 'Read Feed', unread: 0, cat_id: 3 }],
+    categories: [{ id: 3, title: 'Read Category', unread: 0, parent_id: null }],
+    labels: [],
+    hideRead: true,
+    activeFeedId: 3,
+    activeIsCat: true,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Read Category'), `selected read category must stay visible, saw: ${titles}`);
+});

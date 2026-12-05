@@ -34,6 +34,7 @@
           :labels="labelsStore.labels"
           :hide-read="feedsStore.hideReadFeeds"
           :active-feed-id="feedsStore.currentFeedId"
+          :active-is-cat="feedsStore.currentIsCat"
           :icons-url="feedsStore.iconsUrl"
           :special-counters="feedsStore.specialCounters"
           :special-aux-counters="feedsStore.specialAuxCounters"

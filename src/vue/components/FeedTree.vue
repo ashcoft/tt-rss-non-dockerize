@@ -69,7 +69,7 @@
 
       <!-- Categories -->
       <v-list-group
-        v-for="category in categories"
+        v-for="category in visibleCategories"
         :key="'cat-' + category.id"
         :value="'cat-' + category.id"
       >
@@ -333,8 +333,10 @@ interface Props {
   labels?: Label[];
   /** Hide feeds with no unread articles (HIDE_READ_FEEDS). */
   hideRead?: boolean;
-  /** Currently selected feed, kept visible while hiding read feeds. */
+  /** Currently selected feed or category, kept visible while hiding read feeds. */
   activeFeedId?: number | string | null;
+  /** True when activeFeedId names a category rather than a feed. */
+  activeIsCat?: boolean;
   /** Base URL of public.php, which streams each feed's icon. */
   iconsUrl?: string;
   /** Unread counters for the virtual feeds, keyed by feed id. */
@@ -355,6 +357,7 @@ const props = withDefaults(defineProps<Props>(), {
   labels: () => [],
   hideRead: false,
   activeFeedId: null,
+  activeIsCat: false,
   iconsUrl: '/public.php',
   specialCounters: () => ({}),
   specialAuxCounters: () => ({}),
@@ -504,6 +507,22 @@ const visible = (feed: Feed): boolean => {
   if (!props.hideRead) return true;
   return (feed.unread ?? 0) > 0 || feed.id === props.activeFeedId;
 };
+
+/**
+ * Categories follow the same HIDE_READ_FEEDS rule as their feeds: a read
+ * category is hidden unless it still contains a visible feed. The selected
+ * category stays so hiding read feeds does not deselect what the user is
+ * reading.
+ */
+const visibleCategories = computed(() => {
+  if (!props.hideRead) return props.categories;
+
+  return props.categories.filter((category) => {
+    if ((category.unread ?? 0) > 0) return true;
+    if (props.activeIsCat && category.id === props.activeFeedId) return true;
+    return props.feeds.some(feed => feed.cat_id === category.id && visible(feed));
+  });
+});
 
 /** +/- toggle glyph for an expandable group, matching the legacy tree. */
 const groupIcon = (value: string): string =>
