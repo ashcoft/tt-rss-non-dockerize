@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createRenderer, defineComponent, h, nextTick, ref } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -35,7 +36,7 @@ const LOCAL_SOURCES = {
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',
 };
 
-function compileComponent(relativePath) {
+function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
   const filename = fileURLToPath(new URL(relativePath, import.meta.url));
   const { descriptor, errors } = parse(readFileSync(filename, 'utf8'), { filename });
   assert.deepEqual(errors, []);
@@ -93,15 +94,25 @@ function compileComponent(relativePath) {
     if (id === 'dompurify') {
       return { __esModule: true, default: { sanitize: (value) => value } };
     }
-    // Phone gestures are not exercised by the render tests.
+    // Phone gestures are not exercised by the render tests unless requested.
     if (id.includes('usePullAndSwipe')) {
-      return {
-        usePullAndSwipe: () => ({
-          pullDistance: ref(0),
-          refreshing: ref(false),
-          stopRefreshing: () => {},
-        }),
-      };
+      if (stubPullAndSwipe) {
+        return {
+          usePullAndSwipe: () => ({
+            pullDistance: ref(0),
+            refreshing: ref(false),
+            stopRefreshing: () => {},
+          }),
+        };
+      }
+
+      return loadTsModule(
+        fileURLToPath(new URL('../../src/vue/composables/usePullAndSwipe.ts', import.meta.url)),
+        (dependency) => {
+          if (dependency === 'vue') return require('vue');
+          throw new Error(`Unexpected module: ${dependency}`);
+        },
+      );
     }
     if (id.includes('useLongPressContextMenu')) {
       return { useLongPressContextMenu: () => {} };
@@ -160,6 +171,17 @@ function mount(Component, extraProps = {}) {
       addEventListener(name, callback) { this.listeners.set(name, callback); },
       removeEventListener(name, callback) {
         if (this.listeners.get(name) === callback) this.listeners.delete(name);
+      },
+      querySelector(selector) {
+        return findClass(this.children, selector.replace(/^\./, ''));
+      },
+      querySelectorAll() {
+        return [];
+      },
+      getBoundingClientRect() {
+        return this.class === 'headlines-end-next-unread'
+          ? { top: 100, bottom: 120 }
+          : { top: 0, bottom: 500 };
       },
     }),
     createText: (text) => ({ text }),
@@ -324,5 +346,46 @@ test('HeadlinesList does not offer next unread when new articles need a reload',
     );
   } finally {
     mounted.app.unmount();
+  }
+});
+
+test('HeadlinesList emits next-unread on an upward swipe with no headlines', async () => {
+  const originalWindow = globalThis.window;
+  globalThis.window = {
+    matchMedia: () => ({ matches: true }),
+    setTimeout: globalThis.setTimeout,
+  };
+
+  try {
+    const Component = compileComponent('../../src/vue/components/HeadlinesList.vue', {
+      stubPullAndSwipe: false,
+    });
+    let next = 0;
+    const mounted = mount(Component, {
+      headlines: [],
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      firstIdChanged: false,
+      'onNext-unread': () => { next++; },
+    });
+
+    try {
+      const container = mounted.root.children[0];
+      const start = container.listeners.get('touchstart');
+      const end = container.listeners.get('touchend');
+      assert.equal(typeof start, 'function');
+      assert.equal(typeof end, 'function');
+
+      start({ touches: [{ clientY: 300, clientX: 100 }], target: { closest: () => null } });
+      end({ touches: [], changedTouches: [{ clientY: 200, clientX: 100 }] });
+
+      assert.equal(next, 1, 'an upward swipe on an empty feed should advance');
+    } finally {
+      mounted.app.unmount();
+    }
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
   }
 });
