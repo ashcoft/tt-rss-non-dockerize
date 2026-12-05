@@ -69,7 +69,7 @@
 
       <!-- Categories -->
       <v-list-group
-        v-for="category in categories"
+        v-for="category in visibleCategories"
         :key="'cat-' + category.id"
         :value="'cat-' + category.id"
       >
@@ -333,8 +333,10 @@ interface Props {
   labels?: Label[];
   /** Hide feeds with no unread articles (HIDE_READ_FEEDS). */
   hideRead?: boolean;
-  /** Currently selected feed, kept visible while hiding read feeds. */
+  /** Currently selected feed or category, kept visible while hiding read feeds. */
   activeFeedId?: number | string | null;
+  /** True when activeFeedId names a category rather than a feed. */
+  activeIsCat?: boolean;
   /** Base URL of public.php, which streams each feed's icon. */
   iconsUrl?: string;
   /** Unread counters for the virtual feeds, keyed by feed id. */
@@ -355,6 +357,7 @@ const props = withDefaults(defineProps<Props>(), {
   labels: () => [],
   hideRead: false,
   activeFeedId: null,
+  activeIsCat: false,
   iconsUrl: '/public.php',
   specialCounters: () => ({}),
   specialAuxCounters: () => ({}),
@@ -502,8 +505,45 @@ const filteredLabels = computed(() => {
  */
 const visible = (feed: Feed): boolean => {
   if (!props.hideRead) return true;
-  return (feed.unread ?? 0) > 0 || feed.id === props.activeFeedId;
+  return (feed.unread ?? 0) > 0 ||
+    (!props.activeIsCat && feed.id === props.activeFeedId);
 };
+
+/**
+ * Categories follow the same HIDE_READ_FEEDS rule as their feeds: a read
+ * category is hidden unless it still contains a visible feed. The selected
+ * category stays so hiding read feeds does not deselect what the user is
+ * reading.
+ */
+const visibleCategories = computed(() => {
+  if (!props.hideRead) return props.categories;
+
+  const byId = new Map(props.categories.map(category => [category.id, category]));
+  const shown = new Set<number>();
+
+  // Keep a visible category and every ancestor, so nested categories do not
+  // disappear while a descendant feed or category is still in use.
+  const showWithAncestors = (id: number | null | undefined) => {
+    const seen = new Set<number>();
+
+    while (id !== null && id !== undefined && !seen.has(id)) {
+      seen.add(id);
+      shown.add(id);
+      id = byId.get(id)?.parent_id ?? null;
+    }
+  };
+
+  for (const category of props.categories) {
+    if ((category.unread ?? 0) > 0) showWithAncestors(category.id);
+    if (props.activeIsCat && category.id === props.activeFeedId) showWithAncestors(category.id);
+  }
+
+  for (const feed of props.feeds) {
+    if (feed.cat_id && visible(feed)) showWithAncestors(feed.cat_id);
+  }
+
+  return props.categories.filter(category => shown.has(category.id));
+});
 
 /** +/- toggle glyph for an expandable group, matching the legacy tree. */
 const groupIcon = (value: string): string =>
