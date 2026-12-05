@@ -413,3 +413,26 @@ test('FeedTree keeps the selected read category visible', async () => {
   const titles = items.map((i) => i.title);
   assert.ok(titles.includes('Read Category'), `selected read category must stay visible, saw: ${titles}`);
 });
+
+test('selecting a category does not keep a read category with an overlapping feed id visible', async () => {
+  const { items } = mountFeedTree({
+    feeds: [{ id: 3, title: 'Read Feed', unread: 0, cat_id: 4 }],
+    categories: [
+      { id: 3, title: 'Selected Category', unread: 0, parent_id: null },
+      { id: 4, title: 'Other Read Category', unread: 0, parent_id: null },
+    ],
+    labels: [],
+    hideRead: true,
+    activeFeedId: 3,
+    activeIsCat: true,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Selected Category'), `selected category must stay visible, saw: ${titles}`);
+  assert.ok(
+    !titles.includes('Other Read Category'),
+    `an overlapping feed id must not keep an unrelated read category visible, saw: ${titles}`,
+  );
+});

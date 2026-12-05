@@ -505,7 +505,8 @@ const filteredLabels = computed(() => {
  */
 const visible = (feed: Feed): boolean => {
   if (!props.hideRead) return true;
-  return (feed.unread ?? 0) > 0 || feed.id === props.activeFeedId;
+  return (feed.unread ?? 0) > 0 ||
+    (!props.activeIsCat && feed.id === props.activeFeedId);
 };
 
 /**
