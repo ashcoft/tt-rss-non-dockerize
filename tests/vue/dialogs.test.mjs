@@ -276,3 +276,53 @@ test('every preference the dialog lists is exposed by RPC/sanityCheck', () => {
   const missing = dialogPrefs.filter((name) => !exposed.has(name));
   assert.deepEqual(missing, [], `these dialog preferences are not in init-params: ${missing.join(', ')}`);
 });
+
+function findClass(nodes, className) {
+  for (const node of nodes) {
+    if (node.class === className) return node;
+    const found = findClass(node.children || [], className);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+test('HeadlinesList offers next unread when there are no headlines', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const mounted = mount(Component, {
+    headlines: [],
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    firstIdChanged: false,
+  });
+  try {
+    await nextTick();
+    assert.ok(
+      findClass(mounted.root.children, 'headlines-end-next-unread'),
+      'the empty state should still offer the next unread feed',
+    );
+  } finally {
+    mounted.app.unmount();
+  }
+});
+
+test('HeadlinesList does not offer next unread when new articles need a reload', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const mounted = mount(Component, {
+    headlines: [],
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    firstIdChanged: true,
+  });
+  try {
+    await nextTick();
+    assert.equal(
+      findClass(mounted.root.children, 'headlines-end-next-unread'),
+      undefined,
+      'the reload action takes precedence over next unread',
+    );
+  } finally {
+    mounted.app.unmount();
+  }
+});
