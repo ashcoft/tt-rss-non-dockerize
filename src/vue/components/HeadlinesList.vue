@@ -1051,6 +1051,15 @@ const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
     const headline = props.headlines.find(item => item.id === articleId);
     if (headline) emit('action', headline, 'mark_read');
   },
+  // The end link is the only next-unread affordance; swiping up at it does
+  // the same thing. A changed first article shows a reload link instead.
+  nextUnreadReady: () =>
+    !props.hasMore &&
+    !props.loading &&
+    !props.loadingMore &&
+    !props.firstIdChanged &&
+    props.headlines.length > 0,
+  onNextUnread: () => emit('next-unread'),
 });
 
 useLongPressContextMenu(listRef);
@@ -1233,6 +1242,7 @@ const sanitizePreview = (headline: Headline): string => {
 .headlines-list {
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: rgb(var(--v-theme-surface));
 }
 
