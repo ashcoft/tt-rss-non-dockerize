@@ -6,35 +6,27 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
 
 function loadModule() {
   const unmountCallbacks = [];
-  const filename = fileURLToPath(
-    new URL('../../src/vue/composables/useSmoothProgress.ts', import.meta.url)
-  );
-  const source = readFileSync(filename, 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-
-  const module = { exports: {} };
-  const localRequire = (id) => {
-    if (id === 'vue') {
-      return {
-        ref: (value) => ({ value }),
-        watch: (source, callback) => { source.__watch = callback; },
-        onUnmounted: (callback) => { unmountCallbacks.push(callback); },
-      };
+  const exports = loadTsModule(
+    fileURLToPath(new URL('../../src/vue/composables/useSmoothProgress.ts', import.meta.url)),
+    (id) => {
+      if (id === 'vue') {
+        return {
+          ref: (value) => ({ value }),
+          watch: (source, callback) => { source.__watch = callback; },
+          onUnmounted: (callback) => { unmountCallbacks.push(callback); },
+        };
+      }
+      throw new Error(`Unexpected module: ${id}`);
     }
-    throw new Error(`Unexpected module: ${id}`);
-  };
+  );
 
-  new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
-  return { ...module.exports, unmountCallbacks };
+  return { ...exports, unmountCallbacks };
 }
 
 const { clampProgress, interpolateProgress, useSmoothProgress, unmountCallbacks } = loadModule();

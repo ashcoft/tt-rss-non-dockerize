@@ -573,7 +573,7 @@
       </div>
 
       <div v-if="!hasMore && !loading && headlines.length > 0" class="headlines-end">
-        <a href="#" @click.prevent="emit('next-unread')">Click to open next unread feed.</a>
+        <a href="#" class="headlines-end-next-unread" @click.prevent="emit('next-unread')">Click to open next unread feed.</a>
       </div>
 
       <div v-if="hasMore && !loading" class="load-more">
@@ -1044,6 +1044,29 @@ const displayHeadlines = computed(() =>
 
 const gridSpanIds = ref<Set<number>>(new Set());
 
+// The end link is the only next-unread affordance; swiping up at it does the
+// same thing. Wait until the link itself is reachable so a short last row does
+// not advance before the reader sees the end of the list. A changed first
+// article shows a reload link instead, which disables the gesture.
+const nextUnreadReady = () => {
+  if (
+    props.hasMore ||
+    props.loading ||
+    props.loadingMore ||
+    props.firstIdChanged ||
+    props.headlines.length === 0
+  ) {
+    return false;
+  }
+
+  const element = listRef.value;
+  const link = element?.querySelector<HTMLElement>('.headlines-end-next-unread');
+  if (!element || !link) return false;
+
+  const containerRect = element.getBoundingClientRect();
+  return link.getBoundingClientRect().top <= containerRect.bottom + 4;
+};
+
 const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
   onRefresh: () => emit('pull-refresh'),
   onSwipeRead: (articleId) => {
@@ -1051,14 +1074,8 @@ const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
     const headline = props.headlines.find(item => item.id === articleId);
     if (headline) emit('action', headline, 'mark_read');
   },
-  // The end link is the only next-unread affordance; swiping up at it does
-  // the same thing. A changed first article shows a reload link instead.
-  nextUnreadReady: () =>
-    !props.hasMore &&
-    !props.loading &&
-    !props.loadingMore &&
-    !props.firstIdChanged &&
-    props.headlines.length > 0,
+  nextUnreadReady,
+  nextUnreadViewKey: () => props.viewKey,
   onNextUnread: () => emit('next-unread'),
 });
 

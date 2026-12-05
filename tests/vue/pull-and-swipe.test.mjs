@@ -1,73 +1,91 @@
 /**
- * Tests for the phone-list swipe-up gesture that opens the next unread feed.
+ * Tests for the phone-list gestures that share the article list container:
+ * pull-to-refresh, swipe-to-read and swipe-up at the end of the last page.
  *
- * The gesture only arms when the last headline row is already at the bottom of
- * the list and the end-of-list action is "next unread". It must not steal
- * normal scrolling, pull-to-refresh, or swipe-to-read.
+ * The next-unread gesture only arms when the caller reports the end link is
+ * reachable, and must not steal normal scrolling, pull-to-refresh, or
+ * swipe-to-read.
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
 
 function loadComposable() {
   const mounted = [];
   const unmounted = [];
-  const filename = fileURLToPath(
-    new URL('../../src/vue/composables/usePullAndSwipe.ts', import.meta.url)
-  );
-  const source = readFileSync(filename, 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-
-  const module = { exports: {} };
-  const localRequire = (id) => {
-    if (id === 'vue') {
-      return {
-        ref: (value) => ({ value }),
-        onMounted: (callback) => mounted.push(callback),
-        onUnmounted: (callback) => unmounted.push(callback),
-      };
+  const exports = loadTsModule(
+    fileURLToPath(new URL('../../src/vue/composables/usePullAndSwipe.ts', import.meta.url)),
+    (id) => {
+      if (id === 'vue') {
+        return {
+          ref: (value) => ({ value }),
+          onMounted: (callback) => mounted.push(callback),
+          onUnmounted: (callback) => unmounted.push(callback),
+        };
+      }
+      throw new Error(`Unexpected module: ${id}`);
     }
-    throw new Error(`Unexpected module: ${id}`);
-  };
+  );
 
-  new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
-  return { ...module.exports, mounted, unmounted };
+  return { ...exports, mounted, unmounted };
 }
 
-function makeContainer({ atEnd = true } = {}) {
+function makeContainer({ scrollTop = 100 } = {}) {
   const listeners = {};
-  const row = {
-    getBoundingClientRect: () => ({ top: 420, bottom: atEnd ? 500 : 620 }),
-  };
   const element = {
-    scrollTop: 100,
+    scrollTop,
     addEventListener: (type, callback) => {
       listeners[type] = callback;
     },
     removeEventListener: () => {},
-    querySelectorAll: () => [row],
-    getBoundingClientRect: () => ({ top: 0, bottom: 500 }),
   };
   return { element, listeners };
 }
 
-function withWindow(run) {
+function makeRow() {
+  const classes = new Set();
+  return {
+    dataset: { headlineId: '1' },
+    classList: {
+      contains: (name) => classes.has(name),
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+    },
+    style: {},
+    firstChild: null,
+    insertBefore: () => {},
+    offsetWidth: 320,
+    offsetHeight: 80,
+  };
+}
+
+async function withWindow(run) {
   const originalWindow = globalThis.window;
+  const originalDocument = globalThis.document;
+
   globalThis.window = {
     matchMedia: () => ({ matches: true }),
     setTimeout: globalThis.setTimeout,
   };
+  globalThis.document = {
+    createElement: () => ({
+      style: {},
+      className: '',
+      innerHTML: '',
+      remove: () => {},
+    }),
+  };
 
   try {
-    run();
+    await run();
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
+
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
   }
 }
 
@@ -86,20 +104,28 @@ function setup(options = {}, containerOptions = {}) {
   });
 
   mounted.forEach((callback) => callback());
-  return { listeners, calls, unmounted };
+  return { listeners, calls, unmounted, element };
 }
 
-const touch = (clientY, clientX = 100) => ({
+const touch = (clientY, clientX = 100, target = null) => ({
   touches: [{ clientY, clientX }],
-  target: { closest: () => null },
+  target: target ?? { closest: () => null },
+  preventDefault: () => {},
+});
+
+const moveTouch = (clientY, clientX = 100, target = null) => ({
+  touches: [{ clientY, clientX }],
+  target: target ?? { closest: () => null },
+  preventDefault: () => {},
 });
 
 const endTouch = (clientY, clientX = 100) => ({
+  touches: [],
   changedTouches: [{ clientY, clientX }],
 });
 
-test('swiping up at the end opens the next unread feed', () => {
-  withWindow(() => {
+test('swiping up at the end opens the next unread feed', async () => {
+  await withWindow(() => {
     const { listeners, calls } = setup();
 
     listeners.touchstart(touch(300));
@@ -111,8 +137,8 @@ test('swiping up at the end opens the next unread feed', () => {
   });
 });
 
-test('a short upward drag at the end does nothing', () => {
-  withWindow(() => {
+test('a short upward drag at the end does nothing', async () => {
+  await withWindow(() => {
     const { listeners, calls } = setup();
 
     listeners.touchstart(touch(300));
@@ -122,57 +148,85 @@ test('a short upward drag at the end does nothing', () => {
   });
 });
 
-test('a downward drag at the end still belongs to pull-to-refresh', () => {
-  withWindow(() => {
+test('a second finger still down prevents next unread', async () => {
+  await withWindow(() => {
     const { listeners, calls } = setup();
+
+    listeners.touchstart(touch(300));
+    listeners.touchend({
+      touches: [{ clientY: 250, clientX: 100 }],
+      changedTouches: [{ clientY: 200, clientX: 100 }],
+    });
+
+    assert.equal(calls.next, 0);
+  });
+});
+
+test('a downward drag at the top still triggers pull-to-refresh', async () => {
+  await withWindow(() => {
+    const { listeners, calls } = setup({}, { scrollTop: 0 });
 
     listeners.touchstart(touch(200));
+    listeners.touchmove(moveTouch(300));
     listeners.touchend(endTouch(300));
 
+    assert.equal(calls.refresh, 1);
     assert.equal(calls.next, 0);
   });
 });
 
-test('a sideways drag at the end is not treated as next unread', () => {
-  withWindow(() => {
+test('a sideways drag at the end marks the row read instead of switching feeds', async () => {
+  await withWindow(async () => {
     const { listeners, calls } = setup();
+    const row = makeRow();
+    const target = { closest: () => row };
 
-    listeners.touchstart(touch(300, 100));
-    listeners.touchend(endTouch(200, 260));
+    listeners.touchstart(touch(300, 100, target));
+    listeners.touchmove(moveTouch(300, 200, target)); // lock to horizontal
+    listeners.touchmove(moveTouch(180, 200, target)); // then move upward
+    listeners.touchend(endTouch(180, 200));
+
+    // dismissRow() reports the read action after its collapse animation.
+    await new Promise((resolve) => setTimeout(resolve, 250));
 
     assert.equal(calls.next, 0);
+    assert.equal(calls.swipe, 1);
   });
 });
 
-test('a drag that starts above the last row does nothing', () => {
-  withWindow(() => {
-    const { listeners, calls } = setup({}, { atEnd: false });
+test('the gesture only arms when the end link is already reachable', async () => {
+  await withWindow(() => {
+    let ready = false;
+    const { listeners, calls } = setup({ nextUnreadReady: () => ready });
 
     listeners.touchstart(touch(300));
+    ready = true; // the end link became reachable during the gesture
     listeners.touchend(endTouch(200));
 
     assert.equal(calls.next, 0);
   });
 });
 
-test('the gesture waits for the end action to be next unread', () => {
-  withWindow(() => {
-    const { listeners, calls } = setup({ nextUnreadReady: () => false });
-
-    listeners.touchstart(touch(300));
-    listeners.touchend(endTouch(200));
-
-    assert.equal(calls.next, 0);
-  });
-});
-
-test('the gesture rechecks the end action before advancing', () => {
-  withWindow(() => {
+test('the gesture rechecks the end action before advancing', async () => {
+  await withWindow(() => {
     let ready = true;
     const { listeners, calls } = setup({ nextUnreadReady: () => ready });
 
     listeners.touchstart(touch(300));
     ready = false; // the list changed during the gesture
+    listeners.touchend(endTouch(200));
+
+    assert.equal(calls.next, 0);
+  });
+});
+
+test('the gesture does not advance after the view changes', async () => {
+  await withWindow(() => {
+    let view = 'feed-a';
+    const { listeners, calls } = setup({ nextUnreadViewKey: () => view });
+
+    listeners.touchstart(touch(300));
+    view = 'feed-b'; // the reader selected another feed mid-gesture
     listeners.touchend(endTouch(200));
 
     assert.equal(calls.next, 0);
