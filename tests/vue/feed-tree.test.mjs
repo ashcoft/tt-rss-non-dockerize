@@ -436,3 +436,60 @@ test('selecting a category does not keep a read category with an overlapping fee
     `an overlapping feed id must not keep an unrelated read category visible, saw: ${titles}`,
   );
 });
+
+test('FeedTree keeps a nested category and its ancestors for the active feed', async () => {
+  const { items } = mountFeedTree({
+    feeds: [{ id: 9, title: 'Active Feed', unread: 0, cat_id: 2 }],
+    categories: [
+      { id: 1, title: 'Parent Category', unread: 0, parent_id: null },
+      { id: 2, title: 'Child Category', unread: 0, parent_id: 1 },
+    ],
+    labels: [],
+    hideRead: true,
+    activeFeedId: 9,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Child Category'), `active feed's category must stay visible, saw: ${titles}`);
+  assert.ok(titles.includes('Parent Category'), `nested category's ancestor must stay visible, saw: ${titles}`);
+});
+
+test('FeedTree keeps ancestors of the selected nested category visible', async () => {
+  const { items } = mountFeedTree({
+    feeds: [],
+    categories: [
+      { id: 1, title: 'Parent Category', unread: 0, parent_id: null },
+      { id: 2, title: 'Child Category', unread: 0, parent_id: 1 },
+    ],
+    labels: [],
+    hideRead: true,
+    activeFeedId: 2,
+    activeIsCat: true,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Child Category'), `selected category must stay visible, saw: ${titles}`);
+  assert.ok(titles.includes('Parent Category'), `selected category's ancestor must stay visible, saw: ${titles}`);
+});
+
+test('FeedTree hides a nested read category and its parent', async () => {
+  const { items } = mountFeedTree({
+    feeds: [{ id: 9, title: 'Read Feed', unread: 0, cat_id: 2 }],
+    categories: [
+      { id: 1, title: 'Parent Category', unread: 0, parent_id: null },
+      { id: 2, title: 'Child Category', unread: 0, parent_id: 1 },
+    ],
+    labels: [],
+    hideRead: true,
+  });
+
+  await nextTick();
+
+  const titles = items.map((i) => i.title);
+  assert.ok(!titles.includes('Child Category'), `read child category should be hidden, saw: ${titles}`);
+  assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
+});

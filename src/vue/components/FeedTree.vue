@@ -518,11 +518,31 @@ const visible = (feed: Feed): boolean => {
 const visibleCategories = computed(() => {
   if (!props.hideRead) return props.categories;
 
-  return props.categories.filter((category) => {
-    if ((category.unread ?? 0) > 0) return true;
-    if (props.activeIsCat && category.id === props.activeFeedId) return true;
-    return props.feeds.some(feed => feed.cat_id === category.id && visible(feed));
-  });
+  const byId = new Map(props.categories.map(category => [category.id, category]));
+  const shown = new Set<number>();
+
+  // Keep a visible category and every ancestor, so nested categories do not
+  // disappear while a descendant feed or category is still in use.
+  const showWithAncestors = (id: number | null | undefined) => {
+    const seen = new Set<number>();
+
+    while (id !== null && id !== undefined && !seen.has(id)) {
+      seen.add(id);
+      shown.add(id);
+      id = byId.get(id)?.parent_id ?? null;
+    }
+  };
+
+  for (const category of props.categories) {
+    if ((category.unread ?? 0) > 0) showWithAncestors(category.id);
+    if (props.activeIsCat && category.id === props.activeFeedId) showWithAncestors(category.id);
+  }
+
+  for (const feed of props.feeds) {
+    if (feed.cat_id && visible(feed)) showWithAncestors(feed.cat_id);
+  }
+
+  return props.categories.filter(category => shown.has(category.id));
 });
 
 /** +/- toggle glyph for an expandable group, matching the legacy tree. */
