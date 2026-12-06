@@ -1421,7 +1421,10 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: center;
   gap: 4px;
   margin-left: 0;
+  padding: 1px 6px;
   overflow: hidden;
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-background), 0.06);
   color: inherit;
   text-decoration: none;
   text-overflow: ellipsis;

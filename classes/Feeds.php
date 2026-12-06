@@ -388,7 +388,7 @@ class Feeds extends Handler_Protected {
 					if ($fav_color && $fav_color != 'fail') {
 						$rgba_cache[$feed_id] = \Colors\_color_unpack($fav_color);
 					} else {
-						$rgba_cache[$feed_id] = \Colors\_color_unpack($this->_color_of($line['feed_title']));
+						$rgba_cache[$feed_id] = \Colors\_color_unpack(self::_color_of($line['feed_title']));
 					}
 				}
 
@@ -1925,21 +1925,35 @@ class Feeds extends Handler_Protected {
 		return $feed ? (int) $feed->cat_id : -1;
 	}
 
-	private function _color_of(string $name): string {
-		$colormap = [ "#1cd7d7","#d91111","#1212d7","#8e16e5","#7b7b7b",
-			"#39f110","#0bbea6","#ec0e0e","#1534f2","#b9e416",
-			"#479af2","#f36b14","#10c7e9","#1e8fe7","#e22727" ];
+	public static function _color_of(string $name): string {
+                $colormap = [ "#1cd7d7","#d91111","#1212d7","#8e16e5","#7b7b7b",
+                        "#39f110","#0bbea6","#ec0e0e","#1534f2","#b9e416",
+                        "#479af2","#f36b14","#10c7e9","#1e8fe7","#e22727" ];
 
-		$sum = 0;
+                $sum = 0;
 
-		for ($i = 0; $i < strlen($name); $i++) {
-			$sum += ord($name[$i]);
-		}
+                for ($i = 0; $i < strlen($name); $i++) {
+                        $sum += ord($name[$i]);
+                }
 
-		$sum %= count($colormap);
+                $sum %= count($colormap);
 
-		return $colormap[$sum];
-	}
+                return $colormap[$sum];
+        }
+
+        /**
+         * Tint used for feed/category labels in the tree. Mirrors the headline
+         * feed pill: favicon average color when available, name hash otherwise.
+         */
+        public static function get_bg_color(string $name, ?string $favicon_avg_color = null): string {
+                $has_color = $favicon_avg_color !== null && $favicon_avg_color !== '' && $favicon_avg_color !== 'fail';
+
+                $rgb = $has_color
+                        ? \Colors\_color_unpack($favicon_avg_color)
+                        : \Colors\_color_unpack(self::_color_of($name));
+
+                return 'rgba(' . implode(',', $rgb) . ',0.3)';
+        }
 
 	/**
 	 * @return array<string, string> array of feed URL -> feed title

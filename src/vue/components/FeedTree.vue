@@ -6,6 +6,9 @@
       <v-list-group value="special">
         <template #activator="{ props }">
           <v-list-item v-bind="props" title="Special">
+            <template #title>
+              <span class="feed-name group-name" :style="{ backgroundColor: tintForName('Special') }">Special</span>
+            </template>
             <template #prepend>
               <v-icon>{{ groupIcon('special') }}</v-icon>
             </template>
@@ -19,6 +22,9 @@
           :value="String(special.id)"
           @click="handleSelect(String(special.id))"
         >
+          <template #title>
+            <span class="feed-name" :style="{ backgroundColor: special.bg_color }">{{ special.name }}</span>
+          </template>
           <template #prepend>
             <v-icon>{{ special.icon }}</v-icon>
           </template>
@@ -39,6 +45,9 @@
       <v-list-group value="labels" v-if="filteredLabels.length > 0">
         <template #activator="{ props }">
           <v-list-item v-bind="props" title="Labels">
+            <template #title>
+              <span class="feed-name group-name" :style="{ backgroundColor: tintForName('Labels') }">Labels</span>
+            </template>
             <template #prepend>
               <v-icon>mdi-label</v-icon>
             </template>
@@ -96,6 +105,11 @@
                 <v-list-item @click="emit('reorder', 'category', category.id, 1)">Move down</v-list-item>
               </v-list>
             </v-menu>
+            <template #title>
+              <span class="feed-name" :style="{ backgroundColor: resolveBgColor(category.title, category.bg_color) }">
+                {{ category.title }}
+              </span>
+            </template>
             <template #prepend>
               <!-- The +/- control only expands or collapses the group. It is a
                    real button so keyboard and screen-reader users can reach it. -->
@@ -111,6 +125,7 @@
               >
                 <v-icon size="18">{{ groupIcon('cat-' + category.id) }}</v-icon>
               </v-btn>
+              <v-icon class="category-icon" size="16">mdi-folder-outline</v-icon>
             </template>
             <template #append>
               <span v-if="category.unread > 0" class="counter">{{ category.unread }}</span>
@@ -164,6 +179,11 @@
               <v-list-item @click="emit('reorder', 'feed', feed.id, 1)">Move down</v-list-item>
             </v-list>
           </v-menu>
+          <template #title>
+            <span class="feed-name" :style="{ backgroundColor: resolveBgColor(feed.title, feed.bg_color) }">
+              {{ feed.title }}
+            </span>
+          </template>
           <template #prepend>
             <img
               v-if="feed.has_icon !== false && !iconFailed.has(feed.id)"
@@ -231,6 +251,9 @@
       <v-list-group value="uncategorized" v-if="filteredUncategorizedFeeds.length > 0">
         <template #activator="{ props }">
           <v-list-item v-bind="props" title="Uncategorized">
+            <template #title>
+              <span class="feed-name group-name" :style="{ backgroundColor: uncategorizedBgColor }">Uncategorized</span>
+            </template>
             <template #prepend>
               <v-icon>{{ groupIcon('uncategorized') }}</v-icon>
             </template>
@@ -270,6 +293,11 @@
               <v-list-item @click="emit('reorder', 'feed', feed.id, 1)">Move down</v-list-item>
             </v-list>
           </v-menu>
+          <template #title>
+            <span class="feed-name" :style="{ backgroundColor: resolveBgColor(feed.title, feed.bg_color) }">
+              {{ feed.title }}
+            </span>
+          </template>
           <template #prepend>
             <img
               v-if="feed.has_icon !== false && !iconFailed.has(feed.id)"
@@ -326,6 +354,7 @@
 import { ref, computed } from 'vue';
 import type { Feed, Category, Label } from '../types';
 import { useLongPressContextMenu } from '../composables/useLongPressContextMenu';
+import { resolveBgColor, tintForName } from '../utils/feedColors';
 
 interface Props {
   feeds: Feed[];
@@ -457,7 +486,7 @@ const feedIconUrl = (feed: Feed): string => {
 // legacy sidebar.
 const SPECIAL_FEEDS = [
   { id: -4, name: 'All articles', icon: 'mdi-inbox' },
-  { id: -3, name: 'Fresh articles', icon: 'mdi-whatshot' },
+  { id: -3, name: 'Fresh articles', icon: 'mdi-fire' },
   { id: -1, name: 'Starred articles', icon: 'mdi-star' },
   { id: -2, name: 'Published articles', icon: 'mdi-rss' },
   { id: 0, name: 'Archived articles', icon: 'mdi-archive' },
@@ -474,6 +503,7 @@ const specialFeeds = computed(() => {
     ...feed,
     unread: props.specialCounters[feed.id] ?? 0,
     aux: props.specialAuxCounters[feed.id] ?? 0,
+    bg_color: tintForName(feed.name),
   })).filter(feed => {
     if (!props.hideRead || props.hideReadShowsSpecial) return true;
     return feed.unread > 0 || feed.id === props.activeFeedId;
@@ -553,6 +583,8 @@ const groupIcon = (value: string): string =>
 const uncategorizedUnread = computed(() =>
   props.feeds.filter(feed => !feed.cat_id).reduce((sum, feed) => sum + (feed.unread ?? 0), 0)
 );
+
+const uncategorizedBgColor = computed(() => tintForName('Uncategorized'));
 
 /**
  * Computes the list of uncategorized feeds filtered by the current search query.
@@ -641,18 +673,46 @@ const handleSelect = (index: string) => {
   flex: 1;
   overflow-y: auto;
   background: transparent;
-  padding: 0;
+  padding: 2px 0;
+  scrollbar-width: thin;
 }
 
 .feed-list :deep(.v-list-item) {
-  min-height: 30px;
+  min-height: 32px;
+  margin: 1px 4px;
   padding: 0 8px;
-  border-radius: 0;
+  border-radius: 6px;
   font-size: 0.875rem;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .feed-list :deep(.v-list-item-title) {
+  min-width: 0;
   font-size: 0.875rem;
+}
+
+.feed-list :deep(.v-list-item:hover) {
+  background: rgba(var(--v-theme-on-background), 0.055);
+}
+
+.feed-name {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-name {
+  font-weight: 600;
+}
+
+.category-icon {
+  margin-left: 2px;
+  opacity: 0.55;
 }
 
 .feed-list :deep(.v-list-group__header) {
@@ -668,7 +728,8 @@ const handleSelect = (index: string) => {
 }
 
 .feed-list :deep(.v-list-item--active) {
-  background: rgba(var(--v-theme-on-background), 0.06);
+  background: rgba(var(--v-theme-primary), 0.12);
+  box-shadow: inset 3px 0 0 rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-background));
 }
 
@@ -690,13 +751,15 @@ const handleSelect = (index: string) => {
 }
 
 .counter {
-  min-width: 18px;
+  min-width: 20px;
   margin-left: auto;
-  padding: 0 4px;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-background), 0.08);
+  color: rgba(var(--v-theme-on-background), 0.7);
+  font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: center;
 }
 
 /* Row actions appear on hover, like the legacy tree icons. */
@@ -727,6 +790,7 @@ const handleSelect = (index: string) => {
 .feed-icon {
   width: 16px;
   height: 16px;
+  border-radius: 4px;
   object-fit: contain;
 }
 

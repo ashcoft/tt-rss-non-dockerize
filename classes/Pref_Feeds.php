@@ -53,6 +53,7 @@ class Pref_Feeds extends Handler_Protected {
 				'id' => 'CAT:' . $feed_category->id,
 				'bare_id' => (int)$feed_category->id,
 				'name' => $feed_category->title,
+				'bg_color' => Feeds::get_bg_color($feed_category->title),
 				'items' => $this->get_category_items($feed_category->id, $search),
 				'checkbox' => false,
 				'type' => 'category',
@@ -71,7 +72,7 @@ class Pref_Feeds extends Handler_Protected {
 
 		$feeds_obj = ORM::for_table('ttrss_feeds')
 			->table_alias('f')
-			->select_many('id', 'title', 'last_error', 'update_interval')
+			->select_many('id', 'title', 'last_error', 'update_interval', 'favicon_avg_color')
 			->select_expr('SUBSTRING_FOR_DATE(last_updated,1,19)', 'last_updated')
 			->left_outer_join('ttrss_user_entries', [ 'ue.feed_id', '=', 'f.id'], 'ue')
 			->select_expr('COUNT(ue.int_id) AS num_articles')
@@ -90,6 +91,7 @@ class Pref_Feeds extends Handler_Protected {
 				'bare_id' => (int) $feed->id,
 				'auxcounter' => -1,
 				'name' => $feed->title,
+				'bg_color' => Feeds::get_bg_color($feed->title, $feed->favicon_avg_color ?? null),
 				'checkbox' => false,
 				'unread' => -1,
 				'error' => $feed->last_error,
@@ -152,6 +154,7 @@ class Pref_Feeds extends Handler_Protected {
 						'bare_id' => (int) $feed_id,
 						'auxcounter' => -1,
 						'name' => $feed['title'],
+						'bg_color' => Feeds::get_bg_color($feed['title']),
 						'checkbox' => false,
 						'error' => '',
 						'icon' => $feed['icon'],
@@ -215,6 +218,7 @@ class Pref_Feeds extends Handler_Protected {
 					'bare_id' => (int) $feed_category->id,
 					'auxcounter' => -1,
 					'name' => $feed_category->title,
+					'bg_color' => Feeds::get_bg_color($feed_category->title),
 					'items' => $this->get_category_items($feed_category->id, $search),
 					'checkbox' => false,
 					'type' => 'category',
@@ -896,6 +900,7 @@ class Pref_Feeds extends Handler_Protected {
 			'id' => 'CAT:' . $cat_id,
 			'items' => [],
 			'name' => Feeds::_get_cat_title($cat_id, $_SESSION['uid']),
+			'bg_color' => Feeds::get_bg_color(Feeds::_get_cat_title($cat_id, $_SESSION['uid'])),
 			'type' => 'category',
 			'unread' => -1, //(int) Feeds::_get_cat_unread($cat_id);
 			'bare_id' => $cat_id,
@@ -915,6 +920,7 @@ class Pref_Feeds extends Handler_Protected {
 		return [
 			'id' => 'FEED:' . $feed_id,
 			'name' => $title,
+			'bg_color' => Feeds::get_bg_color($title),
 			'unread' => (int) $unread,
 			'type' => 'feed',
 			'error' => $error,

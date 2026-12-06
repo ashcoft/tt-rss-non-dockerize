@@ -48,6 +48,8 @@ export interface AdaptedFeed {
   has_icon: boolean;
   /** Absolute icon URL from getfeedtree, or "". */
   icon: string;
+  /** Tint used behind the feed name in the tree. */
+  bg_color: string;
   /** The feed's last update error, or "". */
   error: string;
   /** The feed's last update time as the backend formatted it. */
@@ -59,6 +61,8 @@ export interface AdaptedCategory {
   title: string;
   unread: number;
   parent_id: number | null;
+  /** Tint used behind the category name in the tree. */
+  bg_color: string;
 }
 
 export interface AdaptedEnclosure {
@@ -336,6 +340,7 @@ function adaptTreeNode(
     site_url: '',
     has_icon: asString(node.icon) !== '',
     icon: asString(node.icon),
+    bg_color: asString(node.bg_color),
     error: asString(node.error),
     updated: asString(node.updated),
   };
@@ -386,6 +391,7 @@ function collectTree(
         title: asString(node.name),
         unread: counters.categories.get(categoryId) ?? 0,
         parent_id: node.parent_id === undefined ? null : asNumber(node.parent_id, 0),
+        bg_color: asString(node.bg_color),
       });
     }
 

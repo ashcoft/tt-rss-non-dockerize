@@ -4,9 +4,13 @@
     @update:model-value="emit('update:modelValue', $event)"
     fullscreen
   >
-    <v-card class="d-flex flex-column" style="height: 100%; flex: 0 0 auto">
-      <v-card-title>Preferences</v-card-title>
-      <v-card-text style="overflow-y: auto; flex: 1 1 auto">
+    <v-card class="prefs-card d-flex flex-column" style="height: 100%; flex: 0 0 auto">
+      <v-card-title class="prefs-title">
+        <span>Preferences</span>
+        <v-spacer />
+        <v-btn icon="mdi-close" variant="text" title="Close preferences" @click="emit('update:modelValue', false)" />
+      </v-card-title>
+      <v-card-text class="prefs-body" style="overflow-y: auto; flex: 1 1 auto">
         <v-tabs v-model="tab" color="primary" class="prefs-tabs">
           <v-tab value="general">General</v-tab>
           <v-tab v-if="isAdmin" value="updates">Updates</v-tab>
@@ -21,7 +25,7 @@
           <v-tab v-if="isAdmin" value="system">System</v-tab>
         </v-tabs>
 
-        <v-window v-model="tab" class="mt-4">
+        <v-window v-model="tab" class="prefs-window mt-4">
           <v-window-item value="general">
             <div class="mb-4">
               <v-select
@@ -712,10 +716,54 @@ function closeDialog() {
 </script>
 
 <style scoped>
+.prefs-card {
+  background: rgb(var(--v-theme-surface));
+}
+
+.prefs-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px clamp(12px, 3vw, 28px);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.prefs-body {
+  padding: 0 clamp(12px, 3vw, 40px) 28px;
+}
+
 .prefs-tabs {
   position: sticky;
   top: 0;
   z-index: 2;
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   background: rgb(var(--v-theme-surface));
+}
+
+.prefs-tabs :deep(.v-tab) {
+  min-width: auto;
+  padding: 0 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.prefs-window {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.prefs-window :deep(.v-list) {
+  background: transparent;
+}
+
+.prefs-window :deep(.v-list-item) {
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.06);
+}
+
+.prefs-window :deep(.v-list-item:last-child) {
+  border-bottom: 0;
 }
 </style>

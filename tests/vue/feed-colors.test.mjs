@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
+
+const { colorForName, tintForName, resolveBgColor } = loadTsModule(
+  fileURLToPath(new URL('../../src/vue/utils/feedColors.ts', import.meta.url)),
+  (id) => {
+    throw new Error(`Unexpected module: ${id}`);
+  }
+);
+
+test('colorForName is deterministic and stable for feed names', () => {
+  assert.equal(colorForName('Fresh articles'), colorForName('Fresh articles'));
+  assert.match(colorForName('Fresh articles'), /^#[0-9a-f]{6}$/);
+});
+
+test('tintForName produces the same translucent tint used by articles', () => {
+  assert.match(tintForName('Fresh articles'), /^rgba\(\d+, \d+, \d+, 0\.3\)$/);
+});
+
+test('resolveBgColor prefers the backend tint', () => {
+  assert.equal(resolveBgColor('News', 'rgba(1, 2, 3, 0.3)'), 'rgba(1, 2, 3, 0.3)');
+  assert.equal(resolveBgColor('News', ''), tintForName('News'));
+});
