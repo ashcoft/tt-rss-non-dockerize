@@ -217,6 +217,7 @@ watch(
 // podcast results; otherwise the chooser can still subscribe the old feed.
 watch([source, input], () => {
   searchSeq++;
+  searching.value = false;
   discoveredFeeds.value = [];
   chosenFeedUrl.value = null;
   message.value = '';
