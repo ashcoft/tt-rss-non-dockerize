@@ -539,7 +539,7 @@ const sanitizedContent = computed(() =>
   position: sticky;
   z-index: 1;
   top: 0;
-  padding: 12px clamp(12px, 3vw, 24px) 12px;
+  padding: 12px clamp(12px, 3vw, 24px);
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   background: rgb(var(--v-theme-surface));
 }
