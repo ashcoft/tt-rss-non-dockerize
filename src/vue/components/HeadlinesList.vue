@@ -31,9 +31,15 @@
     <div v-else-if="headlines.length === 0" class="headlines-empty">
       <p>No headlines to display</p>
       <a
-        v-if="!hasMore && !loading && !firstIdChanged"
+        v-if="firstIdChanged"
         href="#"
-        class="headlines-end-next-unread"
+        class="headlines-empty-action headlines-empty-reload"
+        @click.prevent="emit('reload-current')"
+      >New articles found, reload feed to continue.</a>
+      <a
+        v-else-if="!hasMore && !loading"
+        href="#"
+        class="headlines-empty-action headlines-end-next-unread"
         @click.prevent="emit('next-unread')"
       >Click to open next unread feed.</a>
     </div>
@@ -1320,13 +1326,11 @@ const sanitizePreview = (headline: Headline): string => {
   font-size: 0.875rem;
 }
 
-.headlines-empty .headlines-end-next-unread {
-  color: rgb(var(--v-theme-primary));
-  text-decoration: none;
-}
-
-.headlines-empty .headlines-end-next-unread:hover {
+.headlines-empty .headlines-empty-action {
+  color: rgb(var(--v-theme-on-background));
+  font-weight: 500;
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .headlines-list-content {

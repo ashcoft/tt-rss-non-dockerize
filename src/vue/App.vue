@@ -1256,13 +1256,30 @@ const handleReloadCurrent = async () => {
 };
 
 /** Open the next feed/category with unread articles, as the legacy end link does. */
+let nextUnreadInFlight = false;
+let nextUnreadReadyAt = 0;
+
 const handleNextUnread = async () => {
-  const next = feedsStore.nextUnreadFeed();
-  if (!next) {
-    showMessage('No unread feed found', 'info');
-    return;
+  const now = Date.now();
+
+  // A swipe and the end-link click can both fire for the same gesture, and the
+  // next feed can render before the request settles. Ignore overlapping or
+  // immediately repeated requests so feeds are not skipped in a chain.
+  if (nextUnreadInFlight || now < nextUnreadReadyAt) return;
+
+  nextUnreadInFlight = true;
+  nextUnreadReadyAt = now + 500;
+
+  try {
+    const next = feedsStore.nextUnreadFeed();
+    if (!next) {
+      showMessage('No unread feed found', 'info');
+      return;
+    }
+    await handleFeedSelect(next.id, next.isCat);
+  } finally {
+    nextUnreadInFlight = false;
   }
-  await handleFeedSelect(next.id, next.isCat);
 };
 
 /** Open the headline under the cursor, if there is one. */
