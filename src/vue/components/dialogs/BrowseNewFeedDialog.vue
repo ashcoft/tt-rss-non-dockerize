@@ -146,7 +146,7 @@ const readStoredInstance = (): string => {
 };
 
 const source = ref<FeedSourceId>('url');
-const input = ref('');
+const input = ref<string | null>('');
 const rsshubInstance = ref(readStoredInstance());
 const categoryId = ref(0);
 const busy = ref(false);
@@ -179,7 +179,7 @@ const targetUrl = computed<string | null>(() => {
     return podcastFeed.value;
   }
 
-  return buildFeedUrl(source.value, input.value, rsshubInstance.value);
+  return buildFeedUrl(source.value, input.value ?? '', rsshubInstance.value);
 });
 
 const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
