@@ -437,15 +437,15 @@ export async function getFeedTree(
 
   const feeds: AdaptedFeed[] = [];
   const categories: AdaptedCategory[] = [];
-  const specialMeta: Record<number, AdaptedSpecialFeedMeta> = {};
+  const specialMeta = new Map<number, AdaptedSpecialFeedMeta>();
 
   const addSpecialMeta = (feedNode: Record<string, unknown>) => {
     const id = asNumber(feedNode.bare_id, Number.NaN);
     if (!Number.isFinite(id) || !SPECIAL_FEED_IDS.has(id)) return;
-    specialMeta[id] = {
+    specialMeta.set(id, {
       name: asString(feedNode.name),
       bg_color: asString(feedNode.bg_color),
-    };
+    });
   };
 
   for (const raw of rootItems) {
@@ -473,7 +473,7 @@ export async function getFeedTree(
     categories,
     special: specialCounters(counters),
     specialAux: specialAuxCounters(counters),
-    specialMeta,
+    specialMeta: Object.fromEntries(specialMeta) as Record<number, AdaptedSpecialFeedMeta>,
     runtime: counters.runtime,
   };
 }

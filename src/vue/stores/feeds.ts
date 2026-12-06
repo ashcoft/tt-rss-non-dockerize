@@ -170,7 +170,7 @@ export const useFeedsStore = defineStore('feeds', () => {
         categories.value = response.content.categories;
         specialCounters.value = response.content.special ?? {};
         specialAuxCounters.value = response.content.specialAux ?? {};
-        specialMeta.value = response.content.specialMeta ?? {};
+        specialMeta.value = response.content.specialMeta;
 
         const runtime = response.content.runtime;
         if (runtime) {

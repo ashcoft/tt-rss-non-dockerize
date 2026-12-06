@@ -373,7 +373,7 @@ interface Props {
   /** Total counts for starred/published/archived when they have no unread. */
   specialAuxCounters?: Record<number, number>;
   /** Localized names and tints for the virtual feeds, keyed by feed id. */
-  specialMeta?: Record<number, { name: string; bg_color: string }>;
+  specialMeta?: Partial<Record<number, { name: string; bg_color: string }>>;
   /** HIDE_READ_SHOWS_SPECIAL: keep virtual feeds visible while hiding read ones. */
   hideReadShowsSpecial?: boolean;
   /** FEEDS_SORT_BY_UNREAD: order feeds by their unread count. */
