@@ -259,10 +259,6 @@
           </v-alert>
         </v-slide-y-transition>
       </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn @click="closeDialog">Close</v-btn>
-      </v-card-actions>
     </v-card>
 
     <FilterEditorDialog
@@ -709,10 +705,6 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
   emit('notify', text, type);
 }
 
-// Close dialog
-function closeDialog() {
-  emit('update:modelValue', false);
-}
 </script>
 
 <style scoped>
