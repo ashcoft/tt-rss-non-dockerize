@@ -348,6 +348,9 @@ final class RPCTest extends DbTestCase {
 
         $output = $this->captureRpcOutput('hotkeyHelp', []);
 
+        $this->assertNotSame('', trim($output));
+        $this->assertStringContainsString('hotkeys-help', $output);
+        $this->assertStringContainsString('<ul', $output);
         $this->assertStringNotContainsString('Close this window', $output);
         $this->assertStringNotContainsString('<footer', $output);
     }

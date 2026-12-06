@@ -105,10 +105,12 @@ function mountToolbar() {
 }
 
 test('the sort menu does not render a check icon for the selected item', async () => {
-  const { app, icons } = mountToolbar();
+  const { app, icons, titles } = mountToolbar();
 
   try {
     await nextTick();
+    assert.ok(titles.includes('Default'), 'the sort menu must render its options');
+    assert.ok(titles.includes('Newest first'), 'the sort menu must render its options');
     assert.ok(
       !icons.some(icon => icon.text === 'mdi-check' || icon.attrs.icon === 'mdi-check'),
       'the sort menu must not render a plain check icon',
@@ -123,6 +125,8 @@ test('the actions menu no longer offers the theme toggle', async () => {
 
   try {
     await nextTick();
+    assert.ok(titles.includes('Preferences...'), 'the actions menu must render its items');
+    assert.ok(titles.includes('Keyboard shortcuts help'), 'the actions menu must render its items');
     assert.ok(
       !titles.some(title => title.includes('Toggle light/dark theme')),
       'the theme toggle action must be removed',
