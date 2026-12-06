@@ -340,6 +340,7 @@ import { clampPaneSize, keyboardPaneSize, type PaneBounds } from './utils/splitt
 import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
+import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { FEED_ALL, FEED_FRESH } from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
@@ -1253,22 +1254,26 @@ const handleLoadMore = async () => {
 const handleReloadCurrent = async () => {
   headlinesStore.firstIdChanged = false;
   await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+  restoreReloadAction(headlinesStore);
 };
 
 /** Open the next feed/category with unread articles, as the legacy end link does. */
-let nextUnreadInFlight = false;
-let nextUnreadReadyAt = 0;
+const nextUnreadGuard = createNextUnreadGuard();
+
+// Selecting another feed (manually or from next-unread) releases the lock even
+// if the plugin-button refresh is slow.
+watch(
+  () => [feedsStore.currentFeedId, feedsStore.currentIsCat] as const,
+  () => {
+    nextUnreadGuard.release();
+  }
+);
 
 const handleNextUnread = async () => {
-  const now = Date.now();
-
   // A swipe and the end-link click can both fire for the same gesture, and the
   // next feed can render before the request settles. Ignore overlapping or
   // immediately repeated requests so feeds are not skipped in a chain.
-  if (nextUnreadInFlight || now < nextUnreadReadyAt) return;
-
-  nextUnreadInFlight = true;
-  nextUnreadReadyAt = now + 500;
+  if (!nextUnreadGuard.tryAcquire()) return;
 
   try {
     const next = feedsStore.nextUnreadFeed();
@@ -1278,7 +1283,7 @@ const handleNextUnread = async () => {
     }
     await handleFeedSelect(next.id, next.isCat);
   } finally {
-    nextUnreadInFlight = false;
+    nextUnreadGuard.release();
   }
 };
 
