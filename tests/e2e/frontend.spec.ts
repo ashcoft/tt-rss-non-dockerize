@@ -555,21 +555,6 @@ test.describe('Vue front-end', () => {
     await expect(titles).toContainText(['How Kubernetes evolved']);
   });
 
-  test('toggles the light/dark theme', async ({ page }) => {
-    await login(page);
-    const app = page.locator('.v-application');
-    const wasNight = ((await app.getAttribute('class')) ?? '').includes('feedlyNight');
-
-    await page.locator('.toolbar-right button').last().click();
-    await page.locator('.v-overlay-container .v-list-item').filter({ hasText: 'Toggle light/dark theme' }).first().click();
-
-    if (wasNight) {
-      await expect(app).toHaveClass(/v-theme--feedly(\s|$)/);
-    } else {
-      await expect(app).toHaveClass(/v-theme--feedlyNight/);
-    }
-  });
-
   test('applies the grid view in combined mode', async ({ page }) => {
     await login(page);
 

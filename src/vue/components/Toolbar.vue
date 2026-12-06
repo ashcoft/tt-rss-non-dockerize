@@ -161,9 +161,6 @@
             @click="handleSort(item.value)"
           >
             <v-list-item-title>{{ item.title }}</v-list-item-title>
-            <template v-if="item.value === sortBy">
-              <v-icon size="18" color="primary">mdi-check</v-icon>
-            </template>
           </v-list-item>
         </v-list>
       </v-menu>
@@ -386,7 +383,6 @@ const actionOptions = computed(() => [
   },
   { title: 'Check for updates', value: 'checkUpdates', icon: 'mdi-update' },
   { title: 'Keyboard shortcuts help', value: 'hotkeyHelp', icon: 'mdi-keyboard' },
-  { title: 'Toggle light/dark theme', value: 'toggleTheme', icon: 'mdi-theme-light-dark' },
   { title: 'Logout', value: 'logout', icon: 'mdi-logout' },
 ]);
 

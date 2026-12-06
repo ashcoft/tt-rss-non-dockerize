@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createRenderer, defineComponent, h, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
+import { createTestRenderer } from './helpers/test-renderer.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -164,7 +165,7 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
 
 function mount(Component, extraProps = {}) {
   let dialogProps;
-  const renderer = createRenderer({
+  const renderer = createTestRenderer({
     createElement: (tag) => ({
       tag, children: [], listeners: new Map(),
       scrollTop: 0, scrollHeight: 100, clientHeight: 100,
@@ -184,18 +185,8 @@ function mount(Component, extraProps = {}) {
           : { top: 0, bottom: 500 };
       },
     }),
-    createText: (text) => ({ text }),
-    createComment: (text) => ({ text }),
-    setText: (node, text) => { node.text = text; },
-    setElementText: (node, text) => { node.text = text; },
     patchProp: (node, key, _old, value) => { node[key] = value; },
     insert: (node, parent) => { parent.children.push(node); node.parent = parent; },
-    remove: (node) => {
-      const index = node.parent?.children.indexOf(node);
-      if (index >= 0) node.parent.children.splice(index, 1);
-    },
-    parentNode: (node) => node.parent,
-    nextSibling: () => null,
   });
   const updates = [];
   const app = renderer.createApp(Component, {
@@ -389,3 +380,5 @@ test('HeadlinesList emits next-unread on an upward swipe with no headlines', asy
     else globalThis.window = originalWindow;
   }
 });
+
+

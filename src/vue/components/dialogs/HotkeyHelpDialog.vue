@@ -38,7 +38,7 @@ const error = ref('');
 
 const sanitizedHelp = computed(() =>
   DOMPurify.sanitize(help.value, {
-    ALLOWED_TAGS: ['ul', 'ol', 'li', 'div', 'span', 'code', 'h3', 'footer'],
+    ALLOWED_TAGS: ['ul', 'ol', 'li', 'div', 'span', 'code', 'h3'],
     ALLOWED_ATTR: ['class'],
   })
 );
