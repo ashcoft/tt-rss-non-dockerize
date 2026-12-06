@@ -12,6 +12,8 @@ export interface Feed {
   cat_id?: number | null;
   feed_url?: string;
   icon?: string;
+  /** Tint used behind the feed name in the tree and article list. */
+  bg_color?: string;
   site_url?: string;
   /** True when the backend has a cached favicon for this feed. */
   has_icon?: boolean;
@@ -26,6 +28,8 @@ export interface Category {
   title: string;
   unread?: number;
   parent_id?: number | null;
+  /** Tint used behind the category name in the tree. */
+  bg_color?: string;
 }
 
 export interface Label {
