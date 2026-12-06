@@ -1,7 +1,7 @@
 <?php
 class RPC extends Handler_Protected {
 
-	private const RELEASES_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases?per_page=30';
+	private const RELEASES_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
 	private const RELEASE_CHECK_TTL = 3600;
 
 	/*function csrf_ignore(string $method): bool {
@@ -333,7 +333,7 @@ class RPC extends Handler_Protected {
                         // invisible until the TTL expires.
                         $force = !empty($_REQUEST['force']);
 
-                        $releases = self::_get_stable_releases($force);
+                        $releases = self::_get_stable_releases($force, $current_version);
                         $release = $releases[0] ?? null;
 
                         if ($release !== null) {
@@ -585,7 +585,7 @@ class RPC extends Handler_Protected {
          *
          * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>
          */
-        private static function _get_stable_releases(bool $force = false): array {
+        private static function _get_stable_releases(bool $force, string $current_version): array {
                 $cache_file = 'stable_releases.json';
 
                 $cache = new Cache_Local();
@@ -602,7 +602,12 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($releases) === false) {
-                        $releases = self::_fetch_stable_releases();
+                        $releases = self::_fetch_stable_releases($current_version);
+
+                        // Do not cache a failed request: the next check should retry.
+                        if ($releases === null)
+                                return [];
+
                         $cache->put($cache_file, json_encode($releases));
                 }
 
@@ -613,38 +618,60 @@ class RPC extends Handler_Protected {
          * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
          */
         private static function _get_latest_release(bool $force = false): ?array {
-                return self::_get_stable_releases($force)[0] ?? null;
+                return self::_get_stable_releases($force, (string) Config::get_version())[0] ?? null;
         }
 
         /**
-         * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>
+         * Walk the release pages until the running version is reached, so a
+         * server many releases behind still gets a complete changelog.
+         *
+         * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>|null
          */
-        private static function _fetch_stable_releases(): array {
-                $content = UrlHelper::fetch([
-                        'url' => self::RELEASES_URL,
-                        'useragent' => Config::get_user_agent(),
-                        'http_accept' => 'application/vnd.github+json',
-                        'timeout' => 10,
-                ]);
-
-                $releases = $content !== false ? json_decode($content, true) : null;
-
-                if (is_array($releases) === false)
-                        return [];
-
+        private static function _fetch_stable_releases(string $current_version): ?array {
                 $normalized = [];
+                $page = 1;
+                $max_pages = 10;
 
-                foreach ($releases as $release) {
-                        if (is_array($release) === false)
-                                continue;
+                while ($page <= $max_pages) {
+                        $content = UrlHelper::fetch([
+                                'url' => self::RELEASES_URL . '?per_page=100&page=' . $page,
+                                'useragent' => Config::get_user_agent(),
+                                'http_accept' => 'application/vnd.github+json',
+                                'timeout' => 10,
+                        ]);
 
-                        if (($release['draft'] ?? false) === true || ($release['prerelease'] ?? false) === true)
-                                continue;
+                        if ($content === false)
+                                return null;
 
-                        $normalized_release = self::_normalize_release($release);
+                        $releases = json_decode($content, true);
 
-                        if ($normalized_release !== null)
+                        if (is_array($releases) === false)
+                                return null;
+
+                        foreach ($releases as $release) {
+                                if (is_array($release) === false)
+                                        continue;
+
+                                if (($release['draft'] ?? false) === true || ($release['prerelease'] ?? false) === true)
+                                        continue;
+
+                                $normalized_release = self::_normalize_release($release);
+
+                                if ($normalized_release === null)
+                                        continue;
+
                                 $normalized[] = $normalized_release;
+
+                                // Releases are newest first; stop after the running
+                                // version (or the first older release).
+                                if (self::_is_newer_release($normalized_release['tag_name'], $current_version) === false)
+                                        return $normalized;
+                        }
+
+                        if (count($releases) < 100)
+                                break;
+
+                        $page++;
                 }
 
                 return $normalized;
