@@ -1253,11 +1253,31 @@ const handleLoadMore = async () => {
 const handleReloadCurrent = async () => {
   headlinesStore.firstIdChanged = false;
   await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+
+  // A failed reload must leave the retry action in place; otherwise the empty
+  // state falls back to next-unread and the reader cannot retry.
+  if (headlinesStore.error) headlinesStore.firstIdChanged = true;
 };
 
 /** Open the next feed/category with unread articles, as the legacy end link does. */
 let nextUnreadInFlight = false;
 let nextUnreadReadyAt = 0;
+let nextUnreadReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+const releaseNextUnread = () => {
+  nextUnreadInFlight = false;
+  if (nextUnreadReleaseTimer) {
+    clearTimeout(nextUnreadReleaseTimer);
+    nextUnreadReleaseTimer = null;
+  }
+};
+
+// Selecting another feed (manually or from next-unread) releases the lock even
+// if the plugin-button refresh is slow.
+watch(
+  () => [feedsStore.currentFeedId, feedsStore.currentIsCat] as const,
+  () => releaseNextUnread()
+);
 
 const handleNextUnread = async () => {
   const now = Date.now();
@@ -1269,6 +1289,7 @@ const handleNextUnread = async () => {
 
   nextUnreadInFlight = true;
   nextUnreadReadyAt = now + 500;
+  nextUnreadReleaseTimer = setTimeout(releaseNextUnread, 2000);
 
   try {
     const next = feedsStore.nextUnreadFeed();
@@ -1278,7 +1299,7 @@ const handleNextUnread = async () => {
     }
     await handleFeedSelect(next.id, next.isCat);
   } finally {
-    nextUnreadInFlight = false;
+    releaseNextUnread();
   }
 };
 
