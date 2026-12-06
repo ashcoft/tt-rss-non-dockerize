@@ -2461,7 +2461,7 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
       tag_name: tag,
       html_url: asString(release.html_url),
       published_at: asString(release.published_at),
-      body: asString(release.body),
+      body: typeof release.body === 'string' ? release.body : '',
     };
   };
 

@@ -603,12 +603,10 @@ class RPC extends Handler_Protected {
 
                 if (is_array($releases) === false) {
                         $releases = self::_fetch_stable_releases();
-
-                        if (is_array($releases) === true)
-                                $cache->put($cache_file, json_encode($releases));
+                        $cache->put($cache_file, json_encode($releases));
                 }
 
-                return is_array($releases) ? $releases : [];
+                return $releases;
         }
 
         /**
@@ -631,13 +629,13 @@ class RPC extends Handler_Protected {
 
                 $releases = $content !== false ? json_decode($content, true) : null;
 
-                if (!is_array($releases))
+                if (is_array($releases) === false)
                         return [];
 
                 $normalized = [];
 
                 foreach ($releases as $release) {
-                        if (!is_array($release))
+                        if (is_array($release) === false)
                                 continue;
 
                         if (($release['draft'] ?? false) === true || ($release['prerelease'] ?? false) === true)
