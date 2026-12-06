@@ -7,7 +7,8 @@ class Cache_Local implements Cache_Adapter {
 	}
 
 	public function get_mtime(string $filename) {
-		return filemtime($this->get_full_path($filename));
+		$path = $this->get_full_path($filename);
+		return is_file($path) === true ? filemtime($path) : false;
 	}
 
 	public function set_dir(string $dir) : void {

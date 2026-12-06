@@ -1,6 +1,7 @@
 <?php
 class RPC extends Handler_Protected {
 
+	private const RELEASES_BASE_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
 	private const RELEASES_LATEST_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases/latest';
 	private const RELEASE_CHECK_TTL = 3600;
 
@@ -316,38 +317,48 @@ class RPC extends Handler_Protected {
 	}
 
 	function checkforupdates(): void {
-		$rv = [
-			"current_version" => (string) Config::get_version(),
-			"latest_release" => null,
-			"changeset" => [],
-			"plugins" => [],
-			"checked_at" => time(),
-		];
+                $current_version = (string) Config::get_version();
 
-		if (Config::get(Config::CHECK_FOR_UPDATES) === true && $_SESSION["access_level"] >= UserHelper::ACCESS_LEVEL_ADMIN) {
-			// "Check again" must not be answered from the hourly cache: a
-			// release published since the last poll would otherwise stay
-			// invisible until the TTL expires.
-			$force = !empty($_REQUEST['force']);
+                $rv = [
+                        "current_version" => $current_version,
+                        "latest_release" => null,
+                        'releases' => [],
+                        "changeset" => [],
+                        "plugins" => [],
+                        "checked_at" => time(),
+                ];
 
-			$release = self::_get_latest_release($force);
+                if (Config::get(Config::CHECK_FOR_UPDATES) === true && $_SESSION["access_level"] >= UserHelper::ACCESS_LEVEL_ADMIN) {
+                        // "Check again" must not be answered from the hourly cache: a
+                        // release published since the last poll would otherwise stay
+                        // invisible until the TTL expires.
+                        $force = !empty($_REQUEST['force']);
 
-			if ($release !== null) {
-				$rv['latest_release'] = $release;
+                        $release = self::_get_latest_release($force);
+                        $releases = self::_get_stable_releases($force);
 
-				if (self::_is_newer_release($release['tag_name'], (string) Config::get_version()) === true) {
-					$rv['changeset'] = [
-						'id' => $release['tag_name'],
-						'timestamp' => (int) strtotime($release['published_at']),
-						'compare_url' => $release['html_url'],
-					];
-				}
-			}
+                        if ($release !== null) {
+                                $rv['latest_release'] = $release;
 
-			$rv["plugins"] = Pref_Prefs::_get_updated_plugins();
-		}
+                                if (self::_is_newer_release($release['tag_name'], $current_version) === true) {
+                                        $rv['changeset'] = [
+                                                'id' => $release['tag_name'],
+                                                'timestamp' => (int) strtotime($release['published_at']),
+                                                'compare_url' => $release['html_url'],
+                                        ];
+                                }
+                        }
 
-		print json_encode($rv);
+                        // Every release the running version is missing, newest first,
+                        // so the update panel can show the full changelog instead of
+                        // only the latest release's notes.
+                        $rv['releases'] = array_values(array_filter($releases,
+                                static fn(array $item): bool => self::_is_newer_release($item['tag_name'], $current_version)));
+
+                        $rv["plugins"] = Pref_Prefs::_get_updated_plugins();
+                }
+
+                print json_encode($rv);
 	}
 
 	/** Start a detached core update to the latest published release. */
@@ -570,52 +581,179 @@ class RPC extends Handler_Protected {
 	}
 
 	/**
-	 * Latest published release, cached for an hour so several admins polling do
-	 * not hit the unauthenticated GitHub API limit.
-	 *
-	 * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
-	 */
-	private static function _get_latest_release(bool $force = false): ?array {
-		$cache_file = 'latest_release_stable.json';
+         * Stable published releases, newest first, cached for an hour so several
+         * admins polling do not hit the unauthenticated GitHub API limit.
+         *
+         * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>
+         */
+        private static function _get_stable_releases(bool $force = false): array {
+                $cache_file = 'stable_releases.json';
 
-		$cache = new Cache_Local();
-		$cache->set_dir('version');
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
 
-		$release = null;
-		$cached = $force ? null : $cache->get($cache_file);
+                $releases = null;
+                $cached = $force ? null : $cache->get($cache_file);
 
-		if ($cached !== null) {
-			$mtime = $cache->get_mtime($cache_file);
+                if ($cached !== null) {
+                        $mtime = $cache->get_mtime($cache_file);
 
-			if ($mtime !== false && $mtime > time() - self::RELEASE_CHECK_TTL)
-				$release = json_decode($cached, true);
-		}
+                        if ($mtime !== false && $mtime > time() - self::RELEASE_CHECK_TTL)
+                                $releases = json_decode($cached, true);
+                }
 
-		if (is_array($release) === false) {
-			$release = self::_fetch_latest_stable_release();
+                if (is_array($releases) === false) {
+                        $fetch_started = time();
+                        $fetched = self::_fetch_stable_releases();
 
-			if (is_array($release) === true)
-				$cache->put($cache_file, json_encode($release));
-		}
+                        if ($fetched === null)
+                                return [];
 
-		return is_array($release) ? $release : null;
-	}
+                        $releases = $fetched['releases'];
 
-	/**
-	 * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
-	 */
-	private static function _fetch_latest_stable_release(): ?array {
-		$content = UrlHelper::fetch([
-			'url' => self::RELEASES_LATEST_URL,
-			'useragent' => Config::get_user_agent(),
-			'http_accept' => 'application/vnd.github+json',
-			'timeout' => 10,
-		]);
+                        // Cache only complete snapshots, and never let a slower
+                        // request overwrite a newer entry written while it ran.
+                        if ($fetched['complete'] === true && $releases !== []) {
+                                $mtime = $cache->get_mtime($cache_file);
 
-		$release = $content !== false ? json_decode($content, true) : null;
+                                if ($mtime === false || $mtime <= $fetch_started)
+                                        $cache->put($cache_file, json_encode($releases));
+                        }
+                }
 
-		return is_array($release) ? self::_normalize_release($release) : null;
-	}
+                return $releases;
+        }
+
+        /**
+         * Latest published release, cached for an hour. Uses GitHub's
+         * `/releases/latest` endpoint, which is authoritative for `make_latest`
+         * and does not depend on the list endpoint's ordering.
+         *
+         * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
+         */
+        private static function _get_latest_release(bool $force = false): ?array {
+                $cache_file = 'latest_release_stable.json';
+
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                $release = null;
+                $cached = $force ? null : $cache->get($cache_file);
+
+                if ($cached !== null) {
+                        $mtime = $cache->get_mtime($cache_file);
+
+                        if ($mtime !== false && $mtime > time() - self::RELEASE_CHECK_TTL)
+                                $release = json_decode($cached, true);
+                }
+
+                if (is_array($release) === false) {
+                        $release = self::_fetch_latest_stable_release();
+
+                        if (is_array($release) === true)
+                                $cache->put($cache_file, json_encode($release));
+                }
+
+                return is_array($release) ? $release : null;
+        }
+
+        /**
+         * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
+         */
+        private static function _fetch_latest_stable_release(): ?array {
+                $content = UrlHelper::fetch([
+                        'url' => self::RELEASES_LATEST_URL,
+                        'useragent' => Config::get_user_agent(),
+                        'http_accept' => 'application/vnd.github+json',
+                        'timeout' => 10,
+                ]);
+
+                if ($content === false) {
+                        Logger::log_error(E_USER_WARNING,
+                                'Failed to fetch the latest stable release.', __FILE__, __LINE__, 'RPC');
+                        return null;
+                }
+
+                $release = json_decode($content, true);
+
+                if (is_array($release) === false) {
+                        Logger::log_error(E_USER_WARNING,
+                                'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
+                        return null;
+                }
+
+                return self::_normalize_release($release);
+        }
+
+        /**
+         * Walk every release page so the cache is complete regardless of which
+         * version requested it. A partial list is returned for this response but
+         * not cached, and the next check retries.
+         *
+         * @return array{releases: array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>, complete: bool}|null
+         */
+        private static function _fetch_stable_releases(): ?array {
+                $normalized = [];
+                $seen = [];
+                $page = 1;
+
+                while (true) {
+                        $content = UrlHelper::fetch([
+                                'url' => self::RELEASES_BASE_URL . '?per_page=100&page=' . $page,
+                                'useragent' => Config::get_user_agent(),
+                                'http_accept' => 'application/vnd.github+json',
+                                'timeout' => 10,
+                        ]);
+
+                        if ($content === false) {
+                                Logger::log_error(E_USER_WARNING,
+                                        'Failed to fetch stable releases (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
+
+                                return $normalized === []
+                                        ? null
+                                        : ['releases' => $normalized, 'complete' => false];
+                        }
+
+                        $releases = json_decode($content, true);
+
+                        if (is_array($releases) === false) {
+                                Logger::log_error(E_USER_WARNING,
+                                        'Invalid stable release response (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
+
+                                return $normalized === []
+                                        ? null
+                                        : ['releases' => $normalized, 'complete' => false];
+                        }
+
+                        foreach ($releases as $release) {
+                                if (is_array($release) === false)
+                                        continue;
+
+                                if (($release['draft'] ?? false) === true || ($release['prerelease'] ?? false) === true)
+                                        continue;
+
+                                $normalized_release = self::_normalize_release($release);
+
+                                if ($normalized_release === null)
+                                        continue;
+
+                                // A release published between page requests shifts the
+                                // offsets, so the same tag can appear on two pages.
+                                $tag = $normalized_release['tag_name'];
+
+                                if (isset($seen[$tag]) === true)
+                                        continue;
+
+                                $seen[$tag] = true;
+                                $normalized[] = $normalized_release;
+                        }
+
+                        if (count($releases) < 100)
+                                return ['releases' => $normalized, 'complete' => true];
+
+                        $page++;
+                }
+        }
 
 	/**
 	 * @param array<string, mixed> $release

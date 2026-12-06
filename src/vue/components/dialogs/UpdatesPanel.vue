@@ -95,7 +95,9 @@
       <div>
         A newer release <strong>{{ info.changeset.id }}</strong> is available.
       </div>
-      <pre v-if="info.latest_release?.body" class="release-notes">{{ info.latest_release.body }}</pre>
+      <div v-if="releaseNotes.length > 0" class="release-notes">
+        <pre v-for="(notes, index) in releaseNotes" :key="index">{{ notes }}</pre>
+      </div>
       <div class="d-flex align-center flex-wrap ga-2 mt-3">
         <v-btn size="small" color="primary" variant="flat" @click="confirmOpen = true">
           Update now
@@ -284,6 +286,18 @@ const publishedLabel = computed(() => {
   if (!raw) return '';
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
+});
+
+/** Cumulative notes for every release newer than the running version. */
+const releaseNotes = computed(() => {
+  const notes = (info.value?.releases ?? [])
+    .map(release => release.body.trim())
+    .filter(body => body !== '');
+
+  if (notes.length > 0) return notes;
+
+  const latest = info.value?.latest_release?.body.trim();
+  return latest ? [latest] : [];
 });
 
 const versionParts = (version: string): number[] | null => {
@@ -521,10 +535,21 @@ onUnmounted(() => {
   overflow: auto;
   border-radius: 4px;
   background: rgb(var(--v-theme-on-surface) / 0.06);
+}
+
+.release-notes pre {
+  margin: 0;
+  padding: 0;
+  background: transparent;
   font-family: inherit;
   font-size: 0.8125rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.release-notes pre + pre {
+  margin-top: 12px;
 }
 .plugin-list {
   margin: 0;

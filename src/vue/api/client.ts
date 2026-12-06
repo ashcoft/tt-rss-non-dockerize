@@ -961,6 +961,7 @@ class ApiClient {
     return this.wrap(() => endpoints.checkForUpdates(legacyBackend, force), {
       current_version: '',
       latest_release: null,
+      releases: [],
       changeset: null,
       plugins: [],
       checked_at: 0,

@@ -1871,7 +1871,22 @@ test('checkForUpdates maps the current version, release and plugin names', async
       tag_name: '1.6.6',
       html_url: 'https://example.com/releases/1.6.6',
       published_at: '2026-11-24T10:00:00Z',
+      body: '## 1.6.6',
     },
+    releases: [
+      {
+        tag_name: '1.6.6',
+        html_url: 'https://example.com/releases/1.6.6',
+        published_at: '2026-11-24T10:00:00Z',
+        body: '## 1.6.6',
+      },
+      {
+        tag_name: '1.6.5',
+        html_url: 'https://example.com/releases/1.6.5',
+        published_at: '2026-11-20T10:00:00Z',
+        body: '## 1.6.5',
+      },
+    ],
     changeset: {
       id: '1.6.6',
       timestamp: 1795517600,
@@ -1888,11 +1903,37 @@ test('checkForUpdates maps the current version, release and plugin names', async
 
   assert.equal(info.current_version, '1.6.5');
   assert.equal(info.latest_release?.tag_name, '1.6.6');
+  assert.deepEqual(info.releases.map((release) => release.tag_name), ['1.6.6', '1.6.5']);
+  assert.equal(info.releases[1]?.body, '## 1.6.5');
   assert.equal(info.changeset?.id, '1.6.6');
   assert.deepEqual(info.plugins, ['af_readability']);
   assert.equal(info.checked_at, 1795517700);
   assert.ok(calls[0].body.includes('method=checkforupdates'));
   assert.ok(!calls[0].body.includes('force=1'));
+});
+
+test('checkForUpdates falls back to the latest release when the release list is empty', async () => {
+  installGlobals();
+  const payload = {
+    current_version: '1.6.5',
+    latest_release: {
+      tag_name: '1.6.6',
+      html_url: 'https://example.com/releases/1.6.6',
+      published_at: '2026-11-24T10:00:00Z',
+      body: '## 1.6.6',
+    },
+    releases: [],
+    plugins: [],
+    checked_at: 1795517700,
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const info = await endpoints.checkForUpdates(backend);
+
+  assert.deepEqual(info.releases.map((release) => release.tag_name), ['1.6.6']);
+  assert.equal(info.releases[0]?.body, '## 1.6.6');
 });
 
 test('checkForUpdates sends force=1 when the user asks to check again', async () => {

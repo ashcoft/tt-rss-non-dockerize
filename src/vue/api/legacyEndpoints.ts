@@ -2423,6 +2423,8 @@ export interface UpdateInfo {
   current_version: string;
   /** Latest published release, when the check is enabled and succeeded. */
   latest_release: { tag_name: string; html_url: string; published_at: string; body: string } | null;
+  /** Every newer stable release, newest first, for the cumulative changelog. */
+  releases: Array<{ tag_name: string; html_url: string; published_at: string; body: string }>;
   /** Set only when the latest release is newer than the running version. */
   changeset: { id: string; timestamp: number; compare_url: string } | null;
   /** Local plugin names that have updates. */
@@ -2450,16 +2452,29 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
         }
       : null;
 
-  const releaseRaw = body.latest_release;
-  const latestRelease =
-    releaseRaw && typeof releaseRaw === 'object' && !Array.isArray(releaseRaw)
-      ? {
-          tag_name: asString((releaseRaw as Record<string, unknown>).tag_name),
-          html_url: asString((releaseRaw as Record<string, unknown>).html_url),
-          published_at: asString((releaseRaw as Record<string, unknown>).published_at),
-          body: asString((releaseRaw as Record<string, unknown>).body),
-        }
-      : null;
+  const parseRelease = (value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const release = value as Record<string, unknown>;
+    if (typeof release.tag_name !== 'string' || release.tag_name === '') return null;
+    return {
+      tag_name: release.tag_name,
+      html_url: typeof release.html_url === 'string' ? release.html_url : '',
+      published_at: typeof release.published_at === 'string' ? release.published_at : '',
+      body: typeof release.body === 'string' ? release.body : '',
+    };
+  };
+
+  const latestRelease = parseRelease(body.latest_release);
+  const parsedReleases = Array.isArray(body.releases)
+    ? body.releases
+        .map(parseRelease)
+        .filter((release): release is NonNullable<typeof release> => release !== null)
+    : [];
+  const releases = parsedReleases.length > 0
+    ? parsedReleases
+    : latestRelease
+      ? [latestRelease]
+      : [];
 
   const plugins = Array.isArray(body.plugins)
     ? body.plugins
@@ -2474,6 +2489,7 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
   return {
     current_version: asString(body.current_version),
     latest_release: latestRelease,
+    releases,
     changeset,
     plugins,
     checked_at: asNumber(body.checked_at),
