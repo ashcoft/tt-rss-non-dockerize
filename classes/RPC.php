@@ -1093,9 +1093,6 @@ class RPC extends Handler_Protected {
 		}
 		?>
 		</ul>
-	<footer class='text-center'>
-		<?= \Controls\submit_tag(__('Close this window')) ?>
-	</footer>
 	<?php
 	}
 

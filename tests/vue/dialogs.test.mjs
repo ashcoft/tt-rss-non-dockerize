@@ -389,3 +389,16 @@ test('HeadlinesList emits next-unread on an upward swipe with no headlines', asy
     else globalThis.window = originalWindow;
   }
 });
+
+test('Toolbar no longer offers the theme toggle or a sort check icon', () => {
+  const source = readFileSync(
+    fileURLToPath(new URL('../../src/vue/components/Toolbar.vue', import.meta.url)),
+    'utf8',
+  );
+
+  assert.ok(!source.includes("value: 'toggleTheme'"), 'the theme toggle action must be removed');
+  assert.ok(
+    !source.includes('<v-icon size="18" color="primary">mdi-check</v-icon>'),
+    'the selected sort item must not render a check icon',
+  );
+});

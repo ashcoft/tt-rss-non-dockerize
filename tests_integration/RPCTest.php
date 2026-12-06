@@ -340,6 +340,19 @@ final class RPCTest extends DbTestCase {
     }
 
     /**
+     * The Vue dialog supplies its own Close button, so the backend fragment
+     * must not append a second "Close this window" control.
+     */
+    public function test_hotkey_help_has_no_close_button(): void {
+        $_SESSION['auth_module'] = 'auth_internal';
+
+        $output = $this->captureRpcOutput('hotkeyHelp', []);
+
+        $this->assertStringNotContainsString('Close this window', $output);
+        $this->assertStringNotContainsString('<footer', $output);
+    }
+
+    /**
      * Verify that sanityCheck's init-params expose the preferences the Vue
      * preferences dialog reads. These four have no other read endpoint, so a
      * missing entry leaves the dialog showing blank values for settings the

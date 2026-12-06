@@ -633,22 +633,6 @@ const clearErrors = () => {
   feedsStore.error = null;
 };
 
-// Theme toggle (Phase 5: light/dark support)
-let themeChosenByUser = false;
-let userWantsDark: boolean | null = null;
-
-const NIGHT_THEME: Record<string, string> = {
-  light: 'night',
-  feedly: 'feedlyNight',
-  feedlySepia: 'feedlySepiaNight',
-  feedlyHighContrast: 'feedlyHighContrastNight',
-  feedlySepiaContrast: 'feedlySepiaContrastNight',
-};
-
-const LIGHT_THEME = Object.fromEntries(
-  Object.entries(NIGHT_THEME).map(([light, night]) => [night, light])
-);
-
 const prefersDark = (): boolean =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
 
@@ -672,24 +656,9 @@ const vuetifyThemeFor = (theme: string): string => {
   return `feedly${suffix}`;
 };
 
-/** Keep the selected variant's family and force the user's light/dark choice. */
-const withMode = (name: string, dark: boolean): string => {
-  const light = LIGHT_THEME[name] ?? name;
-  return dark ? NIGHT_THEME[light] ?? name : light;
-};
-
-const toggleTheme = () => {
-  themeChosenByUser = true;
-  const dark = !theme.global.current.value.dark;
-  userWantsDark = dark;
-  theme.global.name.value = withMode(theme.global.name.value, dark);
-};
-
 /** Match the Vuetify palette to a night/light USER_CSS_THEME. */
 const applyThemePalette = () => {
-  const name = vuetifyThemeFor(feedsStore.currentTheme);
-  theme.global.name.value =
-    themeChosenByUser && userWantsDark !== null ? withMode(name, userWantsDark) : name;
+  theme.global.name.value = vuetifyThemeFor(feedsStore.currentTheme);
 };
 
 const systemThemeQueries =
@@ -698,7 +667,7 @@ const systemThemeQueries =
     : [];
 
 const onSystemThemeChange = () => {
-  if (!themeChosenByUser) applyThemePalette();
+  applyThemePalette();
 };
 
 // Polling (Phase 5: real-time updates)
@@ -1579,9 +1548,6 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
       break;
     case 'manageFeeds':
       openFeedsDialog();
-      break;
-    case 'toggleTheme':
-      toggleTheme();
       break;
     case 'logout':
       await onLogout();
