@@ -765,10 +765,15 @@ const handleSelect = (index: string) => {
   padding: 1px 6px;
   border-radius: 999px;
   background: rgba(var(--v-theme-on-background), 0.08);
-  color: rgba(var(--v-theme-on-background), 0.7);
+  color: rgba(var(--v-theme-on-background), 0.8);
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.feed-list :deep(.v-list-item--active) .counter {
+  background: rgba(var(--v-theme-on-background), 0.14);
+  color: rgb(var(--v-theme-on-background));
 }
 
 /* Row actions appear on hover, like the legacy tree icons. */

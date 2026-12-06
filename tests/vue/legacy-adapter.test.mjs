@@ -364,6 +364,31 @@ test('getFeedTree does not duplicate the Special or Labels categories', async ()
   });
 });
 
+test('getFeedTree captures special metadata when categories are disabled', async () => {
+  installGlobals();
+  const tree = {
+    items: [
+      {
+        id: 'FEED:-3',
+        name: 'Fresh articles',
+        type: 'feed',
+        bare_id: -3,
+        bg_color: 'rgba(4, 5, 6, 0.3)',
+      },
+      { id: 'FEED:7', name: 'Regular', type: 'feed', bare_id: 7 },
+    ],
+  };
+  stubFetch([{ text: JSON.stringify(tree) }, { text: JSON.stringify({ counters: [] }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const { specialMeta } = await endpoints.getFeedTree(backend);
+
+  assert.deepEqual(specialMeta, {
+    '-3': { name: 'Fresh articles', bg_color: 'rgba(4, 5, 6, 0.3)' },
+  });
+});
+
 test('getHeadlines maps legacy rows and derives read state from `unread`', async () => {
   installGlobals();
   const payload = {

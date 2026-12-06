@@ -550,7 +550,7 @@ const sanitizedContent = computed(() =>
   gap: 4px;
 }
 
-.article-header h1 {
+.article-view .article-header h1 {
   flex: 1;
   margin: 0;
   color: rgb(var(--v-theme-on-background));
@@ -559,12 +559,12 @@ const sanitizedContent = computed(() =>
   line-height: 1.28;
 }
 
-.article-header h1 a {
+.article-view .article-header h1 a {
   color: inherit;
   text-decoration: none;
 }
 
-.article-header h1 a:hover {
+.article-view .article-header h1 a:hover {
   text-decoration: underline;
 }
 

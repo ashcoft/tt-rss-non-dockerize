@@ -34,6 +34,8 @@ export const CATEGORY_UNCATEGORIZED = 0;
 export const CATEGORY_SPECIAL = -1;
 export const CATEGORY_LABELS = -2;
 
+const SPECIAL_FEED_IDS = new Set([-4, -3, -1, -2, 0, -6]);
+
 /** Feeds::view hardcodes its page size; `limit` is not honoured. */
 export const HEADLINES_PAGE_SIZE = 30;
 
@@ -437,20 +439,30 @@ export async function getFeedTree(
   const categories: AdaptedCategory[] = [];
   const specialMeta: Record<number, AdaptedSpecialFeedMeta> = {};
 
+  const addSpecialMeta = (feedNode: Record<string, unknown>) => {
+    const id = asNumber(feedNode.bare_id, Number.NaN);
+    if (!Number.isFinite(id) || !SPECIAL_FEED_IDS.has(id)) return;
+    specialMeta[id] = {
+      name: asString(feedNode.name),
+      bg_color: asString(feedNode.bg_color),
+    };
+  };
+
   for (const raw of rootItems) {
     const node = expectObject(raw, 'Pref_Feeds/getfeedtree.node');
+
+    // With categories disabled the virtual feeds sit directly in the root.
+    if (isFeedNode(node)) {
+      addSpecialMeta(node);
+      continue;
+    }
+
     if (asNumber(node.bare_id, Number.NaN) !== CATEGORY_SPECIAL) continue;
 
     const items = Array.isArray(node.items) ? node.items : [];
     for (const child of items) {
       const feedNode = expectObject(child, 'Pref_Feeds/getfeedtree.special');
-      if (!isFeedNode(feedNode)) continue;
-      const id = asNumber(feedNode.bare_id, Number.NaN);
-      if (!Number.isFinite(id)) continue;
-      specialMeta[id] = {
-        name: asString(feedNode.name),
-        bg_color: asString(feedNode.bg_color),
-      };
+      if (isFeedNode(feedNode)) addSpecialMeta(feedNode);
     }
   }
 

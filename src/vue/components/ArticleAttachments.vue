@@ -42,7 +42,10 @@ defineProps<{
 
 <style scoped>
 .article-attachments {
-  padding: 0 16px;
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 0 clamp(14px, 3vw, 24px);
 }
 
 .article-attachments h3 {
