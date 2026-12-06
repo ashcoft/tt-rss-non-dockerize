@@ -95,7 +95,7 @@
       <div>
         A newer release <strong>{{ info.changeset.id }}</strong> is available.
       </div>
-      <pre v-if="info.latest_release?.body" class="release-notes">{{ info.latest_release.body }}</pre>
+      <pre v-if="releaseNotes" class="release-notes">{{ releaseNotes }}</pre>
       <div class="d-flex align-center flex-wrap ga-2 mt-3">
         <v-btn size="small" color="primary" variant="flat" @click="confirmOpen = true">
           Update now
@@ -284,6 +284,16 @@ const publishedLabel = computed(() => {
   if (!raw) return '';
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
+});
+
+/** Cumulative notes for every release newer than the running version. */
+const releaseNotes = computed(() => {
+  const notes = (info.value?.releases ?? [])
+    .map(release => release.body.trim())
+    .filter(body => body !== '')
+    .join('\n\n');
+
+  return notes || info.value?.latest_release?.body || '';
 });
 
 const versionParts = (version: string): number[] | null => {
