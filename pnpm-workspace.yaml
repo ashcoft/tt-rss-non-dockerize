@@ -15,9 +15,9 @@ overrides:
   # GHSA-ghv9-86vm-4v8m (CVE-2026-137199): cross-spawn only escaped arguments
   # for npm cmd-shims in node_modules/.bin, so any other .cmd/.bat on Windows
   # could be broken out of with a crafted argument (and `%VAR%`/`!VAR!`
-  # expansion had holes). 7.1.0 is the first patched 7.x; both dependents
-  # (eslint, execa via semantic-release) accept it.
-  cross-spawn@>=7.0.0 <7.1.0: '7.1.0'
+  # expansion had holes). 7.1.1 also fixes the follow-up command-injection
+  # advisory; both dependents (eslint, execa via semantic-release) accept it.
+  cross-spawn@>=7.0.0 <7.1.1: '7.1.1'
   esbuild@>=0 <0.28.1: '0.28.1'
   # GHSA-g3hv-75wg-m249: globparts amplification in firstPhasePreProcess().
   # Every dependent (eslint, @eslint/config-array, typescript-estree) asks for
