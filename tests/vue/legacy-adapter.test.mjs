@@ -1912,7 +1912,7 @@ test('checkForUpdates maps the current version, release and plugin names', async
   assert.ok(!calls[0].body.includes('force=1'));
 });
 
-test('checkForUpdates falls back to the latest release when the backend has no list', async () => {
+test('checkForUpdates falls back to the latest release when the release list is empty', async () => {
   installGlobals();
   const payload = {
     current_version: '1.6.5',
@@ -1922,6 +1922,7 @@ test('checkForUpdates falls back to the latest release when the backend has no l
       published_at: '2026-11-24T10:00:00Z',
       body: '## 1.6.6',
     },
+    releases: [],
     plugins: [],
     checked_at: 1795517700,
   };

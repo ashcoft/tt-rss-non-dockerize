@@ -2455,10 +2455,9 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
   const parseRelease = (value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const release = value as Record<string, unknown>;
-    const tag = asString(release.tag_name);
-    if (tag === '') return null;
+    if (typeof release.tag_name !== 'string' || release.tag_name === '') return null;
     return {
-      tag_name: tag,
+      tag_name: release.tag_name,
       html_url: typeof release.html_url === 'string' ? release.html_url : '',
       published_at: typeof release.published_at === 'string' ? release.published_at : '',
       body: typeof release.body === 'string' ? release.body : '',
@@ -2466,10 +2465,13 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
   };
 
   const latestRelease = parseRelease(body.latest_release);
-  const releases = Array.isArray(body.releases)
+  const parsedReleases = Array.isArray(body.releases)
     ? body.releases
         .map(parseRelease)
         .filter((release): release is NonNullable<typeof release> => release !== null)
+    : [];
+  const releases = parsedReleases.length > 0
+    ? parsedReleases
     : latestRelease
       ? [latestRelease]
       : [];

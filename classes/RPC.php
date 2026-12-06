@@ -2,6 +2,7 @@
 class RPC extends Handler_Protected {
 
 	private const RELEASES_BASE_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
+	private const RELEASES_LATEST_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases/latest';
 	private const RELEASE_CHECK_TTL = 3600;
 
 	/*function csrf_ignore(string $method): bool {
@@ -333,8 +334,8 @@ class RPC extends Handler_Protected {
                         // invisible until the TTL expires.
                         $force = !empty($_REQUEST['force']);
 
+                        $release = self::_get_latest_release($force);
                         $releases = self::_get_stable_releases($force);
-                        $release = $releases[0] ?? null;
 
                         if ($release !== null) {
                                 $rv['latest_release'] = $release;
@@ -624,10 +625,52 @@ class RPC extends Handler_Protected {
         }
 
         /**
+         * Latest published release, cached for an hour. Uses GitHub's
+         * `/releases/latest` endpoint, which is authoritative for `make_latest`
+         * and does not depend on the list endpoint's ordering.
+         *
          * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
          */
         private static function _get_latest_release(bool $force = false): ?array {
-                return self::_get_stable_releases($force)[0] ?? null;
+                $cache_file = 'latest_release_stable.json';
+
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                $release = null;
+                $cached = $force ? null : $cache->get($cache_file);
+
+                if ($cached !== null) {
+                        $mtime = $cache->get_mtime($cache_file);
+
+                        if ($mtime !== false && $mtime > time() - self::RELEASE_CHECK_TTL)
+                                $release = json_decode($cached, true);
+                }
+
+                if (is_array($release) === false) {
+                        $release = self::_fetch_latest_stable_release();
+
+                        if (is_array($release) === true)
+                                $cache->put($cache_file, json_encode($release));
+                }
+
+                return is_array($release) ? $release : null;
+        }
+
+        /**
+         * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
+         */
+        private static function _fetch_latest_stable_release(): ?array {
+                $content = UrlHelper::fetch([
+                        'url' => self::RELEASES_LATEST_URL,
+                        'useragent' => Config::get_user_agent(),
+                        'http_accept' => 'application/vnd.github+json',
+                        'timeout' => 10,
+                ]);
+
+                $release = $content !== false ? json_decode($content, true) : null;
+
+                return is_array($release) ? self::_normalize_release($release) : null;
         }
 
         /**
@@ -639,6 +682,7 @@ class RPC extends Handler_Protected {
          */
         private static function _fetch_stable_releases(): ?array {
                 $normalized = [];
+                $seen = [];
                 $page = 1;
 
                 while (true) {
@@ -678,8 +722,18 @@ class RPC extends Handler_Protected {
 
                                 $normalized_release = self::_normalize_release($release);
 
-                                if ($normalized_release !== null)
-                                        $normalized[] = $normalized_release;
+                                if ($normalized_release === null)
+                                        continue;
+
+                                // A release published between page requests shifts the
+                                // offsets, so the same tag can appear on two pages.
+                                $tag = $normalized_release['tag_name'];
+
+                                if (isset($seen[$tag]))
+                                        continue;
+
+                                $seen[$tag] = true;
+                                $normalized[] = $normalized_release;
                         }
 
                         if (count($releases) < 100)
