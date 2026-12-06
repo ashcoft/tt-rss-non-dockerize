@@ -33,7 +33,6 @@
              with the feeds so it never takes part in selection or counters. -->
         <v-list-item
           title="Browse new feed"
-          value="browse-new-feed"
           @click="emit('browse-new-feed')"
         >
           <template #prepend>

@@ -306,7 +306,9 @@ export const useFeedsStore = defineStore('feeds', () => {
           return { ok: false, feeds: response.content.feeds, code: response.content.code, message: '' };
         }
         await loadFeeds();
-        return { ok: true, feeds: [], code: response.content.code, message: '' };
+        // The feed was added, but the tree refresh may have failed. Surface it
+        // instead of closing the dialog as if everything succeeded.
+        return { ok: true, feeds: [], code: response.content.code, message: error.value ?? '' };
       }
       error.value = response.error ?? 'Failed to add feed';
       return { ok: false, feeds: [], code: -1, message: error.value };

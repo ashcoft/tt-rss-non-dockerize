@@ -17,7 +17,7 @@
     <v-btn
       color="primary"
       :loading="loading"
-      :disabled="!modelValue"
+      :disabled="!modelValue || loading"
       class="mt-2"
       @click="emit('subscribe')"
     >

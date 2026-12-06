@@ -25,7 +25,8 @@
           persistent-hint
           clearable
           class="mt-2"
-          @keyup.enter="source === 'podcast' ? searchPodcasts() : subscribe()"
+          @click:clear="input = ''"
+          @keyup.enter="handleEnter"
         />
 
         <!-- RSSHub routes are paths, so the instance they belong to is part of
@@ -48,7 +49,7 @@
             variant="tonal"
             prepend-icon="mdi-magnify"
             :loading="searching"
-            :disabled="!input.trim()"
+            :disabled="!input?.trim() || searching"
             class="mt-2"
             @click="searchPodcasts"
           >
@@ -77,7 +78,7 @@
         <p v-if="targetUrl" class="text-caption text-medium-emphasis mt-3 mb-0">
           Feed: <span class="text-mono">{{ targetUrl }}</span>
         </p>
-        <p v-else-if="input.trim()" class="text-caption text-medium-emphasis mt-3 mb-0">
+        <p v-else-if="input?.trim()" class="text-caption text-medium-emphasis mt-3 mb-0">
           That does not look like a {{ selectedSource.title.toLowerCase() }} yet.
         </p>
 
@@ -110,7 +111,7 @@
         <v-btn
           color="primary"
           :loading="busy"
-          :disabled="!targetUrl"
+          :disabled="!targetUrl || busy"
           @click="subscribe()"
         >
           Subscribe
@@ -158,6 +159,10 @@ const chosenFeedUrl = ref<string | null>(null);
 const podcastResults = ref<Array<{ url: string; title: string }>>([]);
 const podcastFeed = ref<string | null>(null);
 
+/** Invalidates in-flight requests when the dialog closes or the view changes. */
+let subscribeSeq = 0;
+let searchSeq = 0;
+
 const selectedSource = computed<FeedSource>(
   () => FEED_SOURCES.find(entry => entry.id === source.value) ?? FEED_SOURCES[0]
 );
@@ -183,10 +188,16 @@ const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') =>
 };
 
 const reset = () => {
+  // A request that finishes after this point must not touch the new session.
+  subscribeSeq++;
+  searchSeq++;
+
   source.value = 'url';
   input.value = '';
   categoryId.value = 0;
   message.value = '';
+  busy.value = false;
+  searching.value = false;
   searched.value = false;
   podcastResults.value = [];
   podcastFeed.value = null;
@@ -202,6 +213,18 @@ watch(
   }
 );
 
+// A changed URL or source invalidates the previous page's discoveries and
+// podcast results; otherwise the chooser can still subscribe the old feed.
+watch([source, input], () => {
+  searchSeq++;
+  discoveredFeeds.value = [];
+  chosenFeedUrl.value = null;
+  message.value = '';
+  podcastResults.value = [];
+  podcastFeed.value = null;
+  searched.value = false;
+});
+
 // Keep the RSSHub instance across sessions, but never let a blocked store
 // break the dialog.
 watch(rsshubInstance, value => {
@@ -213,12 +236,13 @@ watch(rsshubInstance, value => {
 });
 
 const searchPodcasts = async () => {
-  const term = input.value.trim();
+  const term = input.value?.trim() ?? '';
 
-  if (!term) {
+  if (!term || searching.value) {
     return;
   }
 
+  const seq = ++searchSeq;
   searching.value = true;
   message.value = '';
 
@@ -226,6 +250,8 @@ const searchPodcasts = async () => {
     const response = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=podcast&limit=10`
     );
+
+    if (seq !== searchSeq) return;
 
     if (!response.ok) {
       throw new Error(`search failed with ${response.status}`);
@@ -235,6 +261,8 @@ const searchPodcasts = async () => {
       results?: Array<{ collectionName?: string; feedUrl?: string }>;
     };
 
+    if (seq !== searchSeq) return;
+
     podcastResults.value = (payload.results ?? [])
       .filter(result => typeof result.feedUrl === 'string' && result.feedUrl !== '')
       .map(result => ({
@@ -243,44 +271,80 @@ const searchPodcasts = async () => {
       }));
     podcastFeed.value = podcastResults.value[0]?.url ?? null;
   } catch {
+    if (seq !== searchSeq) return;
     notify('Podcast search failed.', 'error');
     podcastResults.value = [];
     podcastFeed.value = null;
   } finally {
-    searching.value = false;
-    searched.value = true;
+    if (seq === searchSeq) {
+      searching.value = false;
+      searched.value = true;
+    }
+  }
+};
+
+const handleEnter = () => {
+  if (busy.value || searching.value) return;
+
+  if (source.value === 'podcast') {
+    void searchPodcasts();
+  } else {
+    void subscribe();
   }
 };
 
 const subscribe = async (url: string | null = targetUrl.value) => {
-  if (!url) {
+  if (!url || busy.value) {
     return;
   }
 
+  const seq = ++subscribeSeq;
   busy.value = true;
-  const result = await feedsStore.addFeed(url, { categoryId: categoryId.value });
-  busy.value = false;
+  message.value = '';
 
-  if (result.ok) {
-    if (result.code === 0) {
-      notify('You are already subscribed to this feed.', 'info');
+  try {
+    const result = await feedsStore.addFeed(url, { categoryId: categoryId.value });
+
+    // The dialog was closed or reopened, or a newer request took over.
+    if (seq !== subscribeSeq) return;
+
+    if (result.ok) {
+      if (result.message) {
+        notify(result.message, 'error');
+        return;
+      }
+
+      if (result.code === 0) {
+        notify('You are already subscribed to this feed.', 'info');
+        return;
+      }
+
+      emit('update:modelValue', false);
       return;
     }
-    emit('update:modelValue', false);
-    return;
-  }
 
-  if (result.feeds.length > 1) {
-    discoveredFeeds.value = result.feeds;
-    chosenFeedUrl.value = result.feeds[0]?.url ?? null;
-    message.value = '';
-    return;
-  }
+    if (result.feeds.length > 1) {
+      discoveredFeeds.value = result.feeds;
+      chosenFeedUrl.value = result.feeds[0]?.url ?? null;
+      message.value = '';
+      return;
+    }
 
-  notify(subscribeFailure(result.code, feedsStore.error ?? 'Failed to add feed'), 'error');
+    discoveredFeeds.value = [];
+    chosenFeedUrl.value = null;
+    notify(subscribeFailure(result.code, result.message || 'Failed to add feed'), 'error');
+  } catch (err) {
+    if (seq !== subscribeSeq) return;
+    notify(err instanceof Error ? err.message : 'Failed to add feed', 'error');
+  } finally {
+    if (seq === subscribeSeq) {
+      busy.value = false;
+    }
+  }
 };
 
 const subscribeChosen = () => {
-  if (chosenFeedUrl.value) return subscribe(chosenFeedUrl.value);
+  if (busy.value || !chosenFeedUrl.value) return;
+  void subscribe(chosenFeedUrl.value);
 };
 </script>

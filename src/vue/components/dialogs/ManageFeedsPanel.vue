@@ -989,7 +989,9 @@ const subscribe = async (url: string) => {
   busy.value = false;
 
   if (result.ok) {
-    if (result.code === 0) {
+    if (result.message) {
+      notify(result.message, 'error');
+    } else if (result.code === 0) {
       notify('You are already subscribed to this feed.', 'info');
     } else {
       notify(`Subscribed to ${url}`);

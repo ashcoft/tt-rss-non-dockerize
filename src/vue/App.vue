@@ -47,7 +47,7 @@
           @reorder="handleFeedReorder"
           @move-feed="handleFeedMove"
           @category-action="handleCategoryAction"
-          @browse-new-feed="browseNewFeedOpen = true"
+          @browse-new-feed="handleBrowseNewFeed"
         />
       </aside>
       <div
@@ -954,6 +954,11 @@ const handleCategoryAction = async (action: string, categoryId: number) => {
   if (action === 'mark_read') {
     await catchupCurrentFeed(categoryId, true);
   }
+};
+
+/** Open the in-app feed browser from the sidebar. */
+const handleBrowseNewFeed = () => {
+  browseNewFeedOpen.value = true;
 };
 
 // Handlers
