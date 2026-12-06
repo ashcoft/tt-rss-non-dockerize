@@ -321,7 +321,7 @@ class RPC extends Handler_Protected {
                 $rv = [
                         "current_version" => $current_version,
                         "latest_release" => null,
-                        "releases" => [],
+                        'releases' => [],
                         "changeset" => [],
                         "plugins" => [],
                         "checked_at" => time(),
@@ -333,7 +333,7 @@ class RPC extends Handler_Protected {
                         // invisible until the TTL expires.
                         $force = !empty($_REQUEST['force']);
 
-                        $releases = self::_get_stable_releases($force, $current_version);
+                        $releases = self::_get_stable_releases($force);
                         $release = $releases[0] ?? null;
 
                         if ($release !== null) {
@@ -585,7 +585,7 @@ class RPC extends Handler_Protected {
          *
          * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>
          */
-        private static function _get_stable_releases(bool $force, string $current_version): array {
+        private static function _get_stable_releases(bool $force = false): array {
                 $cache_file = 'stable_releases.json';
 
                 $cache = new Cache_Local();
@@ -602,13 +602,22 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($releases) === false) {
-                        $releases = self::_fetch_stable_releases($current_version);
+                        $fetch_started = time();
+                        $fetched = self::_fetch_stable_releases();
 
-                        // Do not cache a failed request: the next check should retry.
-                        if ($releases === null)
+                        if ($fetched === null)
                                 return [];
 
-                        $cache->put($cache_file, json_encode($releases));
+                        $releases = $fetched['releases'];
+
+                        // Cache only complete snapshots, and never let a slower
+                        // request overwrite a newer entry written while it ran.
+                        if ($fetched['complete'] && $releases !== []) {
+                                $mtime = $cache->get_mtime($cache_file);
+
+                                if ($mtime === false || $mtime <= $fetch_started)
+                                        $cache->put($cache_file, json_encode($releases));
+                        }
                 }
 
                 return $releases;
@@ -618,21 +627,21 @@ class RPC extends Handler_Protected {
          * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
          */
         private static function _get_latest_release(bool $force = false): ?array {
-                return self::_get_stable_releases($force, (string) Config::get_version())[0] ?? null;
+                return self::_get_stable_releases($force)[0] ?? null;
         }
 
         /**
-         * Walk the release pages until the running version is reached, so a
-         * server many releases behind still gets a complete changelog.
+         * Walk every release page so the cache is complete regardless of which
+         * version requested it. A partial list is returned for this response but
+         * not cached, and the next check retries.
          *
-         * @return array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>|null
+         * @return array{releases: array<int, array{tag_name: string, html_url: string, published_at: string, body: string}>, complete: bool}|null
          */
-        private static function _fetch_stable_releases(string $current_version): ?array {
+        private static function _fetch_stable_releases(): ?array {
                 $normalized = [];
                 $page = 1;
-                $max_pages = 10;
 
-                while ($page <= $max_pages) {
+                while (true) {
                         $content = UrlHelper::fetch([
                                 'url' => self::RELEASES_URL . '?per_page=100&page=' . $page,
                                 'useragent' => Config::get_user_agent(),
@@ -640,13 +649,25 @@ class RPC extends Handler_Protected {
                                 'timeout' => 10,
                         ]);
 
-                        if ($content === false)
-                                return null;
+                        if ($content === false) {
+                                Logger::log_error(E_USER_WARNING,
+                                        'Failed to fetch stable releases (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
+
+                                return $normalized === []
+                                        ? null
+                                        : ['releases' => $normalized, 'complete' => false];
+                        }
 
                         $releases = json_decode($content, true);
 
-                        if (is_array($releases) === false)
-                                return null;
+                        if (is_array($releases) === false) {
+                                Logger::log_error(E_USER_WARNING,
+                                        'Invalid stable release response (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
+
+                                return $normalized === []
+                                        ? null
+                                        : ['releases' => $normalized, 'complete' => false];
+                        }
 
                         foreach ($releases as $release) {
                                 if (is_array($release) === false)
@@ -657,24 +678,15 @@ class RPC extends Handler_Protected {
 
                                 $normalized_release = self::_normalize_release($release);
 
-                                if ($normalized_release === null)
-                                        continue;
-
-                                $normalized[] = $normalized_release;
-
-                                // Releases are newest first; stop after the running
-                                // version (or the first older release).
-                                if (self::_is_newer_release($normalized_release['tag_name'], $current_version) === false)
-                                        return $normalized;
+                                if ($normalized_release !== null)
+                                        $normalized[] = $normalized_release;
                         }
 
                         if (count($releases) < 100)
-                                break;
+                                return ['releases' => $normalized, 'complete' => true];
 
                         $page++;
                 }
-
-                return $normalized;
         }
 
 	/**

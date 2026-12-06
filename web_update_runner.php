@@ -396,6 +396,8 @@ foreach (glob($root . '/cache/version/latest_release_*.json') ?: [] as $cache_fi
         @unlink($cache_file);
 }
 
+@unlink($root . '/cache/version/stable_releases.json');
+
 stage(85, 'Checking the database schema...');
 
 $schema_output = '';

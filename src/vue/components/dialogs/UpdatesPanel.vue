@@ -534,6 +534,7 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 0.8125rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .plugin-list {
