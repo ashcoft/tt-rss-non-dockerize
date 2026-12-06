@@ -729,7 +729,7 @@ class RPC extends Handler_Protected {
                                 // offsets, so the same tag can appear on two pages.
                                 $tag = $normalized_release['tag_name'];
 
-                                if (isset($seen[$tag]))
+                                if (isset($seen[$tag]) === true)
                                         continue;
 
                                 $seen[$tag] = true;

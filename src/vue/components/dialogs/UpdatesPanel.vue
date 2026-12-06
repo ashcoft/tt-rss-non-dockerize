@@ -296,7 +296,7 @@ const releaseNotes = computed(() => {
 
   if (notes.length > 0) return notes;
 
-  const latest = info.value?.latest_release?.body?.trim();
+  const latest = info.value?.latest_release?.body.trim();
   return latest ? [latest] : [];
 });
 
