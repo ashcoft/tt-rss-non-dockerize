@@ -335,7 +335,13 @@ test('getFeedTree does not duplicate the Special or Labels categories', async ()
         id: 'CAT:-1',
         name: 'Special',
         bare_id: -1,
-        items: [{ id: 'FEED:-1', name: 'Starred', type: 'feed', bare_id: -1 }],
+        items: [{
+          id: 'FEED:-1',
+          name: 'Starred',
+          type: 'feed',
+          bare_id: -1,
+          bg_color: 'rgba(1, 2, 3, 0.3)',
+        }],
       },
       {
         id: 'CAT:-2',
@@ -349,10 +355,13 @@ test('getFeedTree does not duplicate the Special or Labels categories', async ()
   const backend = new LegacyBackend();
   backend.setCsrfToken('t');
 
-  const { feeds, categories } = await endpoints.getFeedTree(backend);
+  const { feeds, categories, specialMeta } = await endpoints.getFeedTree(backend);
 
   assert.deepEqual(feeds, []);
   assert.deepEqual(categories, []);
+  assert.deepEqual(specialMeta, {
+    '-1': { name: 'Starred', bg_color: 'rgba(1, 2, 3, 0.3)' },
+  });
 });
 
 test('getHeadlines maps legacy rows and derives read state from `unread`', async () => {

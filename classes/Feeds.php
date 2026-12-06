@@ -1944,6 +1944,10 @@ class Feeds extends Handler_Protected {
         /**
          * Tint used for feed/category labels in the tree. Mirrors the headline
          * feed pill: favicon average color when available, name hash otherwise.
+         *
+         * @param string $name Feed or category name.
+         * @param string|null $favicon_avg_color Cached favicon average color, or null.
+         * @return string CSS rgba() tint.
          */
         public static function get_bg_color(string $name, ?string $favicon_avg_color = null): string {
                 $has_color = $favicon_avg_color !== null && $favicon_avg_color !== '' && $favicon_avg_color !== 'fail';

@@ -226,6 +226,7 @@ class ApiClient {
       categories: endpoints.AdaptedCategory[];
       special: Record<number, number>;
       specialAux: Record<number, number>;
+      specialMeta: Record<number, endpoints.AdaptedSpecialFeedMeta>;
       runtime: endpoints.AdaptedRuntimeInfo | null;
     }>
   > {
@@ -234,6 +235,7 @@ class ApiClient {
       categories: [],
       special: {},
       specialAux: {},
+      specialMeta: {},
       runtime: null,
     });
   }

@@ -11,8 +11,10 @@ const { colorForName, tintForName, resolveBgColor } = loadTsModule(
 );
 
 test('colorForName is deterministic and stable for feed names', () => {
+  assert.equal(colorForName('Fresh articles'), '#f36b14');
+  assert.equal(colorForName('All articles'), '#1e8fe7');
+  assert.equal(colorForName('News'), '#1534f2');
   assert.equal(colorForName('Fresh articles'), colorForName('Fresh articles'));
-  assert.match(colorForName('Fresh articles'), /^#[0-9a-f]{6}$/);
 });
 
 test('colorForName matches PHP byte hashing for non-ASCII names', () => {

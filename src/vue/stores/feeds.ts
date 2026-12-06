@@ -20,6 +20,11 @@ export interface Feed {
   error: string;
 }
 
+export interface SpecialFeedMeta {
+  name: string;
+  bg_color: string;
+}
+
 export interface Category {
   id: number;
   title: string;
@@ -82,6 +87,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   const specialCounters = ref<Record<number, number>>({});
   /** Total counts for starred/published/archived when nothing is unread. */
   const specialAuxCounters = ref<Record<number, number>>({});
+  /** Localized names and tints for the virtual feeds. */
+  const specialMeta = ref<Record<number, SpecialFeedMeta>>({});
   /** Legacy _DEFAULT_VIEW_MODE from init-params. */
   const defaultViewMode = ref('adaptive');
   /** Legacy _DEFAULT_VIEW_ORDER_BY from init-params. */
@@ -163,6 +170,7 @@ export const useFeedsStore = defineStore('feeds', () => {
         categories.value = response.content.categories;
         specialCounters.value = response.content.special ?? {};
         specialAuxCounters.value = response.content.specialAux ?? {};
+        specialMeta.value = response.content.specialMeta ?? {};
 
         const runtime = response.content.runtime;
         if (runtime) {
@@ -781,6 +789,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     iconsUrl,
     specialCounters,
     specialAuxCounters,
+    specialMeta,
     defaultViewMode,
     defaultViewOrderBy,
     hotkeyPrefixes,

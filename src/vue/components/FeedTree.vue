@@ -372,6 +372,8 @@ interface Props {
   specialCounters?: Record<number, number>;
   /** Total counts for starred/published/archived when they have no unread. */
   specialAuxCounters?: Record<number, number>;
+  /** Localized names and tints for the virtual feeds, keyed by feed id. */
+  specialMeta?: Record<number, { name: string; bg_color: string }>;
   /** HIDE_READ_SHOWS_SPECIAL: keep virtual feeds visible while hiding read ones. */
   hideReadShowsSpecial?: boolean;
   /** FEEDS_SORT_BY_UNREAD: order feeds by their unread count. */
@@ -390,6 +392,7 @@ const props = withDefaults(defineProps<Props>(), {
   iconsUrl: '/public.php',
   specialCounters: () => ({}),
   specialAuxCounters: () => ({}),
+  specialMeta: () => ({}),
   hideReadShowsSpecial: true,
   sortByUnread: false,
   loadingFeedId: null,
@@ -499,12 +502,18 @@ const SPECIAL_FEEDS = [
  * one always stays so the selection is not lost.
  */
 const specialFeeds = computed(() => {
-  return SPECIAL_FEEDS.map(feed => ({
-    ...feed,
-    unread: props.specialCounters[feed.id] ?? 0,
-    aux: props.specialAuxCounters[feed.id] ?? 0,
-    bg_color: tintForName(feed.name),
-  })).filter(feed => {
+  return SPECIAL_FEEDS.map(feed => {
+    const meta = props.specialMeta[feed.id];
+    const name = meta?.name || feed.name;
+
+    return {
+      ...feed,
+      name,
+      unread: props.specialCounters[feed.id] ?? 0,
+      aux: props.specialAuxCounters[feed.id] ?? 0,
+      bg_color: meta?.bg_color || tintForName(name),
+    };
+  }).filter(feed => {
     if (!props.hideRead || props.hideReadShowsSpecial) return true;
     return feed.unread > 0 || feed.id === props.activeFeedId;
   });

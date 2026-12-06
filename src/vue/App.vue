@@ -38,6 +38,7 @@
           :icons-url="feedsStore.iconsUrl"
           :special-counters="feedsStore.specialCounters"
           :special-aux-counters="feedsStore.specialAuxCounters"
+          :special-meta="feedsStore.specialMeta"
           :hide-read-shows-special="feedsStore.hideReadShowsSpecial"
           :sort-by-unread="feedsStore.feedsSortByUnread"
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
