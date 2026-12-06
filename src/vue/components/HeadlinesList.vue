@@ -30,6 +30,12 @@
 
     <div v-else-if="headlines.length === 0" class="headlines-empty">
       <p>No headlines to display</p>
+      <a
+        v-if="!hasMore && !loading && !firstIdChanged"
+        href="#"
+        class="headlines-end-next-unread"
+        @click.prevent="emit('next-unread')"
+      >Click to open next unread feed.</a>
     </div>
 
     <div v-else>
@@ -1053,8 +1059,7 @@ const nextUnreadReady = () => {
     props.hasMore ||
     props.loading ||
     props.loadingMore ||
-    props.firstIdChanged ||
-    props.headlines.length === 0
+    props.firstIdChanged
   ) {
     return false;
   }
@@ -1313,6 +1318,15 @@ const sanitizePreview = (headline: Headline): string => {
   gap: 1rem;
   color: rgba(var(--v-theme-on-background), 0.55);
   font-size: 0.875rem;
+}
+
+.headlines-empty .headlines-end-next-unread {
+  color: rgb(var(--v-theme-primary));
+  text-decoration: none;
+}
+
+.headlines-empty .headlines-end-next-unread:hover {
+  text-decoration: underline;
 }
 
 .headlines-list-content {
