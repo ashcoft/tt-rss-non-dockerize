@@ -81,6 +81,7 @@
         v-for="category in visibleCategories"
         :key="'cat-' + category.id"
         :value="'cat-' + category.id"
+        class="category-group"
       >
         <template #activator="{ props }">
           <!-- The category row selects the category on every screen size; the
@@ -194,7 +195,7 @@
               alt=""
               @error="iconFailed.add(feed.id)"
             />
-            <v-icon v-else size="16">mdi-rss</v-icon>
+            <v-icon v-else size="16" class="feed-icon-fallback">mdi-rss</v-icon>
           </template>
           <template #append>
             <v-progress-circular
@@ -308,7 +309,7 @@
               alt=""
               @error="iconFailed.add(feed.id)"
             />
-            <v-icon v-else size="16">mdi-rss</v-icon>
+            <v-icon v-else size="16" class="feed-icon-fallback">mdi-rss</v-icon>
           </template>
           <template #append>
             <v-progress-circular
@@ -684,6 +685,9 @@ const handleSelect = (index: string) => {
   background: transparent;
   padding: 2px 0;
   scrollbar-width: thin;
+  /* Keep a consistent gap between the prepend icon and the label. Vuetify
+     otherwise leaves no gap for <img> icons and 32px for <v-icon>. */
+  --v-list-prepend-gap: 12px;
 }
 
 .feed-list :deep(.v-list-item) {
@@ -692,7 +696,12 @@ const handleSelect = (index: string) => {
   padding: 0 8px;
   border-radius: 6px;
   font-size: 0.875rem;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+/* Feed rows sit one level in so their icon lines up under the folder icon. */
+.feed-list :deep(.category-group .v-list-group__items > .v-list-item) {
+  padding-inline-start: 30px;
 }
 
 .feed-list :deep(.v-list-item-title) {
@@ -701,7 +710,12 @@ const handleSelect = (index: string) => {
 }
 
 .feed-list :deep(.v-list-item:hover) {
-  background: rgba(var(--v-theme-on-background), 0.055);
+  background: rgba(var(--v-theme-on-background), 0.065);
+}
+
+.feed-list :deep(.v-list-item:focus-visible) {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
 }
 
 .feed-name {
@@ -722,6 +736,11 @@ const handleSelect = (index: string) => {
 .category-icon {
   margin-left: 2px;
   opacity: 0.55;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.feed-list :deep(.v-list-item:hover) .category-icon {
+  opacity: 0.8;
 }
 
 .feed-list :deep(.v-list-group__header) {
@@ -743,8 +762,13 @@ const handleSelect = (index: string) => {
 }
 
 .feed-list :deep(.v-list-item__prepend > .v-icon) {
-  font-size: 18px;
+  font-size: 16px;
   opacity: 0.75;
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.feed-list :deep(.v-list-item:hover) .v-list-item__prepend > .v-icon {
+  transform: scale(1.06);
 }
 
 /* The category +/- button sits where the legacy tree put its glyph. */
@@ -752,6 +776,19 @@ const handleSelect = (index: string) => {
   width: 20px;
   height: 20px;
   opacity: 0.75;
+  transition: opacity 0.18s ease;
+}
+
+.category-toggle :deep(.v-icon) {
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.category-toggle:hover {
+  opacity: 1;
+}
+
+.category-toggle:hover :deep(.v-icon) {
+  transform: scale(1.1);
 }
 
 /* The +/- prepend glyph replaces Vuetify's chevron, as in the legacy tree. */
@@ -769,6 +806,11 @@ const handleSelect = (index: string) => {
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.feed-list :deep(.v-list-item:hover) .counter {
+  transform: scale(1.04);
 }
 
 .feed-list :deep(.v-list-item--active) .counter {
@@ -781,7 +823,7 @@ const handleSelect = (index: string) => {
   display: inline-flex;
   align-items: center;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity 0.16s ease;
 }
 
 .feed-list :deep(.v-list-item:hover .feed-actions),
@@ -797,20 +839,73 @@ const handleSelect = (index: string) => {
 .label-indicator {
   width: 8px;
   height: 8px;
-  margin-right: 0.5rem;
+  /* Centre the dot in the same 16px column the group icons occupy. */
+  margin-inline: 4px;
   border-radius: 50%;
 }
 
-.feed-icon {
+.feed-icon,
+.feed-icon-fallback {
   width: 16px;
   height: 16px;
   border-radius: 4px;
   object-fit: contain;
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1), opacity 0.18s ease;
+}
+
+.feed-list :deep(.v-list-item:hover) .feed-icon,
+.feed-list :deep(.v-list-item:hover) .feed-icon-fallback {
+  transform: scale(1.08);
+}
+
+/* Rows fade and lift a touch while their group expands or collapses. */
+.feed-list :deep(.expand-transition-enter-active .v-list-item),
+.feed-list :deep(.expand-transition-leave-active .v-list-item) {
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.feed-list :deep(.expand-transition-enter-from .v-list-item),
+.feed-list :deep(.expand-transition-leave-to .v-list-item) {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 @media (max-width: 900px) {
   .feed-actions {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Vuetify animates the group wrapper height; stop it for reduced motion. */
+  .feed-list :deep(.v-list-group__items) {
+    transition: none !important;
+  }
+
+  .feed-list :deep(.v-list-item),
+  .feed-list :deep(.v-list-item__prepend > .v-icon),
+  .category-toggle,
+  .category-toggle :deep(.v-icon),
+  .category-icon,
+  .counter,
+  .feed-icon,
+  .feed-icon-fallback,
+  .feed-actions {
+    transition-duration: 0.01ms !important;
+  }
+
+  .feed-list :deep(.v-list-item:hover) .feed-icon,
+  .feed-list :deep(.v-list-item:hover) .feed-icon-fallback,
+  .feed-list :deep(.v-list-item:hover) .counter,
+  .feed-list :deep(.v-list-item:hover) .v-list-item__prepend > .v-icon,
+  .category-toggle:hover :deep(.v-icon) {
+    transform: none;
+  }
+
+  .feed-list :deep(.expand-transition-enter-from .v-list-item),
+  .feed-list :deep(.expand-transition-leave-to .v-list-item) {
+    opacity: 1;
+    transform: none;
   }
 }
 </style>
