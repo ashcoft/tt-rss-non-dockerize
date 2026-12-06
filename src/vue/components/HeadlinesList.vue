@@ -1421,7 +1421,11 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: center;
   gap: 4px;
   margin-left: 0;
+  padding: 1px 6px;
   overflow: hidden;
+  border-radius: 4px;
+  /* Fallback for feeds without a backend tint; inline feed_bg_color wins. */
+  background-color: rgba(var(--v-theme-on-background), 0.06);
   color: inherit;
   text-decoration: none;
   text-overflow: ellipsis;

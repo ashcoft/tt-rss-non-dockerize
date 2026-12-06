@@ -34,6 +34,8 @@ export const CATEGORY_UNCATEGORIZED = 0;
 export const CATEGORY_SPECIAL = -1;
 export const CATEGORY_LABELS = -2;
 
+const SPECIAL_FEED_IDS = new Set([-4, -3, -1, -2, 0, -6]);
+
 /** Feeds::view hardcodes its page size; `limit` is not honoured. */
 export const HEADLINES_PAGE_SIZE = 30;
 
@@ -48,6 +50,8 @@ export interface AdaptedFeed {
   has_icon: boolean;
   /** Absolute icon URL from getfeedtree, or "". */
   icon: string;
+  /** Tint used behind the feed name in the tree. */
+  bg_color: string;
   /** The feed's last update error, or "". */
   error: string;
   /** The feed's last update time as the backend formatted it. */
@@ -59,6 +63,13 @@ export interface AdaptedCategory {
   title: string;
   unread: number;
   parent_id: number | null;
+  /** Tint used behind the category name in the tree. */
+  bg_color: string;
+}
+
+export interface AdaptedSpecialFeedMeta {
+  name: string;
+  bg_color: string;
 }
 
 export interface AdaptedEnclosure {
@@ -336,6 +347,7 @@ function adaptTreeNode(
     site_url: '',
     has_icon: asString(node.icon) !== '',
     icon: asString(node.icon),
+    bg_color: asString(node.bg_color),
     error: asString(node.error),
     updated: asString(node.updated),
   };
@@ -386,6 +398,7 @@ function collectTree(
         title: asString(node.name),
         unread: counters.categories.get(categoryId) ?? 0,
         parent_id: node.parent_id === undefined ? null : asNumber(node.parent_id, 0),
+        bg_color: asString(node.bg_color),
       });
     }
 
@@ -409,6 +422,8 @@ export async function getFeedTree(
   categories: AdaptedCategory[];
   special: Record<number, number>;
   specialAux: Record<number, number>;
+  /** Localized names and tints for the virtual feeds. */
+  specialMeta: Record<number, AdaptedSpecialFeedMeta>;
   /** Daemon/log health piggybacked on the counters request. */
   runtime: AdaptedRuntimeInfo | null;
 }> {
@@ -422,6 +437,34 @@ export async function getFeedTree(
 
   const feeds: AdaptedFeed[] = [];
   const categories: AdaptedCategory[] = [];
+  const specialMeta = new Map<number, AdaptedSpecialFeedMeta>();
+
+  const addSpecialMeta = (feedNode: Record<string, unknown>) => {
+    const id = asNumber(feedNode.bare_id, Number.NaN);
+    if (!Number.isFinite(id) || !SPECIAL_FEED_IDS.has(id)) return;
+    specialMeta.set(id, {
+      name: asString(feedNode.name),
+      bg_color: asString(feedNode.bg_color),
+    });
+  };
+
+  for (const raw of rootItems) {
+    const node = expectObject(raw, 'Pref_Feeds/getfeedtree.node');
+
+    // With categories disabled the virtual feeds sit directly in the root.
+    if (isFeedNode(node)) {
+      addSpecialMeta(node);
+      continue;
+    }
+
+    if (asNumber(node.bare_id, Number.NaN) !== CATEGORY_SPECIAL) continue;
+
+    const items = Array.isArray(node.items) ? node.items : [];
+    for (const child of items) {
+      const feedNode = expectObject(child, 'Pref_Feeds/getfeedtree.special');
+      if (isFeedNode(feedNode)) addSpecialMeta(feedNode);
+    }
+  }
 
   collectTree(rootItems, null, counters, feeds, categories);
 
@@ -430,6 +473,7 @@ export async function getFeedTree(
     categories,
     special: specialCounters(counters),
     specialAux: specialAuxCounters(counters),
+    specialMeta: Object.fromEntries(specialMeta) as Record<number, AdaptedSpecialFeedMeta>,
     runtime: counters.runtime,
   };
 }

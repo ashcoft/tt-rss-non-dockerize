@@ -16,6 +16,7 @@ import { defineComponent, h, nextTick } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
 import { createTestRenderer } from './helpers/test-renderer.mjs';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -32,6 +33,14 @@ function compileComponent(relativePath) {
     // Gesture wiring is not exercised by the render test.
     if (id.includes('useLongPressContextMenu')) {
       return { useLongPressContextMenu: () => {} };
+    }
+    if (id.includes('utils/feedColors')) {
+      return loadTsModule(
+        fileURLToPath(new URL('../../src/vue/utils/feedColors.ts', import.meta.url)),
+        (dependency) => {
+          throw new Error(`Unexpected module: ${dependency}`);
+        },
+      );
     }
     return require(id);
   };

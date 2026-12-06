@@ -331,6 +331,7 @@ const sanitizedContent = computed(() =>
           <a
             v-if="feedSiteUrl"
             class="feed"
+            :style="{ backgroundColor: article.feed_bg_color || undefined }"
             :href="feedSiteUrl"
             target="_blank"
             rel="noopener noreferrer"
@@ -347,7 +348,7 @@ const sanitizedContent = computed(() =>
             <v-icon v-else size="14">mdi-rss</v-icon>
             <span>{{ article.feed_title }}</span>
           </a>
-          <span v-else class="feed">
+          <span v-else class="feed" :style="{ backgroundColor: article.feed_bg_color || undefined }">
             <img
               v-if="showFeedIcon"
               :src="feedIconUrl"
@@ -538,7 +539,7 @@ const sanitizedContent = computed(() =>
   position: sticky;
   z-index: 1;
   top: 0;
-  padding: 8px 12px 10px;
+  padding: 12px clamp(12px, 3vw, 24px);
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   background: rgb(var(--v-theme-surface));
 }
@@ -549,21 +550,21 @@ const sanitizedContent = computed(() =>
   gap: 4px;
 }
 
-.article-header h1 {
+.article-view .article-header h1 {
   flex: 1;
   margin: 0;
   color: rgb(var(--v-theme-on-background));
-  font-size: 1.3rem;
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+  font-weight: 650;
+  line-height: 1.28;
 }
 
-.article-header h1 a {
+.article-view .article-header h1 a {
   color: inherit;
   text-decoration: none;
 }
 
-.article-header h1 a:hover {
+.article-view .article-header h1 a:hover {
   text-decoration: underline;
 }
 
@@ -580,11 +581,13 @@ const sanitizedContent = computed(() =>
 .article-meta .feed {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border: 1px solid rgba(var(--v-theme-on-background), 0.12);
+  gap: 5px;
+  padding: 2px 9px;
+  border: 0;
   border-radius: 99px;
+  background: rgba(var(--v-theme-on-background), 0.06);
   color: rgb(var(--v-theme-on-background));
+  font-weight: 500;
 }
 
 .article-meta .feed-icon {
@@ -603,10 +606,13 @@ const sanitizedContent = computed(() =>
 }
 
 .article-body {
-  padding: 12px 16px;
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 18px clamp(14px, 3vw, 24px) 28px;
   color: rgb(var(--v-theme-on-background));
-  font-size: 0.95rem;
-  line-height: 1.55;
+  font-size: clamp(0.95rem, 1.15vw, 1.02rem);
+  line-height: 1.62;
   overflow-wrap: break-word;
   cursor: pointer;
 }
@@ -647,7 +653,10 @@ const sanitizedContent = computed(() =>
 }
 
 .article-tools {
-  padding: 6px 16px 10px;
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 8px clamp(14px, 3vw, 24px) 12px;
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
 }
 
@@ -689,7 +698,10 @@ const sanitizedContent = computed(() =>
 }
 
 .article-footer {
-  padding: 12px 16px;
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 12px clamp(14px, 3vw, 24px);
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
 }
 
