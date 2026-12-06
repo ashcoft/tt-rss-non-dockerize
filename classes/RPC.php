@@ -1,7 +1,7 @@
 <?php
 class RPC extends Handler_Protected {
 
-	private const RELEASES_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
+	private const RELEASES_BASE_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
 	private const RELEASE_CHECK_TTL = 3600;
 
 	/*function csrf_ignore(string $method): bool {
@@ -643,7 +643,7 @@ class RPC extends Handler_Protected {
 
                 while (true) {
                         $content = UrlHelper::fetch([
-                                'url' => self::RELEASES_URL . '?per_page=100&page=' . $page,
+                                'url' => self::RELEASES_BASE_URL . '?per_page=100&page=' . $page,
                                 'useragent' => Config::get_user_agent(),
                                 'http_accept' => 'application/vnd.github+json',
                                 'timeout' => 10,
