@@ -2459,8 +2459,8 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
     if (tag === '') return null;
     return {
       tag_name: tag,
-      html_url: asString(release.html_url),
-      published_at: asString(release.published_at),
+      html_url: typeof release.html_url === 'string' ? release.html_url : '',
+      published_at: typeof release.published_at === 'string' ? release.published_at : '',
       body: typeof release.body === 'string' ? release.body : '',
     };
   };
