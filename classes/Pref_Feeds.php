@@ -245,6 +245,7 @@ class Pref_Feeds extends Handler_Protected {
 				'bare_id' => 0,
 				'auxcounter' => -1,
 				'name' => __('Uncategorized'),
+				'bg_color' => Feeds::get_bg_color(__('Uncategorized')),
 				'items' => [],
 				'type' => 'category',
 				'checkbox' => false,
@@ -254,7 +255,7 @@ class Pref_Feeds extends Handler_Protected {
 
 			$feeds_obj = ORM::for_table('ttrss_feeds')
 				->table_alias('f')
-				->select_many('id', 'title', 'last_error', 'update_interval')
+				->select_many('id', 'title', 'last_error', 'update_interval', 'favicon_avg_color')
 				->select_expr('SUBSTRING_FOR_DATE(last_updated,1,19)', 'last_updated')
 				->left_outer_join('ttrss_user_entries', [ 'ue.feed_id', '=', 'f.id'], 'ue')
 				->select_expr('COUNT(ue.int_id) AS num_articles')
@@ -274,6 +275,7 @@ class Pref_Feeds extends Handler_Protected {
 					'bare_id' => (int) $feed->id,
 					'auxcounter' => -1,
 					'name' => $feed->title,
+					'bg_color' => Feeds::get_bg_color($feed->title, $feed->favicon_avg_color ?? null),
 					'checkbox' => false,
 					'error' => $feed->last_error,
 					'icon' => Feeds::_get_icon($feed->id),
@@ -298,7 +300,7 @@ class Pref_Feeds extends Handler_Protected {
 		} else { // cats not enabled
 			$feeds_obj = ORM::for_table('ttrss_feeds')
 				->table_alias('f')
-				->select_many('id', 'title', 'last_error', 'update_interval')
+				->select_many('id', 'title', 'last_error', 'update_interval', 'favicon_avg_color')
 				->select_expr('SUBSTRING_FOR_DATE(last_updated,1,19)', 'last_updated')
 				->left_outer_join('ttrss_user_entries', [ 'ue.feed_id', '=', 'f.id'], 'ue')
 				->select_expr('COUNT(ue.int_id) AS num_articles')
@@ -317,6 +319,7 @@ class Pref_Feeds extends Handler_Protected {
 					'bare_id' => (int) $feed->id,
 					'auxcounter' => -1,
 					'name' => $feed->title,
+					'bg_color' => Feeds::get_bg_color($feed->title, $feed->favicon_avg_color ?? null),
 					'checkbox' => false,
 					'error' => $feed->last_error,
 					'icon' => Feeds::_get_icon($feed->id),

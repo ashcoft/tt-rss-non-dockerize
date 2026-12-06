@@ -15,6 +15,11 @@ test('colorForName is deterministic and stable for feed names', () => {
   assert.match(colorForName('Fresh articles'), /^#[0-9a-f]{6}$/);
 });
 
+test('colorForName matches PHP byte hashing for non-ASCII names', () => {
+  // PHP sums UTF-8 bytes: C + a + f + (é = 0xC3 + 0xA9) = 630, 630 % 15 = 0.
+  assert.equal(colorForName('Café'), '#1cd7d7');
+});
+
 test('tintForName produces the same translucent tint used by articles', () => {
   assert.match(tintForName('Fresh articles'), /^rgba\(\d+, \d+, \d+, 0\.3\)$/);
 });

@@ -11,9 +11,13 @@ const COLORMAP = [
   '#479af2', '#f36b14', '#10c7e9', '#1e8fe7', '#e22727',
 ];
 
+const encoder = new TextEncoder();
+
 export function colorForName(name: string): string {
+  // Match PHP's byte-based hash so non-ASCII names get the same color in the
+  // tree and in article pills.
   let sum = 0;
-  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+  for (const byte of encoder.encode(name)) sum += byte;
   return COLORMAP[sum % COLORMAP.length];
 }
 
