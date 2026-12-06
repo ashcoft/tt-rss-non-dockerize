@@ -19,6 +19,18 @@ export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
 export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
   article.enclosuresMediaDisabled !== false;
 
+/**
+ * True for a video post with no readable body: a YouTube enclosure and no
+ * article text. Readability has nothing to extract from these.
+ */
+export const isVideoOnlyArticle = (
+  article: { content: string; enclosures?: MediaEnclosure[] }
+): boolean =>
+  article.content.trim() === '' &&
+  (article.enclosures ?? []).some(enclosure =>
+    Boolean(enclosure.youtube_id || youtubeVideoId(enclosure.content_url))
+  );
+
 /** YouTube ids to inline, excluding duplicates and videos already in the body. */
 export const youtubeEnclosureIds = (
   article: ArticleMediaFlags & { content: string; enclosures?: MediaEnclosure[] }

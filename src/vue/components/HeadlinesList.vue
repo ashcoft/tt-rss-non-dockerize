@@ -185,6 +185,7 @@
                 </button>
                 <span v-if="!headline.is_read" class="unread-dot" title="Unread"></span>
                 <button
+                  v-if="!isVideoOnlyArticle(headline)"
                   type="button"
                   class="hl-icon mobile-readability"
                   title="Toggle full article text (readability)"
@@ -271,6 +272,7 @@
                   <v-icon size="16">mdi-arrow-expand-horizontal</v-icon>
                 </button>
                 <button
+                  v-if="!isVideoOnlyArticle(headline)"
                   type="button"
                   class="hl-icon"
                   title="Toggle full article text (readability)"
@@ -373,6 +375,7 @@
                 <v-icon size="16">{{ pluginIcon(button.icon) }}</v-icon>
               </button>
               <button
+                v-if="!isVideoOnlyArticle(headline)"
                 type="button"
                 class="hl-icon mobile-readability"
                 title="Toggle full article text (readability)"
@@ -444,6 +447,7 @@
                 :title="String(headline.score)"
               />
               <button
+                v-if="!isVideoOnlyArticle(headline)"
                 type="button"
                 class="hl-icon"
                 title="Toggle full article text (readability)"
@@ -506,8 +510,21 @@
               :key="videoId"
               class="embed-responsive"
             >
+              <button
+                v-if="!isEmbedPlaying(headline, videoId)"
+                type="button"
+                class="youtube-poster"
+                :aria-label="`Play video: ${headline.title}`"
+                @click.stop="playEmbed(headline, videoId)"
+              >
+                <img :src="youtubePosterUrl(videoId)" alt="" loading="lazy" />
+                <span class="youtube-play" aria-hidden="true">
+                  <v-icon size="48">mdi-play-circle</v-icon>
+                </span>
+              </button>
               <iframe
-                :src="`https://www.youtube-nocookie.com/embed/${videoId}`"
+                v-else
+                :src="`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`"
                 title="YouTube video player"
                 loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -627,7 +644,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
-import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
+import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -700,6 +717,7 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
+      dropPosterVideoEmbeds(row);
       dedupeRenderedImages(row);
     }
   }
@@ -714,6 +732,30 @@ const imageKey = (src: string | null): string => {
     return new URL(src, window.location.origin).href;
   } catch {
     return src;
+  }
+};
+
+/**
+ * Card-view plugins replace the body with the article image. When that image is
+ * the poster of an inline YouTube embed, drop the embed so the card shows the
+ * image instead of a black player above it.
+ */
+const dropPosterVideoEmbeds = (row: HTMLElement): void => {
+  const content = row.querySelector('.content-inner');
+  if (!content) return;
+
+  const posterIds = new Set(
+    [...content.querySelectorAll('img')]
+      .map(img => youtubeVideoId(img.getAttribute('src') ?? ''))
+      .filter((id): id is string => id !== null)
+  );
+  if (posterIds.size === 0) return;
+
+  for (const embed of row.querySelectorAll('.headline-content > .embed-responsive')) {
+    const iframe = embed.querySelector('iframe');
+    const poster = embed.querySelector<HTMLImageElement>('.youtube-poster img');
+    const id = youtubeVideoId(iframe?.getAttribute('src') ?? poster?.getAttribute('src') ?? '');
+    if (id && posterIds.has(id)) embed.remove();
   }
 };
 
@@ -1155,6 +1197,20 @@ const mediaDisabled = (headline: Headline): boolean => articleMediaDisabled(head
 
 /** YouTube ids for a headline's video enclosures, without duplicates. */
 const headlineYoutubeEmbeds = (headline: Headline): string[] => youtubeEnclosureIds(headline);
+
+/** Poster thumbnail for a YouTube video id. */
+const youtubePosterUrl = (videoId: string): string =>
+  `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+// Videos are click-to-play so a combined row shows the thumbnail instead of a
+// black iframe until the reader asks for the player.
+const playingEmbeds = ref(new Set<string>());
+const embedKey = (headline: Headline, videoId: string): string => `${headline.id}:${videoId}`;
+const isEmbedPlaying = (headline: Headline, videoId: string): boolean =>
+  playingEmbeds.value.has(embedKey(headline, videoId));
+const playEmbed = (headline: Headline, videoId: string): void => {
+  playingEmbeds.value.add(embedKey(headline, videoId));
+};
 
 /** True when the preview thumbnail belongs to a video already embedded. */
 const previewIsEmbeddedVideo = (headline: Headline): boolean => {
@@ -1723,6 +1779,52 @@ const sanitizePreview = (headline: Headline): string => {
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+.headline-content > .embed-responsive .youtube-poster {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: #000;
+  cursor: pointer;
+}
+
+.headline-content > .embed-responsive .youtube-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.headline-content > .embed-responsive .youtube-poster:hover img,
+.headline-content > .embed-responsive .youtube-poster:focus-visible img {
+  transform: scale(1.03);
+  opacity: 0.85;
+}
+
+.headline-content > .embed-responsive .youtube-poster:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+.headline-content > .embed-responsive .youtube-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+  transition: transform 0.2s ease;
+}
+
+.headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
+  transform: scale(1.08);
 }
 
 .headline-image-preview {

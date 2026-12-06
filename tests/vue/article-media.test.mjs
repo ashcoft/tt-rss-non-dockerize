@@ -33,7 +33,7 @@ function loadModule() {
   return module.exports;
 }
 
-const { canInlineMedia, mediaDisabled, youtubeEnclosureIds } = loadModule();
+const { canInlineMedia, isVideoOnlyArticle, mediaDisabled, youtubeEnclosureIds } = loadModule();
 
 const idA = 'aaaaaaaaaaa';
 const idB = 'bbbbbbbbbbb';
@@ -73,4 +73,26 @@ test('youtubeEnclosureIds returns nothing when inline media is off', () => {
   };
 
   assert.deepEqual(youtubeEnclosureIds(article), []);
+});
+
+test('isVideoOnlyArticle detects a video post with no body text', () => {
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '   ',
+    enclosures: [{ content_url: '', youtube_id: idA }],
+  }), true);
+});
+
+test('isVideoOnlyArticle leaves text articles and non-video posts alone', () => {
+  assert.equal(isVideoOnlyArticle({
+    content: '<p>Readable text</p>',
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), false);
+
+  assert.equal(isVideoOnlyArticle({ content: '', enclosures: [] }), false);
+  assert.equal(isVideoOnlyArticle({ content: '' }), false);
 });

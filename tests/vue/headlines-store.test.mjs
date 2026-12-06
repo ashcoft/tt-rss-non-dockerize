@@ -25,9 +25,18 @@ const vueStub = {
 // defineStore(id, setup) returns the setup itself, so calling it yields state.
 const piniaStub = { defineStore: (_id, setup) => setup };
 
+// articleMedia -> sanitizeArticle imports DOMPurify; the store tests never
+// sanitize HTML, so a passthrough stub is enough to load the module.
+const dompurifyStub = {
+  sanitize: (value) => value,
+  addHook: () => {},
+  removeHook: () => {},
+};
+
 function loadTsModule(specifier, cache = new Map()) {
   if (specifier === 'vue') return vueStub;
   if (specifier === 'pinia') return piniaStub;
+  if (specifier === 'dompurify') return dompurifyStub;
 
   const base = specifier.startsWith('/') ? `file://${specifier}` : new URL(specifier, `file://${SRC_VUE}`).href;
   const resolved = base.endsWith('.ts') ? fileURLToPath(base) : fileURLToPath(`${base}.ts`);

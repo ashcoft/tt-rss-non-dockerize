@@ -2087,7 +2087,7 @@ test('getFullText rejects an empty extraction instead of blanking the article', 
 
   await assert.rejects(
     () => endpoints.getFullText(backend, 42),
-    (error) => error instanceof LegacyProtocolError && error.message.includes('no content')
+    (error) => error instanceof LegacyProtocolError && error.message.includes('no readable text')
   );
 });
 

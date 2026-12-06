@@ -1404,7 +1404,7 @@ export async function getFullText(backend: LegacyBackend, articleId: number): Pr
 
   if (content === '') {
     throw new LegacyProtocolError(
-      'af_readability returned no content for this article. The page may be unreadable or blocked.'
+      'This article has no readable text to fetch. It may be a video or an image-only post.'
     );
   }
 
