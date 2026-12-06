@@ -668,9 +668,21 @@ class RPC extends Handler_Protected {
                         'timeout' => 10,
                 ]);
 
-                $release = $content !== false ? json_decode($content, true) : null;
+                if ($content === false) {
+                        Logger::log_error(E_USER_WARNING,
+                                'Failed to fetch the latest stable release.', __FILE__, __LINE__, 'RPC');
+                        return null;
+                }
 
-                return is_array($release) ? self::_normalize_release($release) : null;
+                $release = json_decode($content, true);
+
+                if (is_array($release) === false) {
+                        Logger::log_error(E_USER_WARNING,
+                                'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
+                        return null;
+                }
+
+                return self::_normalize_release($release);
         }
 
         /**
