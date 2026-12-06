@@ -11,9 +11,10 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createRenderer, defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
+import { createTestRenderer } from './helpers/test-renderer.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -33,7 +34,7 @@ function compileToolbar() {
     if (id.includes('PluginSurface')) {
       return { default: defineComponent({ setup: () => () => h('div') }) };
     }
-    return require(id);
+    throw new Error(`Unexpected module: ${id}`);
   };
 
   new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
@@ -51,21 +52,7 @@ function textOf(vnode) {
 function mountToolbar() {
   const icons = [];
   const titles = [];
-  const renderer = createRenderer({
-    createElement: (tag) => ({ tag, children: [], props: {}, listeners: new Map() }),
-    createText: (text) => ({ text }),
-    createComment: (text) => ({ text }),
-    setText: (node, text) => { node.text = text; },
-    setElementText: (node, text) => { node.text = text; },
-    patchProp: (node, key, _old, value) => { node.props[key] = value; },
-    insert: (node, parent) => { (parent.children ||= []).push(node); node.parent = parent; },
-    remove: (node) => {
-      const index = node.parent?.children?.indexOf(node) ?? -1;
-      if (index >= 0) node.parent.children.splice(index, 1);
-    },
-    parentNode: (node) => node.parent,
-    nextSibling: () => null,
-  });
+  const renderer = createTestRenderer();
 
   const app = renderer.createApp(compileToolbar(), { feedInfo: null });
 
