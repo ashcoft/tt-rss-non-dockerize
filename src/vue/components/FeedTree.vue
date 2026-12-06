@@ -877,6 +877,11 @@ const handleSelect = (index: string) => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Vuetify animates the group wrapper height; stop it for reduced motion. */
+  .feed-list :deep(.v-list-group__items) {
+    transition: none !important;
+  }
+
   .feed-list :deep(.v-list-item),
   .feed-list :deep(.v-list-item__prepend > .v-icon),
   .category-toggle,
