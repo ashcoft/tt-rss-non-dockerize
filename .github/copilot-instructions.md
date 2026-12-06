@@ -468,6 +468,10 @@ corepack pnpm exec gulp less     # recompile themes/*.css from themes/*.less
 
 **Goal**: Each test should verify meaningful behavior that could realistically break or regress.
 
+#### Vue Component Tests With Real Composables
+
+`tests/vue/dialogs.test.mjs` normally stubs `usePullAndSwipe` for render-only tests. To exercise the real gesture wiring, pass `compileComponent(path, { stubPullAndSwipe: false })`; the component test then loads the composable through `tests/vue/helpers/load-ts-module.mjs`. The shared renderer lives in `tests/vue/helpers/test-renderer.mjs`. Provide the DOM stubs the composable needs (`window.matchMedia`, element rectangles, touch listeners) in the test itself.
+
 #### Completeness Check: Review for Missing Tests
 
 **After generating tests, systematically review the class for untested high-value methods:**

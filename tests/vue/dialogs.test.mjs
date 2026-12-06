@@ -301,7 +301,8 @@ test('every preference the dialog lists is exposed by RPC/sanityCheck', () => {
 
 function findClass(nodes, className) {
   for (const node of nodes) {
-    if (node.class === className) return node;
+    const classes = String(node.class ?? '').split(/\s+/);
+    if (classes.includes(className)) return node;
     const found = findClass(node.children || [], className);
     if (found) return found;
   }
@@ -310,35 +311,47 @@ function findClass(nodes, className) {
 
 test('HeadlinesList offers next unread when there are no headlines', async () => {
   const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  let next = 0;
   const mounted = mount(Component, {
     headlines: [],
     loading: false,
     hasMore: false,
     loadingMore: false,
     firstIdChanged: false,
+    'onNext-unread': () => { next++; },
   });
   try {
     await nextTick();
-    assert.ok(
-      findClass(mounted.root.children, 'headlines-end-next-unread'),
-      'the empty state should still offer the next unread feed',
-    );
+    const link = findClass(mounted.root.children, 'headlines-end-next-unread');
+    assert.ok(link, 'the empty state should still offer the next unread feed');
+    assert.equal(link.tag, 'a', 'the action must be a link');
+    assert.equal(typeof link.onClick, 'function', 'the action must be clickable');
+    link.onClick({ preventDefault() {} });
+    assert.equal(next, 1, 'clicking the link must emit next-unread');
   } finally {
     mounted.app.unmount();
   }
 });
 
-test('HeadlinesList does not offer next unread when new articles need a reload', async () => {
+test('HeadlinesList offers reload when new articles need a reload', async () => {
   const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  let reload = 0;
   const mounted = mount(Component, {
     headlines: [],
     loading: false,
     hasMore: false,
     loadingMore: false,
     firstIdChanged: true,
+    'onReload-current': () => { reload++; },
   });
   try {
     await nextTick();
+    const link = findClass(mounted.root.children, 'headlines-empty-reload');
+    assert.ok(link, 'the empty state should offer a reload action');
+    assert.equal(link.tag, 'a', 'the reload action must be a link');
+    assert.equal(typeof link.onClick, 'function', 'the reload action must be clickable');
+    link.onClick({ preventDefault() {} });
+    assert.equal(reload, 1, 'clicking reload must emit reload-current');
     assert.equal(
       findClass(mounted.root.children, 'headlines-end-next-unread'),
       undefined,
