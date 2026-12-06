@@ -612,7 +612,7 @@ class RPC extends Handler_Protected {
 
                         // Cache only complete snapshots, and never let a slower
                         // request overwrite a newer entry written while it ran.
-                        if ($fetched['complete'] && $releases !== []) {
+                        if ($fetched['complete'] === true && $releases !== []) {
                                 $mtime = $cache->get_mtime($cache_file);
 
                                 if ($mtime === false || $mtime <= $fetch_started)
