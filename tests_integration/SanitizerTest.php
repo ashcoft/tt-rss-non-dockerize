@@ -948,10 +948,10 @@ final class SanitizerTest extends TestCase {
         $this->assertStringContainsString('Main content', $result);
     }
 
-    public function test_sanitizes_noscript_element(): void {
+    public function test_strips_noscript_element(): void {
         $html = '<noscript>JavaScript required</noscript>';
         $result = Sanitizer::sanitize($html);
-        $this->assertStringContainsString('<noscript>', $result);
+        $this->assertStringNotContainsString('<noscript>', $result);
     }
 
     public function test_sanitizes_header_element(): void {
