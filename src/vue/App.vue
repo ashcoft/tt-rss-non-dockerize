@@ -1276,7 +1276,9 @@ const releaseNextUnread = () => {
 // if the plugin-button refresh is slow.
 watch(
   () => [feedsStore.currentFeedId, feedsStore.currentIsCat] as const,
-  () => releaseNextUnread()
+  () => {
+    releaseNextUnread();
+  }
 );
 
 const handleNextUnread = async () => {
