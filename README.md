@@ -42,6 +42,23 @@ read from `TTRSS_*` environment variables, so no `config.php` is required.
 
 This fork includes the [Feedly theme](https://github.com/ashcoft/tt-rss-feedly-theme) as a default theme. The compiled CSS files are in `themes/feedly/dist/`.
 
+## Pinned versions
+
+These are the versions this fork builds and tests with. The last column names the file that
+holds each pin, so this table is a quick reference rather than a second source of truth.
+
+| Component | Pin | Where |
+| --- | --- | --- |
+| tt-rss-non-docker | 1.15.1 (latest release) | git tag; `version_static.txt` in release archives |
+| PHP | 8.3 (`php:8.3-fpm-alpine`); CI runs 8.3, 8.4, 8.5, 8.6 and 8.7; CircleCI php-lint uses 8.2 | `Dockerfile`, `.github/workflows/php-code-quality.yml`, `.circleci/config.yml` |
+| Feedly theme | 4.1.0 | `themes/feedly/package.json` |
+
+The frontend is built from `pnpm-lock.yaml` and the core backend from `composer.lock`; both are
+committed, so a checkout reproduces the core dependency set the image was built from. Plugin
+packages are installed from each plugin's `composer.json` and may differ between builds when a
+plugin has no committed lockfile. The fork tracks `tt-rss/tt-rss` `main`; recent syncs use merge
+commits with subjects such as `Merge upstream tt-rss main`.
+
 ## Some notes about this project
 
 * The original tt-rss project, hosted at https://tt-rss.org/ and its various subdomains, was retired on 2025-11-01.
