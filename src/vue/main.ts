@@ -79,7 +79,26 @@ app.use(vuetify);
 const mountPoint = document.getElementById('vue-app');
 
 if (mountPoint) {
-  app.mount('#vue-app');
+  mountPoint.classList.add('app-mounted');
+
+  try {
+    app.mount('#vue-app');
+
+    // Fade out the shell's boot splash once the app is mounted.
+    const boot = document.getElementById('app-boot');
+    if (boot) {
+      boot.classList.add('app-boot-done');
+      window.setTimeout(() => {
+        boot.remove();
+      }, 260);
+    }
+  } catch (err) {
+    console.error('[Vue 3] Failed to mount the app', err);
+
+    // Keep the splash visible and turn it into a readable startup error.
+    const hint = document.querySelector<HTMLElement>('#app-boot .app-boot-hint');
+    if (hint) hint.textContent = 'Could not start Tiny Tiny RSS. Reload the page.';
+  }
 } else {
   console.warn('[Vue 3] Mount point #vue-app not found. Vue components will be available for lazy loading.');
 }

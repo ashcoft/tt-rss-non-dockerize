@@ -196,23 +196,25 @@
           @keydown="onArticleSplitterKey"
           @dblclick="resetArticleHeight"
         />
-        <aside
-          v-if="headlinesStore.selectedArticle && !feedsStore.combinedMode"
-          id="content-insert"
-          ref="articlePanelRef"
-          class="article-panel content-insert"
-          tabindex="-1"
-          :style="feedsStore.wideScreen ? {} : articleStyle"
-        >
-          <ArticleView
-            :article="headlinesStore.selectedArticle"
-            :feed-site-url="headlinesStore.feedSiteUrl"
-            :icons-url="feedsStore.iconsUrl"
-            :first-id-changed="headlinesStore.firstIdChanged"
-            @close="handleArticleClose"
-            @mark-relative="handleMarkRelative"
-          />
-        </aside>
+        <Transition name="article-panel">
+          <aside
+            v-if="headlinesStore.selectedArticle && !feedsStore.combinedMode"
+            id="content-insert"
+            ref="articlePanelRef"
+            class="article-panel content-insert"
+            tabindex="-1"
+            :style="feedsStore.wideScreen ? {} : articleStyle"
+          >
+            <ArticleView
+              :article="headlinesStore.selectedArticle"
+              :feed-site-url="headlinesStore.feedSiteUrl"
+              :icons-url="feedsStore.iconsUrl"
+              :first-id-changed="headlinesStore.firstIdChanged"
+              @close="handleArticleClose"
+              @mark-relative="handleMarkRelative"
+            />
+          </aside>
+        </Transition>
         </div>
       </div>
     </div>
@@ -2138,6 +2140,29 @@ body.flat.ttrss_index #main {
   overflow-y: auto;
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
   background: rgb(var(--v-theme-surface));
+  scroll-behavior: smooth;
+}
+
+.article-panel-enter-active,
+.article-panel-leave-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.article-panel-enter-from,
+.article-panel-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-panel {
+    scroll-behavior: auto;
+  }
+
+  .article-panel-enter-active,
+  .article-panel-leave-active {
+    transition: none;
+  }
 }
 
 /* WIDESCREEN_MODE reads as a single column, so the tree starts hidden and the

@@ -1429,6 +1429,25 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .headlines-list-content {
+    animation: headlines-in 220ms ease backwards;
+  }
+
+  @keyframes headlines-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headlines-list-content {
+    animation: none;
+  }
+}
+
 /* Rows mirror the legacy .hl / .cdm header: compact, separated by rules, not
    cards. */
 .headlines-list-content > .v-list-item {
@@ -1880,6 +1899,43 @@ const sanitizePreview = (headline: Headline): string => {
   border-radius: 4px;
   object-fit: cover;
   cursor: pointer;
+  transition: transform 180ms ease;
+}
+
+@media (hover: hover) {
+  .headline-image-preview:hover {
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .headline-image-preview,
+  .cdm-content-inner :deep(img),
+  .youtube-poster img {
+    animation: headline-image-in 220ms ease backwards;
+  }
+
+  @keyframes headline-image-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headline-image-preview,
+  .cdm-content-inner :deep(img),
+  .youtube-poster img {
+    animation: none;
+  }
+
+  .headline-image-preview {
+    transition: none;
+  }
+
+  .headline-image-preview:hover {
+    transform: none;
+  }
 }
 
 /* Cards use a flex column, where floats are ignored. */

@@ -25,7 +25,7 @@
           <v-tab v-if="isAdmin" value="system">System</v-tab>
         </v-tabs>
 
-        <v-window v-model="tab" class="prefs-window mt-4">
+        <v-window v-model="tab" class="prefs-window mt-4" crossfade :transition-duration="180">
           <v-window-item value="general">
             <div class="mb-4">
               <v-select
@@ -101,7 +101,7 @@
           </v-window-item>
 
           <v-window-item value="account">
-            <AccountPanel v-if="tab === 'account'" />
+            <AccountPanel v-if="visitedTabs.has('account')" v-show="tab === 'account'" />
           </v-window-item>
 
           <v-window-item value="filters">
@@ -215,7 +215,7 @@
           </v-window-item>
 
           <v-window-item value="plugins">
-            <PluginManagerPanel v-if="tab === 'plugins'" @notify="forwardNotify" />
+            <PluginManagerPanel v-if="visitedTabs.has('plugins')" v-show="tab === 'plugins'" @notify="forwardNotify" />
 
             <v-expansion-panels v-if="pluginTabs.length" variant="accordion" class="mt-4">
               <v-expansion-panel
@@ -231,13 +231,13 @@
           </v-window-item>
 
           <v-window-item value="feeds">
-            <ManageFeedsPanel v-if="tab === 'feeds'" />
+            <ManageFeedsPanel v-if="visitedTabs.has('feeds')" v-show="tab === 'feeds'" />
             <!-- HOOK_PREFS_TAB_SECTION content for the legacy feeds tab. -->
             <PluginSurface section="prefFeedsPublishedGenerated" />
           </v-window-item>
 
           <v-window-item value="labels">
-            <LabelsPanel v-if="tab === 'labels'" />
+            <LabelsPanel v-if="visitedTabs.has('labels')" v-show="tab === 'labels'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="updates">
@@ -245,11 +245,11 @@
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="users">
-            <UsersPanel v-if="tab === 'users'" />
+            <UsersPanel v-if="visitedTabs.has('users')" v-show="tab === 'users'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="system">
-            <SystemPanel v-if="tab === 'system'" :key="systemPanelKey" />
+            <SystemPanel v-if="visitedTabs.has('system')" v-show="tab === 'system'" :key="systemPanelKey" />
           </v-window-item>
         </v-window>
 
@@ -292,6 +292,11 @@ const emit = defineEmits<{
 }>();
 
 const tab = ref(props.initialTab ?? 'general');
+// Keep visited panels mounted so the crossfade can animate the outgoing tab.
+const visitedTabs = ref(new Set<string>(['general']));
+watch(tab, (value) => {
+  visitedTabs.value.add(value);
+});
 // Remount SystemPanel when opening the log so it returns to the Event log tab
 // instead of keeping whichever system sub-tab was used last.
 const systemPanelKey = ref(0);
@@ -717,12 +722,23 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
   align-items: center;
   gap: 8px;
   padding: 12px clamp(12px, 3vw, 28px);
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.08);
+  background: rgba(var(--v-theme-surface), 0.96);
   font-size: 1.05rem;
   font-weight: 600;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .prefs-body {
   padding: 0 clamp(12px, 3vw, 40px) 28px;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prefs-body {
+    scroll-behavior: auto;
+  }
 }
 
 .prefs-tabs {
@@ -753,9 +769,21 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
 
 .prefs-window :deep(.v-list-item) {
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.06);
+  transition: background-color 160ms ease;
+}
+
+.prefs-window :deep(.v-list-item:hover) {
+  background: rgba(var(--v-theme-on-background), 0.035);
 }
 
 .prefs-window :deep(.v-list-item:last-child) {
   border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prefs-window :deep(.v-window-crossfade-transition-enter-active),
+  .prefs-window :deep(.v-window-crossfade-transition-leave-active) {
+    transition: none !important;
+  }
 }
 </style>

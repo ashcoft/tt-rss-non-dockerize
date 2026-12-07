@@ -36,3 +36,8 @@
 .v-application[class*='v-theme--feedly'] {
   background: transparent;
 }
+
+/* Use the active theme's primary colour for text selections. */
+::selection {
+  background: rgba(var(--v-theme-primary), 0.22);
+}

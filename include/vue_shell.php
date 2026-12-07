@@ -60,6 +60,9 @@ if ($authenticated === true) {
 			echo stylesheet_tag(get_theme_path($theme), ['id' => 'theme_css']);
 		}
 	}
+
+	$theme = $theme ?? Config::get(Config::DEFAULT_LIGHT_THEME);
+	$boot_dark = preg_match('/(night|dark)/i', (string) $theme) === 1;
 	?>
 
 	<?= Config::get_override_links() ?>
@@ -189,8 +192,118 @@ if ($authenticated === true) {
 			}
 		}
 	</style>
+	<style type="text/css">
+		/* Boot splash, removed by main.ts once the Vue app mounts. */
+		.app-boot {
+			position : fixed;
+			inset : 0;
+			z-index : 9999;
+			display : grid;
+			place-content : center;
+			justify-items : center;
+			gap : 14px;
+			background : #f4f4f4;
+			color : #257aa7;
+			transition : opacity 240ms ease, visibility 240ms ease;
+		}
+
+		.app-boot-mark {
+			animation : app-boot-pulse 1600ms ease-in-out infinite;
+		}
+
+		.app-boot-word {
+			color : #333;
+			font : 600 1rem/1.2 system-ui, sans-serif;
+			letter-spacing : 0.01em;
+		}
+
+		.app-boot-bar {
+			width : 148px;
+			height : 3px;
+			overflow : hidden;
+			border-radius : 99px;
+			background : rgb(37 122 167 / 18%);
+		}
+
+		.app-boot-bar span {
+			display : block;
+			width : 40%;
+			height : 100%;
+			border-radius : inherit;
+			background : currentColor;
+			animation : app-boot-slide 1100ms ease-in-out infinite;
+		}
+
+		.app-boot-hint {
+			color : rgb(51 51 51 / 60%);
+			font : 400 0.8rem/1.2 system-ui, sans-serif;
+		}
+
+		.app-boot.app-boot-done {
+			opacity : 0;
+			visibility : hidden;
+		}
+
+		@keyframes app-boot-pulse {
+			0%, 100% { opacity : 0.55; transform : scale(0.96); }
+			50% { opacity : 1; transform : scale(1); }
+		}
+
+		@keyframes app-boot-slide {
+			0% { transform : translateX(-120%); }
+			100% { transform : translateX(320%); }
+		}
+
+		@media (prefers-color-scheme: dark) {
+			.app-boot {
+				background : #303030;
+				color : #66b8e0;
+			}
+
+			.app-boot-word {
+				color : #e0e0e0;
+			}
+
+			.app-boot-hint {
+				color : rgb(224 224 224 / 60%);
+			}
+
+			.app-boot-bar {
+				background : rgb(102 184 224 / 20%);
+			}
+		}
+
+		.app-boot.app-boot--dark {
+			background : #303030;
+			color : #66b8e0;
+		}
+
+		.app-boot.app-boot--dark .app-boot-word {
+			color : #e0e0e0;
+		}
+
+		.app-boot.app-boot--dark .app-boot-hint {
+			color : rgb(224 224 224 / 60%);
+		}
+
+		.app-boot.app-boot--dark .app-boot-bar {
+			background : rgb(102 184 224 / 20%);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.app-boot {
+				transition : none;
+			}
+
+			.app-boot-mark,
+			.app-boot-bar span {
+				animation : none;
+			}
+		}
+	</style>
 
 	<noscript>
+		<style type="text/css">#app-boot { display : none !important; }</style>
 		<?= stylesheet_tag(get_theme_path(Config::get(Config::DEFAULT_LIGHT_THEME), "themes/light.css")) ?>
 		<p style="margin : 16px">
 			<?= __('Javascript is disabled. Please enable it.') ?>
@@ -213,6 +326,18 @@ if ($authenticated !== true) {
 }
 ?>
 
+<div id="app-boot" class="app-boot<?= $boot_dark === true ? ' app-boot--dark' : '' ?>" role="status" aria-live="polite">
+        <div class="app-boot-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M4 11a9 9 0 0 1 9 9" />
+                        <path d="M4 4a16 16 0 0 1 16 16" />
+                        <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+        </div>
+        <div class="app-boot-word">Tiny Tiny RSS</div>
+        <div class="app-boot-bar" aria-hidden="true"><span></span></div>
+        <div class="app-boot-hint"><?= __('Loading Tiny Tiny RSS...') ?></div>
+</div>
 <div id="vue-app"></div>
 
 <?php
