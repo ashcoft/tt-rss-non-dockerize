@@ -101,7 +101,7 @@
           </v-window-item>
 
           <v-window-item value="account">
-            <AccountPanel v-if="tab === 'account'" />
+            <AccountPanel v-if="visitedTabs.has('account')" v-show="tab === 'account'" />
           </v-window-item>
 
           <v-window-item value="filters">
@@ -215,7 +215,7 @@
           </v-window-item>
 
           <v-window-item value="plugins">
-            <PluginManagerPanel v-if="tab === 'plugins'" @notify="forwardNotify" />
+            <PluginManagerPanel v-if="visitedTabs.has('plugins')" v-show="tab === 'plugins'" @notify="forwardNotify" />
 
             <v-expansion-panels v-if="pluginTabs.length" variant="accordion" class="mt-4">
               <v-expansion-panel
@@ -231,25 +231,25 @@
           </v-window-item>
 
           <v-window-item value="feeds">
-            <ManageFeedsPanel v-if="tab === 'feeds'" />
+            <ManageFeedsPanel v-if="visitedTabs.has('feeds')" v-show="tab === 'feeds'" />
             <!-- HOOK_PREFS_TAB_SECTION content for the legacy feeds tab. -->
             <PluginSurface section="prefFeedsPublishedGenerated" />
           </v-window-item>
 
           <v-window-item value="labels">
-            <LabelsPanel v-if="tab === 'labels'" />
+            <LabelsPanel v-if="visitedTabs.has('labels')" v-show="tab === 'labels'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="updates">
-            <UpdatesPanel v-if="tab === 'updates'" />
+            <UpdatesPanel v-if="visitedTabs.has('updates')" v-show="tab === 'updates'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="users">
-            <UsersPanel v-if="tab === 'users'" />
+            <UsersPanel v-if="visitedTabs.has('users')" v-show="tab === 'users'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="system">
-            <SystemPanel v-if="tab === 'system'" :key="systemPanelKey" />
+            <SystemPanel v-if="visitedTabs.has('system')" v-show="tab === 'system'" :key="systemPanelKey" />
           </v-window-item>
         </v-window>
 
@@ -292,6 +292,11 @@ const emit = defineEmits<{
 }>();
 
 const tab = ref(props.initialTab ?? 'general');
+// Keep visited panels mounted so the crossfade can animate the outgoing tab.
+const visitedTabs = ref(new Set<string>(['general']));
+watch(tab, (value) => {
+  visitedTabs.value.add(value);
+});
 // Remount SystemPanel when opening the log so it returns to the Event log tab
 // instead of keeping whichever system sub-tab was used last.
 const systemPanelKey = ref(0);
@@ -773,5 +778,12 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
 
 .prefs-window :deep(.v-list-item:last-child) {
   border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prefs-window :deep(.v-window-crossfade-transition-enter-active),
+  .prefs-window :deep(.v-window-crossfade-transition-leave-active) {
+    transition: none !important;
+  }
 }
 </style>

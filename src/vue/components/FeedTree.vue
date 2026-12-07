@@ -880,18 +880,13 @@ const handleSelect = (index: string) => {
 @media (prefers-reduced-motion: no-preference) {
   .feed-icon,
   .feed-icon-fallback {
-    animation: feed-icon-in 180ms ease both;
+    animation: feed-icon-in 180ms ease backwards;
   }
 
   @keyframes feed-icon-in {
     from {
       opacity: 0;
       transform: scale(0.9);
-    }
-
-    to {
-      opacity: 1;
-      transform: none;
     }
   }
 
@@ -913,6 +908,10 @@ const handleSelect = (index: string) => {
 
 @media (prefers-reduced-motion: reduce) {
   /* Vuetify animates the group wrapper height; stop it for reduced motion. */
+  .feed-list {
+    scroll-behavior: auto;
+  }
+
   .feed-list :deep(.v-list-group__items) {
     transition: none !important;
   }

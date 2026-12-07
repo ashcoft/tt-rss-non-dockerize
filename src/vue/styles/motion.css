@@ -4,16 +4,12 @@
  */
 @media (prefers-reduced-motion: no-preference) {
   #vue-app.app-mounted {
-    animation: app-fade-in 260ms ease both;
+    animation: app-fade-in 260ms ease backwards;
   }
 
   @keyframes app-fade-in {
     from {
       opacity: 0;
-    }
-
-    to {
-      opacity: 1;
     }
   }
 

@@ -1431,18 +1431,13 @@ const sanitizePreview = (headline: Headline): string => {
 
 @media (prefers-reduced-motion: no-preference) {
   .headlines-list-content {
-    animation: headlines-in 220ms ease both;
+    animation: headlines-in 220ms ease backwards;
   }
 
   @keyframes headlines-in {
     from {
       opacity: 0;
       transform: translateY(4px);
-    }
-
-    to {
-      opacity: 1;
-      transform: none;
     }
   }
 }
@@ -1917,16 +1912,12 @@ const sanitizePreview = (headline: Headline): string => {
   .headline-image-preview,
   .cdm-content-inner :deep(img),
   .youtube-poster img {
-    animation: headline-image-in 220ms ease both;
+    animation: headline-image-in 220ms ease backwards;
   }
 
   @keyframes headline-image-in {
     from {
       opacity: 0;
-    }
-
-    to {
-      opacity: 1;
     }
   }
 }

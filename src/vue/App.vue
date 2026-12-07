@@ -2155,6 +2155,10 @@ body.flat.ttrss_index #main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .article-panel {
+    scroll-behavior: auto;
+  }
+
   .article-panel-enter-active,
   .article-panel-leave-active {
     transition: none;

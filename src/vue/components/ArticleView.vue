@@ -638,16 +638,12 @@ const sanitizedContent = computed(() =>
 @media (prefers-reduced-motion: no-preference) {
   .article-body :deep(img),
   .article-preview-image {
-    animation: article-image-in 220ms ease both;
+    animation: article-image-in 220ms ease backwards;
   }
 
   @keyframes article-image-in {
     from {
       opacity: 0;
-    }
-
-    to {
-      opacity: 1;
     }
   }
 }
