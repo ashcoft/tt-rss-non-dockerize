@@ -685,6 +685,7 @@ const handleSelect = (index: string) => {
   background: transparent;
   padding: 2px 0;
   scrollbar-width: thin;
+  scroll-behavior: smooth;
   /* Keep a consistent gap between the prepend icon and the label. Vuetify
      otherwise leaves no gap for <img> icons and 32px for <v-icon>. */
   --v-list-prepend-gap: 12px;
@@ -876,10 +877,50 @@ const handleSelect = (index: string) => {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .feed-icon,
+  .feed-icon-fallback {
+    animation: feed-icon-in 180ms ease both;
+  }
+
+  @keyframes feed-icon-in {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .feed-list :deep(.v-list-item.drag-over) {
+    animation: drag-over-pulse 900ms ease-in-out infinite;
+  }
+
+  @keyframes drag-over-pulse {
+    0%,
+    100% {
+      box-shadow: inset 0 2px 0 rgb(var(--v-theme-primary) / 60%);
+    }
+
+    50% {
+      box-shadow: inset 0 2px 0 rgb(var(--v-theme-primary));
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Vuetify animates the group wrapper height; stop it for reduced motion. */
   .feed-list :deep(.v-list-group__items) {
     transition: none !important;
+  }
+
+  .feed-icon,
+  .feed-icon-fallback,
+  .feed-list :deep(.v-list-item.drag-over) {
+    animation: none !important;
   }
 
   .feed-list :deep(.v-list-item),

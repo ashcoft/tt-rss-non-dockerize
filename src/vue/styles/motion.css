@@ -3,6 +3,20 @@
  * reduced-motion branch removes the animations and transitions.
  */
 @media (prefers-reduced-motion: no-preference) {
+  #vue-app.app-mounted {
+    animation: app-fade-in 260ms ease both;
+  }
+
+  @keyframes app-fade-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
   .v-btn,
   .v-list-item,
   .v-field {
@@ -56,6 +70,7 @@
 
   @media (hover: hover) {
     .headlines-grid > .v-list-item:hover {
+      border-color: rgba(var(--v-theme-primary), 0.35);
       transform: translateY(-1px);
       box-shadow: 0 8px 22px rgb(var(--v-theme-on-background) / 10%);
     }
@@ -100,6 +115,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #vue-app.app-mounted,
   .v-dialog .v-card,
   .v-snackbar__wrapper,
   .unread-dot {

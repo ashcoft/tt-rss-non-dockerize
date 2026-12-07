@@ -25,7 +25,7 @@
           <v-tab v-if="isAdmin" value="system">System</v-tab>
         </v-tabs>
 
-        <v-window v-model="tab" class="prefs-window mt-4">
+        <v-window v-model="tab" class="prefs-window mt-4" crossfade :transition-duration="180">
           <v-window-item value="general">
             <div class="mb-4">
               <v-select
@@ -717,12 +717,23 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
   align-items: center;
   gap: 8px;
   padding: 12px clamp(12px, 3vw, 28px);
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.08);
+  background: rgba(var(--v-theme-surface), 0.96);
   font-size: 1.05rem;
   font-weight: 600;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .prefs-body {
   padding: 0 clamp(12px, 3vw, 40px) 28px;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prefs-body {
+    scroll-behavior: auto;
+  }
 }
 
 .prefs-tabs {
@@ -753,6 +764,11 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
 
 .prefs-window :deep(.v-list-item) {
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.06);
+  transition: background-color 160ms ease;
+}
+
+.prefs-window :deep(.v-list-item:hover) {
+  background: rgba(var(--v-theme-on-background), 0.035);
 }
 
 .prefs-window :deep(.v-list-item:last-child) {

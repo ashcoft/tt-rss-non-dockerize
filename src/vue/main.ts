@@ -79,7 +79,15 @@ app.use(vuetify);
 const mountPoint = document.getElementById('vue-app');
 
 if (mountPoint) {
+  mountPoint.classList.add('app-mounted');
   app.mount('#vue-app');
+
+  // Fade out the shell's boot splash once the app is mounted.
+  const boot = document.getElementById('app-boot');
+  if (boot) {
+    boot.classList.add('app-boot-done');
+    window.setTimeout(() => boot.remove(), 260);
+  }
 } else {
   console.warn('[Vue 3] Mount point #vue-app not found. Vue components will be available for lazy loading.');
 }
