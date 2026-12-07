@@ -13,10 +13,10 @@
   const cardLink = (headline) => {
     const link = document.createElement('a');
     link.className = 'card-title';
-    link.title = String(headline.title ?? '');
-    link.textContent = String(headline.title ?? '');
+    link.title = String(headline.title || '');
+    link.textContent = String(headline.title || '');
 
-    const href = String(headline.link ?? '');
+    const href = String(headline.link || '');
     if (SAFE_URL.test(href)) {
       link.href = href;
       link.target = '_blank';
@@ -30,7 +30,8 @@
     const articleId = article.getAttribute('data-article-id');
     if (!articleId || !/^\d+$/.test(articleId)) return true;
 
-    const headlines = window.Headlines?.byId;
+    const headlinesNamespace = window.Headlines;
+    const headlines = headlinesNamespace && headlinesNamespace.byId;
     if (!headlines || typeof headlines.get !== 'function') return true;
 
     const headline = headlines.get(articleId);
@@ -49,7 +50,7 @@
     const fragment = document.createDocumentFragment();
     fragment.append(wrapper);
 
-    const image = String(headline.flavor?.image ?? '');
+    const image = String((headline.flavor || {}).image || '');
     if (SAFE_URL.test(image)) {
       const img = document.createElement('img');
       img.src = image;
@@ -57,7 +58,7 @@
       fragment.append(img);
     }
 
-    const preview = String(headline.content_preview ?? '').replace('&mdash;', '');
+    const preview = String(headline.content_preview || '').replace('&mdash;', '');
     if (preview) {
       const paragraph = document.createElement('p');
       paragraph.className = 'text-muted text-small';
