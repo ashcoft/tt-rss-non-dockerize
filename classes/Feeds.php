@@ -1079,7 +1079,10 @@ class Feeds extends Handler_Protected {
 			}
 
 			// The advertised URL must not itself be HTML; parsing a page as a feed
-			// would only fail later with a misleading error.
+			// would only fail later with a misleading error. UrlHelper::fetch()
+			// rewrites the static content type, so the narrowing from the check
+			// above no longer applies.
+			/** @phpstan-ignore function.alreadyNarrowedType */
 			if (str_contains(UrlHelper::$fetch_last_content_type, "html") && self::_is_html($contents)) {
 				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML (User: '{$user->login}'; ID: {$user->id}).",
 					truncate_string($contents, 500, '…'));
