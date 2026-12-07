@@ -742,7 +742,7 @@ const imageKey = (src: string | null): string => {
  */
 const dropDuplicateCardPosters = (row: HTMLElement): void => {
   const content = row.querySelector('.content-inner');
-  if (!content || !content.querySelector('.card-title')) return;
+  if (!content?.querySelector('.card-title')) return;
 
   const posterIds = new Set(
     [...row.querySelectorAll<HTMLElement>('.headline-content > .embed-responsive')]
@@ -1219,7 +1219,7 @@ watch(
   (id, previous) => {
     if (props.cdmExpanded || previous === null || previous === undefined) return;
     const prefix = `${previous}:`;
-    for (const key of [...playingEmbeds.value]) {
+    for (const key of playingEmbeds.value) {
       if (key.startsWith(prefix)) playingEmbeds.value.delete(key);
     }
   }
@@ -1231,7 +1231,7 @@ watch(
   () => props.headlines,
   (headlines) => {
     const ids = new Set(headlines.map(headline => headline.id));
-    for (const key of [...playingEmbeds.value]) {
+    for (const key of playingEmbeds.value) {
       const id = Number.parseInt(key, 10);
       if (!ids.has(id)) playingEmbeds.value.delete(key);
     }
@@ -1833,13 +1833,6 @@ const sanitizePreview = (headline: Headline): string => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.25s ease, opacity 0.25s ease;
-}
-
-.headline-content > .embed-responsive .youtube-poster:hover img,
-.headline-content > .embed-responsive .youtube-poster:focus-visible img {
-  transform: scale(1.03);
-  opacity: 0.85;
 }
 
 .headline-content > .embed-responsive .youtube-poster:focus-visible {
@@ -1855,23 +1848,25 @@ const sanitizePreview = (headline: Headline): string => {
   color: #fff;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
   pointer-events: none;
-  transition: transform 0.2s ease;
 }
 
-.headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
-  transform: scale(1.08);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .headline-content > .embed-responsive .youtube-poster img,
-  .headline-content > .embed-responsive .youtube-play {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .headline-content > .embed-responsive .youtube-poster img {
+    transition: transform 0.25s ease, opacity 0.25s ease;
   }
 
   .headline-content > .embed-responsive .youtube-poster:hover img,
-  .headline-content > .embed-responsive .youtube-poster:focus-visible img,
+  .headline-content > .embed-responsive .youtube-poster:focus-visible img {
+    transform: scale(1.03);
+    opacity: 0.85;
+  }
+
+  .headline-content > .embed-responsive .youtube-play {
+    transition: transform 0.2s ease;
+  }
+
   .headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
-    transform: none;
+    transform: scale(1.08);
   }
 }
 
