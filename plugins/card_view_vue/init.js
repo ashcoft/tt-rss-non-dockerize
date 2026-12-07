@@ -31,9 +31,9 @@
     if (!articleId || !/^\d+$/.test(articleId)) return true;
 
     const headlines = window.Headlines?.headlines;
-    if (!headlines || !Object.prototype.hasOwnProperty.call(headlines, articleId)) return true;
+    if (!headlines) return true;
 
-    const headline = headlines[articleId];
+    const headline = Object.values(headlines).find(entry => String(entry.id) === articleId);
     if (!headline) return true;
 
     const target = article.querySelector('.content .content-inner');
