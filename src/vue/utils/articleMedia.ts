@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { contentHasYoutubeIframe, youtubeVideoId } from './sanitizeArticle';
 
 export interface ArticleMediaFlags {
@@ -19,9 +20,11 @@ export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
 export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
   article.enclosuresMediaDisabled !== false;
 
-/** True when the body has text once tags and blank space are removed. */
+/** True when the body has text once markup is removed. */
 const hasReadableText = (content: string): boolean =>
-  content.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim() !== '';
+  DOMPurify.sanitize(content, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
+    .replace(/&nbsp;/gi, ' ')
+    .trim() !== '';
 
 /**
  * True for a YouTube video post with no readable body. Readability has nothing

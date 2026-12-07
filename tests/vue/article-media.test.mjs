@@ -17,6 +17,18 @@ function loadModule() {
 
   const module = { exports: {} };
   const localRequire = (id) => {
+    if (id === 'dompurify') {
+      return {
+        __esModule: true,
+        default: {
+          // Test stub: drop markup, keep the text between tags.
+          sanitize: (value) => String(value)
+            .split('<')
+            .map(part => (part.includes('>') ? part.slice(part.indexOf('>') + 1) : part))
+            .join(''),
+        },
+      };
+    }
     if (id === './sanitizeArticle') {
       return {
         contentHasYoutubeIframe: (html, id) => html.includes(`/embed/${id}`),
