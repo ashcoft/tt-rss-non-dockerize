@@ -238,15 +238,19 @@ export function syncLegacyCounters(
 export function syncLegacyHeadlines(rows: LegacyHeadlineRow[]): void {
   const headlines = legacyNamespace('Headlines');
   const map: Record<string, unknown> = {};
+  const byId = new Map<string, unknown>();
 
   for (const row of rows) {
-    map[String(row.id)] = {
+    const entry = {
       id: row.id,
       title: row.title,
       link: row.link,
       content_preview: row.content_preview,
       flavor: { image: row.image_preview },
     };
+    map[String(row.id)] = entry;
+    byId.set(String(row.id), entry);
   }
   headlines.headlines = map;
+  headlines.byId = byId;
 }

@@ -17,12 +17,28 @@ function loadModule() {
 
   const module = { exports: {} };
   const localRequire = (id) => {
+    if (id === 'dompurify') {
+      return {
+        __esModule: true,
+        default: {
+          // Test stub: drop markup, keep the text between tags.
+          sanitize: (value) => String(value)
+            .split('<')
+            .map(part => (part.includes('>') ? part.slice(part.indexOf('>') + 1) : part))
+            .join(''),
+        },
+      };
+    }
     if (id === './sanitizeArticle') {
       return {
         contentHasYoutubeIframe: (html, id) => html.includes(`/embed/${id}`),
         youtubeVideoId: (url) => {
-          const match = url.match(/\/vi\/([\w-]{11})\//);
-          return match ? match[1] : null;
+          const watch = url.match(/[?&]v=([\w-]{11})(?:[&#]|$)/);
+          if (watch) return watch[1];
+          const path = url.match(/\/(?:embed|shorts|v)\/([\w-]{11})(?:[/?#]|$)/);
+          if (path) return path[1];
+          const thumb = url.match(/\/vi\/([\w-]{11})\//);
+          return thumb ? thumb[1] : null;
         },
       };
     }
@@ -33,7 +49,7 @@ function loadModule() {
   return module.exports;
 }
 
-const { canInlineMedia, mediaDisabled, youtubeEnclosureIds } = loadModule();
+const { canInlineMedia, isVideoOnlyArticle, mediaDisabled, youtubeEnclosureIds } = loadModule();
 
 const idA = 'aaaaaaaaaaa';
 const idB = 'bbbbbbbbbbb';
@@ -74,3 +90,51 @@ test('youtubeEnclosureIds returns nothing when inline media is off', () => {
 
   assert.deepEqual(youtubeEnclosureIds(article), []);
 });
+
+test('isVideoOnlyArticle detects a YouTube post with no body text', () => {
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '   ',
+    link: `https://www.youtube.com/shorts/${idA}`,
+    enclosures: [{ content_url: '', youtube_id: idA }],
+  }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '<p><br></p>',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: `<img src="https://i1.ytimg.com/vi/${idA}/hqdefault.jpg">`,
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
+});
+
+test('isVideoOnlyArticle leaves readable and non-YouTube articles alone', () => {
+  assert.equal(isVideoOnlyArticle({
+    content: '<p>Readable text</p>',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), false);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    link: 'https://example.com/post-with-video',
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), false);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [],
+  }), false);
+  assert.equal(isVideoOnlyArticle({ content: '', link: `https://www.youtube.com/watch?v=${idA}` }), false);
+});
+

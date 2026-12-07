@@ -224,6 +224,11 @@ class Af_Readability extends Plugin {
 
 			try {
 
+				if (class_exists(Readability::class) === false) {
+					Debug::log('af_readability: Composer dependencies are not installed', Debug::LOG_NORMAL);
+					return false;
+				}
+
 				$r = new Readability(new Configuration([
 					'FixRelativeURLs'      => true,
 					'OriginalURL'          => $url,
@@ -262,7 +267,7 @@ class Af_Readability extends Plugin {
 				}
 
 			} catch (Throwable $e) {
-				Debug::log("af_readability: " . $e->getMessage(), Debug::LOG_ERROR);
+				Debug::log('af_readability: ' . $e->getMessage(), Debug::LOG_NORMAL);
 				return false;
 			}
 		}
@@ -365,6 +370,13 @@ class Af_Readability extends Plugin {
 	}
 
 	function embed() : void {
+		if (class_exists(Readability::class) === false) {
+			print Errors::to_json(Errors::E_UNKNOWN_PLUGIN, [
+				'info' => 'is missing its Composer dependencies; run `composer install --working-dir=plugins/af_readability`'
+			]);
+			return;
+		}
+
 		$article_id = (int) $_REQUEST["id"];
 
 		$sth = $this->pdo->prepare("SELECT e.link FROM ttrss_entries e

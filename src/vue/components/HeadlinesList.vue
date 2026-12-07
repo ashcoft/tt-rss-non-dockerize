@@ -185,6 +185,7 @@
                 </button>
                 <span v-if="!headline.is_read" class="unread-dot" title="Unread"></span>
                 <button
+                  v-if="!isVideoOnlyArticle(headline)"
                   type="button"
                   class="hl-icon mobile-readability"
                   title="Toggle full article text (readability)"
@@ -271,6 +272,7 @@
                   <v-icon size="16">mdi-arrow-expand-horizontal</v-icon>
                 </button>
                 <button
+                  v-if="!isVideoOnlyArticle(headline)"
                   type="button"
                   class="hl-icon"
                   title="Toggle full article text (readability)"
@@ -373,6 +375,7 @@
                 <v-icon size="16">{{ pluginIcon(button.icon) }}</v-icon>
               </button>
               <button
+                v-if="!isVideoOnlyArticle(headline)"
                 type="button"
                 class="hl-icon mobile-readability"
                 title="Toggle full article text (readability)"
@@ -444,6 +447,7 @@
                 :title="String(headline.score)"
               />
               <button
+                v-if="!isVideoOnlyArticle(headline)"
                 type="button"
                 class="hl-icon"
                 title="Toggle full article text (readability)"
@@ -506,8 +510,21 @@
               :key="videoId"
               class="embed-responsive"
             >
+              <button
+                v-if="!isEmbedPlaying(headline, videoId)"
+                type="button"
+                class="youtube-poster"
+                :aria-label="`Play video: ${headline.title}`"
+                @click.stop="playEmbed(headline, videoId)"
+              >
+                <img :src="youtubePosterUrl(videoId)" alt="" loading="lazy" />
+                <span class="youtube-play" aria-hidden="true">
+                  <v-icon size="48">mdi-play-circle</v-icon>
+                </span>
+              </button>
               <iframe
-                :src="`https://www.youtube-nocookie.com/embed/${videoId}`"
+                v-else
+                :src="`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`"
                 title="YouTube video player"
                 loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -627,7 +644,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
-import { mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
+import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -700,6 +717,7 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
+      dropDuplicateCardPosters(row);
       dedupeRenderedImages(row);
     }
   }
@@ -714,6 +732,30 @@ const imageKey = (src: string | null): string => {
     return new URL(src, window.location.origin).href;
   } catch {
     return src;
+  }
+};
+
+/**
+ * Card-view plugins replace the body with the article image. The inline video
+ * already renders that same image as a click-to-play poster, so drop the
+ * duplicate body image and keep the playable poster.
+ */
+const dropDuplicateCardPosters = (row: HTMLElement): void => {
+  const content = row.querySelector('.content-inner');
+  if (!content?.querySelector('.card-title')) return;
+
+  const posterIds = new Set(
+    [...row.querySelectorAll<HTMLElement>('.headline-content > .embed-responsive')]
+      .map(embed => youtubeVideoId(
+        embed.querySelector<HTMLImageElement>('.youtube-poster img')?.getAttribute('src') ?? ''
+      ))
+      .filter((id): id is string => id !== null)
+  );
+  if (posterIds.size === 0) return;
+
+  for (const img of content.querySelectorAll('img')) {
+    const id = youtubeVideoId(img.getAttribute('src') ?? '');
+    if (id && posterIds.has(id)) img.remove();
   }
 };
 
@@ -1155,6 +1197,55 @@ const mediaDisabled = (headline: Headline): boolean => articleMediaDisabled(head
 
 /** YouTube ids for a headline's video enclosures, without duplicates. */
 const headlineYoutubeEmbeds = (headline: Headline): string[] => youtubeEnclosureIds(headline);
+
+/** Poster thumbnail for a YouTube video id. */
+const youtubePosterUrl = (videoId: string): string =>
+  `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+// Videos are click-to-play so a combined row shows the thumbnail instead of a
+// black iframe until the reader asks for the player.
+const playingEmbeds = ref(new Set<string>());
+const embedKey = (headline: Headline, videoId: string): string => `${headline.id}:${videoId}`;
+const isEmbedPlaying = (headline: Headline, videoId: string): boolean =>
+  playingEmbeds.value.has(embedKey(headline, videoId));
+const playEmbed = (headline: Headline, videoId: string): void => {
+  playingEmbeds.value.add(embedKey(headline, videoId));
+};
+
+// Reopening a collapsed row should show the poster again, not autoplay the
+// video that was running before the row unmounted.
+watch(
+  () => props.activeId,
+  (id, previous) => {
+    if (props.cdmExpanded || previous === null || previous === undefined) return;
+    const prefix = `${previous}:`;
+    for (const key of playingEmbeds.value) {
+      if (key.startsWith(prefix)) playingEmbeds.value.delete(key);
+    }
+  }
+);
+
+// Drop playback state for rows that are no longer loaded so the set does not
+// grow across feed switches.
+watch(
+  () => props.headlines,
+  (headlines) => {
+    const ids = new Set(headlines.map(headline => headline.id));
+    for (const key of playingEmbeds.value) {
+      const id = Number.parseInt(key, 10);
+      if (!ids.has(id)) playingEmbeds.value.delete(key);
+    }
+  }
+);
+
+// Leaving combined mode unmounts every inline body; drop the playback state so
+// switching back does not autoplay a video without another click.
+watch(
+  () => props.combined,
+  (combined) => {
+    if (!combined) playingEmbeds.value.clear();
+  }
+);
 
 /** True when the preview thumbnail belongs to a video already embedded. */
 const previewIsEmbeddedVideo = (headline: Headline): boolean => {
@@ -1723,6 +1814,60 @@ const sanitizePreview = (headline: Headline): string => {
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+.headline-content > .embed-responsive .youtube-poster {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: #000;
+  cursor: pointer;
+}
+
+.headline-content > .embed-responsive .youtube-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.headline-content > .embed-responsive .youtube-poster:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+.headline-content > .embed-responsive .youtube-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .headline-content > .embed-responsive .youtube-poster img {
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+
+  .headline-content > .embed-responsive .youtube-poster:hover img,
+  .headline-content > .embed-responsive .youtube-poster:focus-visible img {
+    transform: scale(1.03);
+    opacity: 0.85;
+  }
+
+  .headline-content > .embed-responsive .youtube-play {
+    transition: transform 0.2s ease;
+  }
+
+  .headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
+    transform: scale(1.08);
+  }
 }
 
 .headline-image-preview {

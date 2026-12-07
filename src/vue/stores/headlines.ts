@@ -5,6 +5,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
+import { isVideoOnlyArticle } from '../utils/articleMedia';
 import { useFeedsStore } from './feeds';
 
 export interface Headline {
@@ -32,6 +33,16 @@ export interface Headline {
   feed_has_icon?: boolean;
   lang?: string;
   imported?: string;
+  /** Attachments (podcast audio, video, files) offered by the reading pane. */
+  enclosures?: Array<{
+    content_url: string;
+    content_type: string;
+    title: string;
+    duration: string;
+    width: number;
+    height: number;
+    youtube_id?: string;
+  }>;
   pluginLeftButtons?: Array<{ plugin: string; method: string; icon: string; title: string }>;
 }
 
@@ -499,6 +510,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function toggleFullText(articleId: number): Promise<void> {
     const headline = headlines.value.find(h => h.id === articleId);
     if (!headline) return;
+
+    if (isVideoOnlyArticle(headline)) {
+      throw new Error('This article is a video, so there is no readable text to fetch.');
+    }
 
     const original = fullTextOriginal.get(articleId);
     if (original !== undefined) {
