@@ -241,7 +241,7 @@
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="updates">
-            <UpdatesPanel v-if="visitedTabs.has('updates')" v-show="tab === 'updates'" />
+            <UpdatesPanel v-if="tab === 'updates'" />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="users">
