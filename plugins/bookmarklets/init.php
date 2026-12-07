@@ -127,7 +127,7 @@ class Bookmarklets extends Plugin {
 					<?php
 				}
 
-				$feed_id = $rc['code'] <= 2 ? Feeds::_find_by_url($feed_url, $_SESSION['uid']) : 0;
+				$feed_id = $rc['feed_id'] ?? ($rc['code'] <= 2 ? Feeds::_find_by_url($feed_url, $_SESSION['uid']) : 0);
 
 				if ($feed_id) {
 					?>

@@ -1063,14 +1063,12 @@ class Feeds extends Handler_Protected {
 			} else if (count($feedUrls) > 1) {
 				return ["code" => 4, "feeds" => $feedUrls];
 			}
-			//use feed url as new URL
+
+			// Use the advertised feed URL, but fetch it here rather than recursing so
+			// the subscribe hooks run once for this action.
 			$page_url = $url;
 			$url = key($feedUrls);
 
-			// Validate the feed the page advertises, not the page itself: parsing
-			// the HTML as a feed always fails (e.g. on an unescaped "&" in a URL),
-			// so every such subscribe used to answer code 6 even though the page
-			// links a valid feed.
 			$contents = UrlHelper::fetch(['url' => $url, 'login' => $auth_login, 'pass' => $auth_pass]);
 
 			if (empty($contents)) {
@@ -1078,6 +1076,18 @@ class Feeds extends Handler_Protected {
 					truncate_string(UrlHelper::$fetch_last_error, 500, '…'));
 
 				return ["code" => 5, "message" => truncate_string(clean(UrlHelper::$fetch_last_error), 250, '…')];
+			}
+
+			// The advertised URL must not itself be HTML; parsing a page as a feed
+			// would only fail later with a misleading error. UrlHelper::fetch()
+			// rewrites the static content type, so the narrowing from the check
+			// above no longer applies.
+			/** @phpstan-ignore function.alreadyNarrowedType */
+			if (str_contains(UrlHelper::$fetch_last_content_type, "html") && self::_is_html($contents)) {
+				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML (User: '{$user->login}'; ID: {$user->id}).",
+					truncate_string($contents, 500, '…'));
+
+				return ['code' => 3, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
 			}
 		}
 
@@ -1968,21 +1978,31 @@ class Feeds extends Handler_Protected {
 
 		$feedUrls = [];
 
-		$doc = new DOMDocument();
-		if (@$doc->loadHTML($content)) {
-			$xpath = new DOMXPath($doc);
-			$entries = $xpath->query('/html/*[self::head or self::body]/link[@rel="alternate" and '.
-				'(contains(@type,"rss") or contains(@type,"atom"))]|/html/*[self::head or self::body]/link[@rel="feed"]');
+		if (class_exists(\Dom\HTMLDocument::class)) {
+			$doc = \Dom\HTMLDocument::createFromString($content, LIBXML_NOERROR);
+			$xpath = new \Dom\XPath($doc);
+		} else {
+			$doc = new DOMDocument();
 
-			/** @var DOMElement|null $entry */
-			foreach ($entries as $entry) {
-				if ($entry->hasAttribute('href')) {
-					$title = $entry->getAttribute('title') ?: $entry->getAttribute('type');
-					$feedUrl = UrlHelper::rewrite_relative($baseUrl, $entry->getAttribute('href'));
-					$feedUrls[$feedUrl] = $title;
-				}
+			if (!@$doc->loadHTML($content)) {
+				return [];
+			}
+
+			$xpath = new DOMXPath($doc);
+		}
+
+		$entries = $xpath->query('/*[local-name()="html"]/*[local-name()="head" or local-name()="body"]' .
+			'/*[local-name()="link" and ((@rel="alternate" and (contains(@type,"rss") or contains(@type,"atom") or contains(@type,"xml"))) or @rel="feed")]');
+
+		/** @var DOMElement|\Dom\HTMLElement|null $entry */
+		foreach ($entries as $entry) {
+			if ($entry->hasAttribute('href') && $entry->getAttribute('href') !== '') {
+				$title = $entry->getAttribute('title') ?: $entry->getAttribute('type');
+				$feedUrl = UrlHelper::rewrite_relative($baseUrl, $entry->getAttribute('href'));
+				$feedUrls[$feedUrl] = $title;
 			}
 		}
+
 		return $feedUrls;
 	}
 
