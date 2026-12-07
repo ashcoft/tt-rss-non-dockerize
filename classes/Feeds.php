@@ -1004,13 +1004,10 @@ class Feeds extends Handler_Protected {
 	 * 8 - Permission denied (ACCESS_LEVEL_READONLY).
 	 * 9 - Invalid argument value provided (e.g. update_interval 9000).  URL has a dedicated code (2).
 	 */
-        // Upstream tt-rss code kept in sync; the many early returns and the
-        // HTML-retry branch are deliberate, so the complexity smells are
-        // accepted here rather than refactored away from upstream.
-        static function _subscribe(string $url, int $cat_id = 0, string $auth_login = '', string $auth_pass = '', int $update_interval = 0, bool $is_html_retry = false): array { // NOSONAR
-                // cat_id is not validated here: ttrss_feeds.cat_id has a foreign key to
-                // ttrss_feed_categories, so an unknown category is rejected on insert.
-                if (!in_array($update_interval, array_keys(self::_get_update_intervals()), true)) {
+	static function _subscribe(string $url, int $cat_id = 0, string $auth_login = '', string $auth_pass = '', int $update_interval = 0): array {
+		// cat_id is not validated here: ttrss_feeds.cat_id has a foreign key to
+		// ttrss_feed_categories, so an unknown category is rejected on insert.
+		if (!in_array($update_interval, array_keys(self::_get_update_intervals()), true)) {
 			return ['code' => 9, 'parameters' => ['update_interval']];
 		}
 
@@ -1056,14 +1053,6 @@ class Feeds extends Handler_Protected {
 		}
 
 		if (str_contains(UrlHelper::$fetch_last_content_type, "html") && self::_is_html($contents)) {
-			// Fail if the feed URL previously discovered in HTML content is itself HTML
-			if ($is_html_retry) {
-				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML (User: '{$user->login}'; ID: {$user->id}).",
-					truncate_string($contents, 500, '…'));
-
-				return ['code' => 3, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
-			}
-
 			$feedUrls = self::_get_feeds_from_html($url, $contents);
 
 			if (count($feedUrls) == 0) {
@@ -1075,8 +1064,28 @@ class Feeds extends Handler_Protected {
 				return ["code" => 4, "feeds" => $feedUrls];
 			}
 
-                        // use the detected feed URL to retry subscribing
-                        return self::_subscribe(key($feedUrls), $cat_id, $auth_login, $auth_pass, $update_interval, is_html_retry: true);
+			// Use the advertised feed URL, but fetch it here rather than recursing so
+			// the subscribe hooks run once for this action.
+			$page_url = $url;
+			$url = key($feedUrls);
+
+			$contents = UrlHelper::fetch(['url' => $url, 'login' => $auth_login, 'pass' => $auth_pass]);
+
+			if (empty($contents)) {
+				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' discovered on '{$page_url}' failed (User: '{$user->login}'; ID: {$user->id}).",
+					truncate_string(UrlHelper::$fetch_last_error, 500, '…'));
+
+				return ["code" => 5, "message" => truncate_string(clean(UrlHelper::$fetch_last_error), 250, '…')];
+			}
+
+			// The advertised URL must not itself be HTML; parsing a page as a feed
+			// would only fail later with a misleading error.
+			if (str_contains(UrlHelper::$fetch_last_content_type, "html") && self::_is_html($contents)) {
+				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML (User: '{$user->login}'; ID: {$user->id}).",
+					truncate_string($contents, 500, '…'));
+
+				return ['code' => 3, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
+			}
 		}
 
 		// Don't allow subscribing if the content is invalid
@@ -1984,7 +1993,7 @@ class Feeds extends Handler_Protected {
 
 		/** @var DOMElement|\Dom\HTMLElement|null $entry */
 		foreach ($entries as $entry) {
-			if ($entry->getAttribute('href') !== '') {
+			if ($entry->hasAttribute('href') && $entry->getAttribute('href') !== '') {
 				$title = $entry->getAttribute('title') ?: $entry->getAttribute('type');
 				$feedUrl = UrlHelper::rewrite_relative($baseUrl, $entry->getAttribute('href'));
 				$feedUrls[$feedUrl] = $title;
