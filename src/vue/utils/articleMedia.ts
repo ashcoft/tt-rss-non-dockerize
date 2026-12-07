@@ -19,6 +19,10 @@ export const canInlineMedia = (article: ArticleMediaFlags): boolean =>
 export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
   article.enclosuresMediaDisabled !== false;
 
+/** True when the body has text once tags and blank space are removed. */
+const hasReadableText = (content: string): boolean =>
+  content.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim() !== '';
+
 /**
  * True for a YouTube video post with no readable body. Readability has nothing
  * to extract from these. The source link must also be YouTube: an ordinary
@@ -27,7 +31,7 @@ export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
 export const isVideoOnlyArticle = (
   article: { content: string; link?: string; enclosures?: MediaEnclosure[] }
 ): boolean =>
-  article.content.trim() === '' &&
+  !hasReadableText(article.content) &&
   youtubeVideoId(article.link ?? '') !== null &&
   (article.enclosures ?? []).some(enclosure =>
     Boolean(enclosure.youtube_id || youtubeVideoId(enclosure.content_url))

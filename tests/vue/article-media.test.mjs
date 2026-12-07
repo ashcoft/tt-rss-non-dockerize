@@ -91,6 +91,18 @@ test('isVideoOnlyArticle detects a YouTube post with no body text', () => {
     link: `https://www.youtube.com/shorts/${idA}`,
     enclosures: [{ content_url: '', youtube_id: idA }],
   }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '<p><br></p>',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
+
+  assert.equal(isVideoOnlyArticle({
+    content: `<img src="https://i1.ytimg.com/vi/${idA}/hqdefault.jpg">`,
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), true);
 });
 
 test('isVideoOnlyArticle leaves readable and non-YouTube articles alone', () => {

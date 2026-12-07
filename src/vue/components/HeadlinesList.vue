@@ -1238,6 +1238,15 @@ watch(
   }
 );
 
+// Leaving combined mode unmounts every inline body; drop the playback state so
+// switching back does not autoplay a video without another click.
+watch(
+  () => props.combined,
+  (combined) => {
+    if (!combined) playingEmbeds.value.clear();
+  }
+);
+
 /** True when the preview thumbnail belongs to a video already embedded. */
 const previewIsEmbeddedVideo = (headline: Headline): boolean => {
   const preview = headline.image_preview;
@@ -1851,6 +1860,19 @@ const sanitizePreview = (headline: Headline): string => {
 
 .headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
   transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headline-content > .embed-responsive .youtube-poster img,
+  .headline-content > .embed-responsive .youtube-play {
+    transition: none;
+  }
+
+  .headline-content > .embed-responsive .youtube-poster:hover img,
+  .headline-content > .embed-responsive .youtube-poster:focus-visible img,
+  .headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
+    transform: none;
+  }
 }
 
 .headline-image-preview {
