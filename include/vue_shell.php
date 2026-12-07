@@ -326,7 +326,7 @@ if ($authenticated !== true) {
 }
 ?>
 
-<div id="app-boot" class="app-boot<?= $boot_dark ? ' app-boot--dark' : '' ?>" role="status" aria-live="polite">
+<div id="app-boot" class="app-boot<?= $boot_dark === true ? ' app-boot--dark' : '' ?>" role="status" aria-live="polite">
         <div class="app-boot-mark" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                         <path d="M4 11a9 9 0 0 1 9 9" />
