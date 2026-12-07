@@ -30,10 +30,10 @@
     const articleId = article.getAttribute('data-article-id');
     if (!articleId || !/^\d+$/.test(articleId)) return true;
 
-    const headlines = window.Headlines?.headlines;
-    if (!headlines) return true;
+    const headlines = window.Headlines?.byId;
+    if (!headlines || typeof headlines.get !== 'function') return true;
 
-    const headline = Object.values(headlines).find(entry => String(entry.id) === articleId);
+    const headline = headlines.get(articleId);
     if (!headline) return true;
 
     const target = article.querySelector('.content .content-inner');
