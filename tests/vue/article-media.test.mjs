@@ -21,8 +21,12 @@ function loadModule() {
       return {
         contentHasYoutubeIframe: (html, id) => html.includes(`/embed/${id}`),
         youtubeVideoId: (url) => {
-          const match = url.match(/\/vi\/([\w-]{11})\//);
-          return match ? match[1] : null;
+          const watch = url.match(/[?&]v=([\w-]{11})(?:[&#]|$)/);
+          if (watch) return watch[1];
+          const path = url.match(/\/(?:embed|shorts|v)\/([\w-]{11})(?:[/?#]|$)/);
+          if (path) return path[1];
+          const thumb = url.match(/\/vi\/([\w-]{11})\//);
+          return thumb ? thumb[1] : null;
         },
       };
     }
@@ -75,24 +79,38 @@ test('youtubeEnclosureIds returns nothing when inline media is off', () => {
   assert.deepEqual(youtubeEnclosureIds(article), []);
 });
 
-test('isVideoOnlyArticle detects a video post with no body text', () => {
+test('isVideoOnlyArticle detects a YouTube post with no body text', () => {
   assert.equal(isVideoOnlyArticle({
     content: '',
+    link: `https://www.youtube.com/watch?v=${idA}`,
     enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
   }), true);
 
   assert.equal(isVideoOnlyArticle({
     content: '   ',
+    link: `https://www.youtube.com/shorts/${idA}`,
     enclosures: [{ content_url: '', youtube_id: idA }],
   }), true);
 });
 
-test('isVideoOnlyArticle leaves text articles and non-video posts alone', () => {
+test('isVideoOnlyArticle leaves readable and non-YouTube articles alone', () => {
   assert.equal(isVideoOnlyArticle({
     content: '<p>Readable text</p>',
+    link: `https://www.youtube.com/watch?v=${idA}`,
     enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
   }), false);
 
-  assert.equal(isVideoOnlyArticle({ content: '', enclosures: [] }), false);
-  assert.equal(isVideoOnlyArticle({ content: '' }), false);
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    link: 'https://example.com/post-with-video',
+    enclosures: [{ content_url: `https://i1.ytimg.com/vi/${idA}/hqdefault.jpg` }],
+  }), false);
+
+  assert.equal(isVideoOnlyArticle({
+    content: '',
+    link: `https://www.youtube.com/watch?v=${idA}`,
+    enclosures: [],
+  }), false);
+  assert.equal(isVideoOnlyArticle({ content: '', link: `https://www.youtube.com/watch?v=${idA}` }), false);
 });
+

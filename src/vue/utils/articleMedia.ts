@@ -20,13 +20,15 @@ export const mediaDisabled = (article: ArticleMediaFlags): boolean =>
   article.enclosuresMediaDisabled !== false;
 
 /**
- * True for a video post with no readable body: a YouTube enclosure and no
- * article text. Readability has nothing to extract from these.
+ * True for a YouTube video post with no readable body. Readability has nothing
+ * to extract from these. The source link must also be YouTube: an ordinary
+ * article can carry a YouTube enclosure and still be readable.
  */
 export const isVideoOnlyArticle = (
-  article: { content: string; enclosures?: MediaEnclosure[] }
+  article: { content: string; link?: string; enclosures?: MediaEnclosure[] }
 ): boolean =>
   article.content.trim() === '' &&
+  youtubeVideoId(article.link ?? '') !== null &&
   (article.enclosures ?? []).some(enclosure =>
     Boolean(enclosure.youtube_id || youtubeVideoId(enclosure.content_url))
   );

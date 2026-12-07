@@ -717,7 +717,7 @@ const dispatchRenderHooks = async () => {
 
     if (row.querySelector('.headline-content')) {
       runPluginHook(HOOKS.ARTICLE_RENDERED_CDM, row);
-      dropPosterVideoEmbeds(row);
+      dropDuplicateCardPosters(row);
       dedupeRenderedImages(row);
     }
   }
@@ -736,26 +736,26 @@ const imageKey = (src: string | null): string => {
 };
 
 /**
- * Card-view plugins replace the body with the article image. When that image is
- * the poster of an inline YouTube embed, drop the embed so the card shows the
- * image instead of a black player above it.
+ * Card-view plugins replace the body with the article image. The inline video
+ * already renders that same image as a click-to-play poster, so drop the
+ * duplicate body image and keep the playable poster.
  */
-const dropPosterVideoEmbeds = (row: HTMLElement): void => {
+const dropDuplicateCardPosters = (row: HTMLElement): void => {
   const content = row.querySelector('.content-inner');
-  if (!content) return;
+  if (!content || !content.querySelector('.card-title')) return;
 
   const posterIds = new Set(
-    [...content.querySelectorAll('img')]
-      .map(img => youtubeVideoId(img.getAttribute('src') ?? ''))
+    [...row.querySelectorAll<HTMLElement>('.headline-content > .embed-responsive')]
+      .map(embed => youtubeVideoId(
+        embed.querySelector<HTMLImageElement>('.youtube-poster img')?.getAttribute('src') ?? ''
+      ))
       .filter((id): id is string => id !== null)
   );
   if (posterIds.size === 0) return;
 
-  for (const embed of row.querySelectorAll('.headline-content > .embed-responsive')) {
-    const iframe = embed.querySelector('iframe');
-    const poster = embed.querySelector<HTMLImageElement>('.youtube-poster img');
-    const id = youtubeVideoId(iframe?.getAttribute('src') ?? poster?.getAttribute('src') ?? '');
-    if (id && posterIds.has(id)) embed.remove();
+  for (const img of content.querySelectorAll('img')) {
+    const id = youtubeVideoId(img.getAttribute('src') ?? '');
+    if (id && posterIds.has(id)) img.remove();
   }
 };
 
@@ -1211,6 +1211,32 @@ const isEmbedPlaying = (headline: Headline, videoId: string): boolean =>
 const playEmbed = (headline: Headline, videoId: string): void => {
   playingEmbeds.value.add(embedKey(headline, videoId));
 };
+
+// Reopening a collapsed row should show the poster again, not autoplay the
+// video that was running before the row unmounted.
+watch(
+  () => props.activeId,
+  (id, previous) => {
+    if (props.cdmExpanded || previous === null || previous === undefined) return;
+    const prefix = `${previous}:`;
+    for (const key of [...playingEmbeds.value]) {
+      if (key.startsWith(prefix)) playingEmbeds.value.delete(key);
+    }
+  }
+);
+
+// Drop playback state for rows that are no longer loaded so the set does not
+// grow across feed switches.
+watch(
+  () => props.headlines,
+  (headlines) => {
+    const ids = new Set(headlines.map(headline => headline.id));
+    for (const key of [...playingEmbeds.value]) {
+      const id = Number.parseInt(key, 10);
+      if (!ids.has(id)) playingEmbeds.value.delete(key);
+    }
+  }
+);
 
 /** True when the preview thumbnail belongs to a video already embedded. */
 const previewIsEmbeddedVideo = (headline: Headline): boolean => {
