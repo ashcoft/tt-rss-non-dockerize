@@ -1004,7 +1004,10 @@ class Feeds extends Handler_Protected {
 	 * 8 - Permission denied (ACCESS_LEVEL_READONLY).
 	 * 9 - Invalid argument value provided (e.g. update_interval 9000).  URL has a dedicated code (2).
 	 */
-        static function _subscribe(string $url, int $cat_id = 0, string $auth_login = '', string $auth_pass = '', int $update_interval = 0, bool $is_html_retry = false): array {
+        // Upstream tt-rss code kept in sync; the many early returns and the
+        // HTML-retry branch are deliberate, so the complexity smells are
+        // accepted here rather than refactored away from upstream.
+        static function _subscribe(string $url, int $cat_id = 0, string $auth_login = '', string $auth_pass = '', int $update_interval = 0, bool $is_html_retry = false): array { // NOSONAR
                 // cat_id is not validated here: ttrss_feeds.cat_id has a foreign key to
                 // ttrss_feed_categories, so an unknown category is rejected on insert.
                 if (!in_array($update_interval, array_keys(self::_get_update_intervals()), true)) {
@@ -1969,8 +1972,9 @@ class Feeds extends Handler_Protected {
 		} else {
 			$doc = new DOMDocument();
 
-			if (!@$doc->loadHTML($content))
+			if (!@$doc->loadHTML($content)) {
 				return [];
+			}
 
 			$xpath = new DOMXPath($doc);
 		}
