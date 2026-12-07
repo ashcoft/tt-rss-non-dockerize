@@ -42,6 +42,24 @@ read from `TTRSS_*` environment variables, so no `config.php` is required.
 
 This fork includes the [Feedly theme](https://github.com/ashcoft/tt-rss-feedly-theme) as a default theme. The compiled CSS files are in `themes/feedly/dist/`.
 
+## Pinned versions
+
+These are the versions this fork builds and tests with. The last column names the file that
+holds each pin, so this table is a quick reference rather than a second source of truth.
+
+| Component | Pin | Where |
+| --- | --- | --- |
+| PHP | 8.3 (`php:8.3-fpm-alpine`); CI runs 8.3, 8.4, 8.5, 8.6 and 8.7 | `Dockerfile`, `.github/workflows/php-code-quality.yml` |
+| Node.js | 24 (`node:24-alpine`, as in the install guide); lint jobs use the current LTS, the release job 26 | `Dockerfile`, `docs/index.html`, `.github/workflows/` |
+| pnpm | 9 (lockfile v9) | `.github/workflows/`, `pnpm-lock.yaml` |
+| Composer | 2 (`composer:2`) | `Dockerfile` |
+| PostgreSQL | 16 (`postgres:16-alpine`) | `docker-compose.yml` |
+| Feedly theme | 4.1.0 | `themes/feedly/package.json` |
+
+The frontend is built from `pnpm-lock.yaml` and the backend from `composer.lock`; both are
+committed, so a checkout reproduces the dependency set the image was built from. The fork tracks
+`tt-rss/tt-rss` `main`, and each sync is a merge commit named `Merge upstream tt-rss main`.
+
 ## Some notes about this project
 
 * The original tt-rss project, hosted at https://tt-rss.org/ and its various subdomains, was retired on 2025-11-01.
