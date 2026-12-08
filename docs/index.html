@@ -676,14 +676,18 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
           copied = true;
         } catch {
           // Fallback for browsers without the async clipboard API.
-          const range = document.createRange();
-          range.selectNodeContents(code || pre);
-          const selection = window.getSelection();
-          if (selection) {
-            selection.removeAllRanges();
-            selection.addRange(range);
+          try {
+            const range = document.createRange();
+            range.selectNodeContents(code || pre);
+            const selection = window.getSelection();
+            if (selection) {
+              selection.removeAllRanges();
+              selection.addRange(range);
+            }
+            copied = document.execCommand('copy');
+          } catch {
+            copied = false;
           }
-          copied = document.execCommand('copy');
         }
 
         button.textContent = copied ? copiedLabel : 'Copy failed';
