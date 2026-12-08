@@ -919,7 +919,7 @@ const filteredInactiveFeeds = computed(() => {
   if (!needle) return inactiveFeeds.value;
   return inactiveFeeds.value.filter(feed =>
     [feed.title, feed.feed_url, feed.site_url, feed.last_article]
-      .some(value => (value ?? '').toLowerCase().includes(needle)));
+      .some(value => value.toLowerCase().includes(needle)));
 });
 
 const filteredFeedsWithErrors = computed(() => {
@@ -927,7 +927,7 @@ const filteredFeedsWithErrors = computed(() => {
   if (!needle) return feedsWithErrors.value;
   return feedsWithErrors.value.filter(feed =>
     [feed.title, feed.feed_url, feed.site_url, feed.last_error]
-      .some(value => (value ?? '').toLowerCase().includes(needle)));
+      .some(value => value.toLowerCase().includes(needle)));
 });
 
 /** Pin the feed the confirmation is about; the form may load another one. */
