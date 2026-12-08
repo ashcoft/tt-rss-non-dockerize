@@ -11,25 +11,40 @@
  */
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) {
   font-family: var(--fonts-content, var(--fonts-ui, inherit));
-  font-size: var(--font-size-post, 16px);
-  line-height: 1.65;
-  color: rgb(var(--v-theme-on-background) / 90%);
+  font-size: var(--font-size-post, 17px);
+  line-height: var(--ttrss-leading-relaxed, 1.65);
+  color: rgba(var(--v-theme-on-background), 0.92);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizelegibility;
 }
 
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--fonts-heading, var(--fonts-ui, inherit));
-  color: rgb(var(--v-theme-on-background) / 96%);
+  color: rgba(var(--v-theme-on-background), 0.96);
 }
 
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(pre, code, kbd, samp) {
   font-family: var(--fonts-mono, monospace);
 }
 
-/* Keep the reading column at a comfortable measure on wide screens. */
+/*
+ * Keep the reading column at a comfortable measure on wide screens. Themes
+ * expose a unitless `--reading-width` (in em); cap it at 68ch so a wide pane
+ * does not stretch prose past the point where the eye loses the next line.
+ */
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(p, blockquote, ul, ol, dl, h1, h2, h3, h4, h5, h6) {
-  max-width: calc(var(--font-size-post, 16px) * var(--reading-width, 45));
+  max-width: min(
+    calc(var(--font-size-post, 17px) * var(--reading-width, 45)),
+    var(--ttrss-measure-prose, 68ch)
+  );
+}
+
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(p, li, blockquote) {
+  text-wrap: pretty;
+}
+
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap :where(.post .article-body, .content-inner) :is(h1, h2, h3) {
+  text-wrap: balance;
 }
 
 /* Show the Feedly theme background instead of Vuetify's surface colour. */
@@ -40,4 +55,23 @@
 /* Use the active theme's primary colour for text selections. */
 ::selection {
   background: rgba(var(--v-theme-primary), 0.22);
+}
+
+/*
+ * The Feedly stylesheet removes every focus outline (`body.ttrss_main :focus`)
+ * for its Dojo widgets. Restore a visible keyboard ring; mouse and touch users
+ * are unaffected because this only matches :focus-visible.
+ */
+body.ttrss_main :where(a, button, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible,
+body.ttrss_main :where(input, select, textarea, .v-field__input):focus-visible,
+body.ttrss_main :where(.v-btn, .v-list-item):focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary)) !important;
+  outline-offset: 2px;
+}
+
+/* A stable gutter avoids the list jumping sideways when a scrollbar appears. */
+.headlines-list,
+.article-panel,
+.sidebar {
+  scrollbar-gutter: stable;
 }

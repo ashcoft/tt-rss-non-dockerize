@@ -194,6 +194,36 @@ test('a sideways drag at the end marks the row read instead of switching feeds',
   });
 });
 
+test('the readiness check receives the touch target', async () => {
+  await withWindow(() => {
+    const target = { closest: () => null };
+    let seen = null;
+    const { listeners } = setup({
+      nextUnreadReady: (received) => { seen = received; return true; },
+    });
+
+    listeners.touchstart(touch(300, 100, target));
+
+    assert.equal(seen, target, 'the caller needs the target to tell a row from the end link');
+  });
+});
+
+test('the end check reuses the touch-start target', async () => {
+  await withWindow(() => {
+    const target = { closest: () => null };
+    const seen = [];
+    const { listeners, calls } = setup({
+      nextUnreadReady: (received) => { seen.push(received); return true; },
+    });
+
+    listeners.touchstart(touch(300, 100, target));
+    listeners.touchend(endTouch(200));
+
+    assert.equal(calls.next, 1);
+    assert.deepEqual(seen, [target, target], 'both checks must see the start target');
+  });
+});
+
 test('the gesture only arms when the end link is already reachable', async () => {
   await withWindow(() => {
     let ready = false;

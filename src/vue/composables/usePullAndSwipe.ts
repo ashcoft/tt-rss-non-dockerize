@@ -19,8 +19,12 @@ const NEXT_UNREAD_THRESHOLD = 48;
 export interface PullAndSwipeOptions {
   onRefresh: () => void;
   onSwipeRead: (articleId: number) => void;
-  /** True when the end-of-list action is "next unread" and its link is reachable. */
-  nextUnreadReady?: () => boolean;
+  /**
+   * True when the end-of-list action is "next unread" and its link is
+   * reachable. Receives the touch target so a short list can require the
+   * gesture to start on the end affordance instead of on a headline row.
+   */
+  nextUnreadReady?: (target?: EventTarget | null) => boolean;
   /** Called when the user swipes up at the end of the last page. */
   onNextUnread?: () => void;
   /** Identity of the current feed/view, used to cancel a stale gesture. */
@@ -44,6 +48,9 @@ export function usePullAndSwipe(
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
   let nextUnreadArmed = false;
   let nextUnreadView: unknown;
+  // The touchend readiness check needs the same target the gesture started
+  // on; the end-region guard lives in the caller and cannot infer it later.
+  let nextUnreadTarget: EventTarget | null = null;
 
   const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
 
@@ -104,6 +111,7 @@ export function usePullAndSwipe(
   const onTouchStart = (event: TouchEvent) => {
     nextUnreadArmed = false;
     nextUnreadView = undefined;
+    nextUnreadTarget = null;
     if (!isNarrow() || event.touches.length !== 1) return;
     const element = container.value;
     if (!element) return;
@@ -121,7 +129,9 @@ export function usePullAndSwipe(
         ? target
         : null;
 
-    nextUnreadArmed = Boolean(options.onNextUnread) && Boolean(options.nextUnreadReady?.());
+    nextUnreadTarget = event.target;
+    nextUnreadArmed = Boolean(options.onNextUnread)
+      && Boolean(options.nextUnreadReady?.(nextUnreadTarget));
     if (nextUnreadArmed) nextUnreadView = options.nextUnreadViewKey?.();
   };
 
@@ -185,7 +195,7 @@ export function usePullAndSwipe(
         dy >= NEXT_UNREAD_THRESHOLD &&
         touchDx < dy &&
         sameView &&
-        options.nextUnreadReady?.()
+        options.nextUnreadReady?.(nextUnreadTarget)
       ) {
         pulling = false;
         pullDistance.value = 0;
@@ -237,6 +247,7 @@ export function usePullAndSwipe(
     pullDistance.value = 0;
     nextUnreadArmed = false;
     nextUnreadView = undefined;
+    nextUnreadTarget = null;
     cleanupSwipe();
   };
 

@@ -35,6 +35,8 @@ const LOCAL_SOURCES = {
   '../utils/pluginIcons': '../../src/vue/utils/pluginIcons.ts',
   '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',
+  '../../utils/feedSearch': '../../src/vue/utils/feedSearch.ts',
+  '../utils/headlineNavigation': '../../src/vue/utils/headlineNavigation.ts',
 };
 
 function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
@@ -127,6 +129,7 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
     if (id.includes('utils/articleMedia')) {
       return {
         canInlineMedia: () => false,
+        isVideoOnlyArticle: () => false,
         mediaDisabled: () => false,
         youtubeEnclosureIds: () => [],
       };
@@ -153,7 +156,7 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
       }).outputText;
       const exports = {};
-      new Function('require', 'exports', compiled)(require, exports);
+      new Function('require', 'exports', compiled)(localRequire, exports);
       return exports;
     }
     return requireModule(id);
@@ -391,6 +394,147 @@ test('HeadlinesList emits next-unread on an upward swipe with no headlines', asy
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
+  }
+});
+
+test('an end-region swipe advances a one-article feed', async () => {
+  const originalWindow = globalThis.window;
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.window = {
+    matchMedia: () => ({ matches: true }),
+    setTimeout: globalThis.setTimeout,
+  };
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  try {
+    const Component = compileComponent('../../src/vue/components/HeadlinesList.vue', {
+      stubPullAndSwipe: false,
+    });
+    let next = 0;
+    const mounted = mount(Component, {
+      headlines: [{
+        id: 1, guid: 'article-1', title: 'Article', link: 'https://example.com/a',
+        content: '', excerpt: '', updated: 'now', updated_long: 'now',
+        is_marked: false, is_read: false, is_published: false, tags: [], labels: [],
+        feed_id: 1, feed_title: 'Feed', comments_count: 0, comments_link: '',
+        author: '', score: 0, note: '', feed_has_icon: false,
+        pluginLeftButtons: [], pluginButtons: [],
+      }],
+      loading: false,
+      combined: true,
+      hasMore: false,
+      loadingMore: false,
+      firstIdChanged: false,
+      selectedIds: new Set(),
+      'onNext-unread': () => { next++; },
+    });
+
+    try {
+      const container = mounted.root.children[0];
+      const start = container.listeners.get('touchstart');
+      const end = container.listeners.get('touchend');
+      const endRegion = { closest: (selector) => (selector === '.headlines-end' ? {} : null) };
+
+      start({ touches: [{ clientY: 300, clientX: 100 }], target: endRegion });
+      end({ touches: [], changedTouches: [{ clientY: 200, clientX: 100 }] });
+
+      assert.equal(next, 1, 'a swipe that starts on the end affordance must advance');
+    } finally {
+      mounted.app.unmount();
+    }
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalIO === undefined) delete globalThis.IntersectionObserver;
+    else globalThis.IntersectionObserver = originalIO;
+    if (originalRO === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = originalRO;
+  }
+});
+
+test('an expanded combined row exposes a close control', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const headline = {
+    id: 1,
+    guid: 'article-1',
+    title: 'Article',
+    link: 'https://example.com/a',
+    content: '<p>Body</p>',
+    excerpt: '',
+    updated: 'now',
+    updated_long: 'now',
+    is_marked: false,
+    is_read: true,
+    is_published: false,
+    tags: [],
+    labels: [],
+    feed_id: 1,
+    feed_title: 'Feed',
+    comments_count: 0,
+    comments_link: '',
+    author: '',
+    score: 0,
+    note: '',
+    feed_has_icon: false,
+    pluginLeftButtons: [],
+    pluginButtons: [],
+  };
+
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  let action = null;
+  const mounted = mount(Component, {
+    headlines: [headline],
+    loading: false,
+    combined: true,
+    activeId: 1,
+    cdmExpanded: false,
+    hasMore: false,
+    loadingMore: false,
+    firstIdChanged: false,
+    selectedIds: new Set(),
+    onAction: (_headline, value) => { action = value; },
+  });
+
+  try {
+    await nextTick();
+    const left = findClass(mounted.root.children, 'hl-left');
+    assert.ok(left, 'the expanded row must have a left control cluster');
+    const close = findClass(left.children, 'hl-close');
+    assert.ok(close, 'the close control must live in the always-visible left cluster');
+    assert.equal(close.tag, 'button');
+    assert.equal(close.title, 'Close article');
+    assert.equal(close['aria-label'], 'Close article');
+    assert.equal(typeof close.onClick, 'function');
+    close.onClick({ stopPropagation() {} });
+    assert.equal(action, 'collapse', 'the close control must collapse the row');
+  } finally {
+    mounted.app.unmount();
+    if (originalIO === undefined) delete globalThis.IntersectionObserver;
+    else globalThis.IntersectionObserver = originalIO;
+    if (originalRO === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = originalRO;
   }
 });
 
