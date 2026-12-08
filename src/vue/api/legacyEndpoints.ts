@@ -341,10 +341,8 @@ function adaptTreeNode(
     title: asString(node.name),
     unread: counters.feeds.get(feedId) ?? 0,
     cat_id: catId,
-    // getfeedtree does not return feed_url/site_url; these are only available
-    // from Pref_Feeds/editfeed. Leave them empty rather than fabricating.
-    feed_url: '',
-    site_url: '',
+    feed_url: asString(node.feed_url),
+    site_url: asString(node.site_url),
     has_icon: asString(node.icon) !== '',
     icon: asString(node.icon),
     bg_color: asString(node.bg_color),
