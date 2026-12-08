@@ -24,6 +24,24 @@ export function feedMatchesQuery(
     .some(value => (value ?? '').toLowerCase().includes(needle));
 }
 
+/**
+ * Vuetify autocomplete calls the custom filter with its internal item, whose
+ * original feed is under `raw`. Keep the selected feed visible even when the
+ * query no longer matches it.
+ */
+export function feedAutocompleteMatches<T extends SearchableFeed>(
+  _value: unknown,
+  query: string | null | undefined,
+  item: { raw?: T } | undefined,
+  selectedId: number | null,
+  categoryTitleFor?: (feed: T) => string
+): boolean {
+  const feed = item?.raw;
+  if (!feed) return false;
+  if (feed.id === selectedId) return true;
+  return feedMatchesQuery(feed, query, categoryTitleFor?.(feed) ?? '');
+}
+
 export interface SearchableFeedGroup<T extends SearchableFeed> {
   key: string;
   title: string;

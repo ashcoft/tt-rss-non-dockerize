@@ -111,7 +111,7 @@
             <v-autocomplete
               v-model="editFeedId"
               :items="feedStore.feeds"
-              :custom-filter="feedAutocompleteFilter"
+              :custom-filter="editFeedAutocompleteFilter"
               :filter-keys="['title']"
               label="Feed"
               placeholder="Search by title, URL or category"
@@ -267,7 +267,7 @@
             <v-autocomplete
               v-model="selectedFeedId"
               :items="feedStore.feeds"
-              :custom-filter="feedAutocompleteFilter"
+              :custom-filter="removeFeedAutocompleteFilter"
               :filter-keys="['title']"
               label="Feed"
               placeholder="Search by title, URL or category"
@@ -530,8 +530,9 @@
                       class="feed-group-header"
                       :style="{ paddingLeft: `${12 + group.depth * 16}px` }"
                       role="button"
-                      tabindex="0"
+                      :tabindex="maintenanceIsSearching ? -1 : 0"
                       :aria-expanded="maintenanceIsSearching || !collapsedFeedGroups.has(group.key)"
+                      :aria-disabled="maintenanceIsSearching"
                       @click="toggleFeedGroup(group.key)"
                       @keydown.enter.prevent="toggleFeedGroup(group.key)"
                       @keydown.space.prevent="toggleFeedGroup(group.key)"
@@ -658,7 +659,7 @@ import DOMPurify from 'dompurify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
-import { feedMatchesQuery, filterFeedGroupsByQuery } from '../../utils/feedSearch';
+import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/feedSearch';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -756,6 +757,9 @@ const shareFeedId = ref<number | null>(null);
 // Maintenance
 const maintenanceTab = ref('all');
 const maintenanceSearch = ref<string | null>('');
+const maintenanceNeedle = computed(() =>
+  (maintenanceSearch.value ?? '').trim().toLowerCase());
+const maintenanceIsSearching = computed(() => maintenanceNeedle.value !== '');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const iconFailed = ref(new Set<number>());
@@ -763,6 +767,9 @@ const iconFailed = ref(new Set<number>());
 const collapsedFeedGroups = ref(new Set<string>());
 
 const toggleFeedGroup = (key: string) => {
+  // Search temporarily expands every group; a click here would silently
+  // change the collapse state the reader gets back after clearing the query.
+  if (maintenanceIsSearching.value) return;
   if (collapsedFeedGroups.value.has(key)) collapsedFeedGroups.value.delete(key);
   else collapsedFeedGroups.value.add(key);
 };
@@ -862,11 +869,6 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
   return groups;
 });
 
-const maintenanceNeedle = computed(() =>
-  (maintenanceSearch.value ?? '').trim().toLowerCase());
-
-const maintenanceIsSearching = computed(() => maintenanceNeedle.value !== '');
-
 /**
  * Groups hidden because a collapsed ancestor already hides them.
  *
@@ -900,14 +902,21 @@ const categoryTitleForFeedId = (feedId: number): string => {
 };
 
 /**
- * Autocomplete filter shared by the edit and remove pickers. The picker opens
- * and narrows while the reader types, and matching covers the feed title,
- * feed/site URL and category.
+ * Autocomplete filters for the edit and remove pickers. Vuetify passes its
+ * internal item, so the matcher unwraps `item.raw`. The selected feed stays
+ * pinned even when the query no longer matches it.
  */
-const feedAutocompleteFilter = (_value: unknown, query: string, item?: Feed): boolean => {
-  if (!item) return false;
-  return feedMatchesQuery(item, query, categoryTitle(item));
-};
+const editFeedAutocompleteFilter = (
+  value: unknown,
+  query: string,
+  item?: { raw?: Feed }
+): boolean => feedAutocompleteMatches(value, query, item, editFeedId.value, categoryTitle);
+
+const removeFeedAutocompleteFilter = (
+  value: unknown,
+  query: string,
+  item?: { raw?: Feed }
+): boolean => feedAutocompleteMatches(value, query, item, selectedFeedId.value, categoryTitle);
 
 /** Maintenance list filtered live. */
 const filteredAllFeedGroups = computed<FeedGroup[]>(() =>

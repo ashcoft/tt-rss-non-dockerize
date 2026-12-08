@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { feedMatchesQuery, filterFeedGroupsByQuery } = loadTsModule(
+const { feedMatchesQuery, feedAutocompleteMatches, filterFeedGroupsByQuery } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/feedSearch.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -51,6 +51,24 @@ test('a cleared or null query matches every feed', () => {
 test('a feed with optional URL fields does not break matching', () => {
   assert.equal(feedMatchesQuery({ id: 4, title: 'Bare Feed' }, 'bare'), true);
   assert.equal(feedMatchesQuery({ id: 4, title: 'Bare Feed' }, 'missing'), false);
+});
+
+test('the autocomplete filter unwraps the internal item', () => {
+  assert.equal(
+    feedAutocompleteMatches('Xylophone Weekly', 'k', { raw: feeds[0] }, null, categoryTitle),
+    true
+  );
+  assert.equal(
+    feedAutocompleteMatches('Xylophone Weekly', 'ars', { raw: feeds[0] }, null, categoryTitle),
+    false
+  );
+});
+
+test('the autocomplete keeps the selected feed pinned when it stops matching', () => {
+  assert.equal(
+    feedAutocompleteMatches('Ars Technica', 'xylophone', { raw: feeds[1] }, 2, categoryTitle),
+    true
+  );
 });
 
 const groups = [
