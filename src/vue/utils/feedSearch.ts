@@ -93,13 +93,12 @@ export function filterFeedGroupsByQuery<T extends SearchableFeed>(
   // `count` is the subtree count, not just the direct matches. Recompute it
   // from the retained groups so a parent header stays consistent when both it
   // and one of its children have matching feeds.
-  for (let i = 0; i < result.length; i++) {
-    let count = result[i].feeds.length;
-    for (let j = i + 1; j < result.length && result[j].depth > result[i].depth; j++) {
-      count += result[j].feeds.length;
+  return result.map((group, index) => {
+    let count = group.feeds.length;
+    for (const descendant of result.slice(index + 1)) {
+      if (descendant.depth <= group.depth) break;
+      count += descendant.feeds.length;
     }
-    result[i] = { ...result[i], count };
-  }
-
-  return result;
+    return { ...group, count };
+  });
 }
