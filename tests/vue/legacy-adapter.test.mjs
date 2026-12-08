@@ -207,7 +207,10 @@ test('getFeedTree flattens nested items and merges authoritative counters', asyn
         name: 'Uncategorized',
         type: 'category',
         bare_id: 0,
-        items: [{ id: 'FEED:9', name: 'Loose Feed', type: 'feed', bare_id: 9, unread: -1 }],
+        items: [{
+          id: 'FEED:9', name: 'Loose Feed', type: 'feed', bare_id: 9, unread: -1,
+          feed_url: 'https://loose.example/rss', site_url: 'https://loose.example',
+        }],
       },
     ],
   };
@@ -242,7 +245,7 @@ test('getFeedTree flattens nested items and merges authoritative counters', asyn
     feeds.map((f) => [f.id, f.title, f.unread, f.cat_id, f.feed_url, f.site_url]),
     [
       [7, 'Example Feed', 3, 1, 'https://example.com/feed.xml', 'https://example.com'],
-      [9, 'Loose Feed', 2, null, '', ''],
+      [9, 'Loose Feed', 2, null, 'https://loose.example/rss', 'https://loose.example'],
     ]
   );
   assert.deepEqual(
@@ -257,7 +260,10 @@ test('getFeedTree keeps feeds that appear at the root when categories are off', 
   // root instead of nesting them in category nodes; those feeds must survive.
   const tree = {
     items: [
-      { id: 'FEED:7', name: 'Root Feed', type: 'feed', bare_id: 7, unread: -1 },
+      {
+        id: 'FEED:7', name: 'Root Feed', type: 'feed', bare_id: 7, unread: -1,
+        feed_url: 'https://root.example/rss', site_url: 'https://root.example',
+      },
       { id: 'FEED:8', name: 'Other Feed', type: 'feed', bare_id: 8, unread: -1 },
     ],
   };
@@ -268,8 +274,11 @@ test('getFeedTree keeps feeds that appear at the root when categories are off', 
   const { feeds, categories } = await endpoints.getFeedTree(backend);
 
   assert.deepEqual(
-    feeds.map((f) => [f.id, f.title, f.cat_id]),
-    [[7, 'Root Feed', null], [8, 'Other Feed', null]]
+    feeds.map((f) => [f.id, f.title, f.cat_id, f.feed_url, f.site_url]),
+    [
+      [7, 'Root Feed', null, 'https://root.example/rss', 'https://root.example'],
+      [8, 'Other Feed', null, '', ''],
+    ]
   );
   assert.deepEqual(categories, []);
 });
