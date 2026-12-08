@@ -19,8 +19,12 @@ const NEXT_UNREAD_THRESHOLD = 48;
 export interface PullAndSwipeOptions {
   onRefresh: () => void;
   onSwipeRead: (articleId: number) => void;
-  /** True when the end-of-list action is "next unread" and its link is reachable. */
-  nextUnreadReady?: () => boolean;
+  /**
+   * True when the end-of-list action is "next unread" and its link is
+   * reachable. Receives the touch target so a short list can require the
+   * gesture to start on the end affordance instead of on a headline row.
+   */
+  nextUnreadReady?: (target?: EventTarget | null) => boolean;
   /** Called when the user swipes up at the end of the last page. */
   onNextUnread?: () => void;
   /** Identity of the current feed/view, used to cancel a stale gesture. */
@@ -121,7 +125,8 @@ export function usePullAndSwipe(
         ? target
         : null;
 
-    nextUnreadArmed = Boolean(options.onNextUnread) && Boolean(options.nextUnreadReady?.());
+    nextUnreadArmed = Boolean(options.onNextUnread)
+      && Boolean(options.nextUnreadReady?.(event.target));
     if (nextUnreadArmed) nextUnreadView = options.nextUnreadViewKey?.();
   };
 

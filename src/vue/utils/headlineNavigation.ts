@@ -48,3 +48,33 @@ export function restoreReloadAction(store: {
 }): void {
   if (store.error) store.firstIdChanged = true;
 }
+
+export interface NextUnreadReadiness {
+  hasMore: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+  firstIdChanged: boolean;
+  /** Number of rows currently rendered in the list. */
+  headlineCount: number;
+  /** The end-of-list action is visible at the bottom of the scroll container. */
+  linkVisible: boolean;
+  /** The touch started on the end-of-list action, not on a headline row. */
+  startInEndRegion: boolean;
+}
+
+/**
+ * Whether a swipe may advance to the next unread feed.
+ *
+ * A short list (one article) keeps the end link on screen, so checking only
+ * "the link is visible" made a normal upward scroll jump to another feed. With
+ * rows on screen the gesture must start on the end affordance itself; an empty
+ * list has nothing to scroll, so its end link is the whole view.
+ */
+export function canAdvanceToNextUnread(state: NextUnreadReadiness): boolean {
+  if (state.hasMore || state.loading || state.loadingMore || state.firstIdChanged) {
+    return false;
+  }
+  if (!state.linkVisible) return false;
+  if (state.headlineCount > 0 && !state.startInEndRegion) return false;
+  return true;
+}

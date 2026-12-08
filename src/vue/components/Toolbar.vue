@@ -435,10 +435,10 @@ const handleAction = (command: string, payload?: string | number | object) => {
   align-items: center;
   justify-content: space-between;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 var(--ttrss-space-2, 8px);
   background: rgb(var(--v-theme-background));
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
-  gap: 8px;
+  gap: var(--ttrss-space-2, 8px);
 }
 
 .toolbar-left {
@@ -462,27 +462,27 @@ const handleAction = (command: string, payload?: string | number | object) => {
 
 .feed-icon {
   margin-left: 4px;
-  color: rgba(var(--v-theme-on-background), 0.55);
+  color: rgba(var(--v-theme-on-background), 0.65);
 }
 
 .search-query {
   max-width: 220px;
   overflow: hidden;
-  color: rgba(var(--v-theme-on-background), 0.6);
-  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .selection-count {
   margin-left: 8px;
-  color: rgba(var(--v-theme-on-background), 0.6);
-  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   white-space: nowrap;
 }
 
 .toolbar-right :deep(.v-btn) {
-  font-size: 0.8125rem;
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   text-transform: none;
 }
 
@@ -494,7 +494,7 @@ const handleAction = (command: string, payload?: string | number | object) => {
    "Adaptive" larger than the neighbouring Select / sort / catchup buttons. */
 .view-mode :deep(.v-field__input),
 .view-mode :deep(.v-select__selection-text) {
-  font-size: 0.8125rem;
+  font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
 .view-mode :deep(.v-field) {
@@ -504,7 +504,7 @@ const handleAction = (command: string, payload?: string | number | object) => {
 .toolbar-feed-title {
   overflow: hidden;
   color: rgb(var(--v-theme-on-background));
-  font-size: 0.95rem;
+  font-size: var(--ttrss-text-base, 0.9375rem);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;

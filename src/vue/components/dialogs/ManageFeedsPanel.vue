@@ -111,7 +111,7 @@
             <v-text-field
               v-model="editFeedSearch"
               label="Search feed"
-              placeholder="Title, 2+ letters"
+              placeholder="Title, URL or category"
               prepend-inner-icon="mdi-magnify"
               density="compact"
               clearable
@@ -269,7 +269,7 @@
             <v-text-field
               v-model="removeFeedSearch"
               label="Search feed"
-              placeholder="Title, 2+ letters"
+              placeholder="Title, URL or category"
               prepend-inner-icon="mdi-magnify"
               density="compact"
               clearable
@@ -508,6 +508,17 @@
               <v-btn size="small" variant="tonal" @click="resetCatSort">Reset category order</v-btn>
             </div>
 
+            <v-text-field
+              v-model="maintenanceSearch"
+              label="Search feeds"
+              placeholder="Title, URL or category"
+              prepend-inner-icon="mdi-magnify"
+              density="compact"
+              clearable
+              hide-details
+              class="mb-3"
+            />
+
             <v-tabs v-model="maintenanceTab" density="compact">
               <v-tab value="all">All feeds</v-tab>
               <v-tab value="inactive">Inactive feeds</v-tab>
@@ -516,8 +527,8 @@
 
             <v-window v-model="maintenanceTab" class="mt-2">
               <v-window-item value="all">
-                <v-list v-if="allFeedGroups.length" density="compact">
-                  <template v-for="group in allFeedGroups" :key="group.key">
+                <v-list v-if="filteredAllFeedGroups.length" density="compact">
+                  <template v-for="group in filteredAllFeedGroups" :key="group.key">
                     <v-list-subheader
                       v-show="!hiddenFeedGroups.has(group.key)"
                       class="feed-group-header"
@@ -572,13 +583,15 @@
                     </v-list-item>
                   </template>
                 </v-list>
-                <p v-else class="text-caption text-grey mt-2">No feeds.</p>
+                <p v-else class="text-caption text-grey mt-2">
+                  {{ maintenanceSearch.trim() ? 'No feeds match your search.' : 'No feeds.' }}
+                </p>
               </v-window-item>
 
               <v-window-item value="inactive">
-                <v-list v-if="inactiveFeeds.length" density="compact">
+                <v-list v-if="filteredInactiveFeeds.length" density="compact">
                   <v-list-item
-                    v-for="feed in inactiveFeeds"
+                    v-for="feed in filteredInactiveFeeds"
                     :key="feed.id"
                     class="feed-row"
                     @click="editFeed(feed.id)"
@@ -601,13 +614,15 @@
                     </v-list-item-subtitle>
                   </v-list-item>
                 </v-list>
-                <p v-else class="text-caption text-grey mt-2">No inactive feeds.</p>
+                <p v-else class="text-caption text-grey mt-2">
+                  {{ maintenanceSearch.trim() ? 'No inactive feeds match your search.' : 'No inactive feeds.' }}
+                </p>
               </v-window-item>
 
               <v-window-item value="errors">
-                <v-list v-if="feedsWithErrors.length" density="compact">
+                <v-list v-if="filteredFeedsWithErrors.length" density="compact">
                   <v-list-item
-                    v-for="feed in feedsWithErrors"
+                    v-for="feed in filteredFeedsWithErrors"
                     :key="feed.id"
                     class="feed-row"
                     @click="editFeed(feed.id)"
@@ -628,7 +643,9 @@
                     <v-list-item-subtitle class="text-error">{{ feed.last_error }}</v-list-item-subtitle>
                   </v-list-item>
                 </v-list>
-                <p v-else class="text-caption text-grey mt-2">No feeds with errors.</p>
+                <p v-else class="text-caption text-grey mt-2">
+                  {{ maintenanceSearch.trim() ? 'No error feeds match your search.' : 'No feeds with errors.' }}
+                </p>
               </v-window-item>
             </v-window>
           </v-window-item>
@@ -645,6 +662,7 @@ import DOMPurify from 'dompurify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
+import { feedMatchesQuery, filterFeedsByQuery } from '../../utils/feedSearch';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -743,6 +761,7 @@ const shareFeedId = ref<number | null>(null);
 
 // Maintenance
 const maintenanceTab = ref('all');
+const maintenanceSearch = ref('');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const iconFailed = ref(new Set<number>());
@@ -851,36 +870,65 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
 
 /** Groups hidden because a collapsed ancestor already hides them. */
 const hiddenFeedGroups = computed(() =>
-  hiddenByCollapsedAncestor(allFeedGroups.value, collapsedFeedGroups.value));
+  hiddenByCollapsedAncestor(filteredAllFeedGroups.value, collapsedFeedGroups.value));
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
 
 const categoryOptions = computed(() => feedStore.categories);
 
-/** Below this many characters the feed list is shown unfiltered. */
-const FEED_SEARCH_MIN_LENGTH = 2;
+const categoryTitleById = computed(
+  () => new Map(feedStore.categories.map(category => [category.id, category.title]))
+);
 
-const filterFeeds = (feeds: Feed[], query: string, keepId: number | null): Feed[] => {
-  const needle = query.trim().toLowerCase();
-  if (needle.length < FEED_SEARCH_MIN_LENGTH) return feeds;
-
-  const matched = feeds.filter(feed => feed.title.toLowerCase().includes(needle));
-
-  // Keep the current selection visible even when it no longer matches.
-  const selected = keepId === null ? undefined : feeds.find(feed => feed.id === keepId);
-  return selected && !matched.some(feed => feed.id === selected.id)
-    ? [selected, ...matched]
-    : matched;
-};
+/** Category name for a feed, so a search can match the group too. */
+const categoryTitle = (feed: Feed): string =>
+  feed.cat_id === null ? '' : categoryTitleById.value.get(feed.cat_id) ?? '';
 
 const editFeedOptions = computed(() =>
-  filterFeeds(feedStore.feeds, editFeedSearch.value, editFeedId.value)
+  filterFeedsByQuery(feedStore.feeds, editFeedSearch.value, editFeedId.value, categoryTitle)
 );
 
 const removeFeedOptions = computed(() =>
-  filterFeeds(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value)
+  filterFeedsByQuery(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value, categoryTitle)
 );
+
+/** Maintenance list filtered live; a category match keeps its whole group. */
+const filteredAllFeedGroups = computed<FeedGroup[]>(() => {
+  const needle = maintenanceSearch.value.trim().toLowerCase();
+  if (!needle) return allFeedGroups.value;
+
+  const groups: FeedGroup[] = [];
+  for (const group of allFeedGroups.value) {
+    if (group.title.toLowerCase().includes(needle)) {
+      groups.push(group);
+      continue;
+    }
+
+    const feeds = group.feeds.filter(feed =>
+      feedMatchesQuery(feed, needle, categoryTitle(feed)));
+    if (feeds.length > 0) {
+      groups.push({ ...group, feeds, count: feeds.length });
+    }
+  }
+  return groups;
+});
+
+const filteredInactiveFeeds = computed(() => {
+  const needle = maintenanceSearch.value.trim().toLowerCase();
+  if (!needle) return inactiveFeeds.value;
+  return inactiveFeeds.value.filter(feed =>
+    [feed.title, feed.feed_url, feed.site_url, feed.last_article]
+      .some(value => (value ?? '').toLowerCase().includes(needle)));
+});
+
+const filteredFeedsWithErrors = computed(() => {
+  const needle = maintenanceSearch.value.trim().toLowerCase();
+  if (!needle) return feedsWithErrors.value;
+  return feedsWithErrors.value.filter(feed =>
+    [feed.title, feed.feed_url, feed.site_url, feed.last_error]
+      .some(value => (value ?? '').toLowerCase().includes(needle)));
+});
 
 /** Pin the feed the confirmation is about; the form may load another one. */
 const startFeedRemoval = (action: FeedRemoval) => {

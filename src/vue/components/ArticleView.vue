@@ -539,7 +539,7 @@ const sanitizedContent = computed(() =>
   position: sticky;
   z-index: 1;
   top: 0;
-  padding: 12px clamp(12px, 3vw, 24px);
+  padding: var(--ttrss-space-3, 12px) clamp(12px, 3vw, 24px);
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   background: rgba(var(--v-theme-surface), 0.94);
   box-shadow: 0 1px 0 rgba(var(--v-theme-on-background), 0.04);
@@ -559,7 +559,8 @@ const sanitizedContent = computed(() =>
   color: rgb(var(--v-theme-on-background));
   font-size: clamp(1.15rem, 2.5vw, 1.45rem);
   font-weight: 650;
-  line-height: 1.28;
+  line-height: var(--ttrss-leading-tight, 1.3);
+  text-wrap: balance;
 }
 
 .article-view .article-header h1 a {
@@ -575,10 +576,10 @@ const sanitizedContent = computed(() =>
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  margin-top: 4px;
-  color: rgba(var(--v-theme-on-background), 0.6);
-  font-size: 0.8125rem;
+  gap: var(--ttrss-space-2, 8px);
+  margin-top: var(--ttrss-space-1, 4px);
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
 .article-meta .feed {
@@ -610,14 +611,20 @@ const sanitizedContent = computed(() =>
 
 .article-body {
   width: 100%;
-  max-width: 52rem;
+  max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: 18px clamp(14px, 3vw, 24px) 28px;
+  padding: var(--ttrss-space-5, 24px) clamp(14px, 3vw, 24px) var(--ttrss-space-6, 32px);
   color: rgb(var(--v-theme-on-background));
-  font-size: clamp(0.95rem, 1.15vw, 1.02rem);
-  line-height: 1.62;
+  font-size: clamp(1rem, 1.15vw, 1.0625rem);
+  line-height: var(--ttrss-leading-relaxed, 1.65);
   overflow-wrap: break-word;
   cursor: pointer;
+}
+
+.article-body :deep(p),
+.article-body :deep(li),
+.article-body :deep(blockquote) {
+  text-wrap: pretty;
 }
 
 .article-body :deep(img) {
@@ -677,9 +684,9 @@ const sanitizedContent = computed(() =>
 
 .article-tools {
   width: 100%;
-  max-width: 52rem;
+  max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: 8px clamp(14px, 3vw, 24px) 12px;
+  padding: var(--ttrss-space-2, 8px) clamp(14px, 3vw, 24px) var(--ttrss-space-3, 12px);
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
 }
 
@@ -712,8 +719,8 @@ const sanitizedContent = computed(() =>
   align-items: center;
   gap: 2px;
   margin-top: 2px;
-  color: rgba(var(--v-theme-on-background), 0.6);
-  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
 .score-label {
@@ -722,9 +729,9 @@ const sanitizedContent = computed(() =>
 
 .article-footer {
   width: 100%;
-  max-width: 52rem;
+  max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: 12px clamp(14px, 3vw, 24px);
+  padding: var(--ttrss-space-3, 12px) clamp(14px, 3vw, 24px);
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
 }
 
@@ -752,9 +759,9 @@ const sanitizedContent = computed(() =>
 .zoom-content {
   flex: 1;
   overflow-y: auto;
-  max-width: 52rem;
+  max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: var(--ttrss-space-5, 24px) var(--ttrss-space-4, 16px);
 }
 
 .zoom-content h1 {
@@ -766,10 +773,10 @@ const sanitizedContent = computed(() =>
 .zoom-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-  color: rgba(var(--v-theme-on-background), 0.6);
-  font-size: 0.875rem;
+  gap: var(--ttrss-space-2, 8px);
+  margin-bottom: var(--ttrss-space-5, 24px);
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
 .zoom-content :deep(img) {

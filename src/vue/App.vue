@@ -2285,4 +2285,10 @@ body.flat.ttrss_index #main {
     border-top: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
 </style>

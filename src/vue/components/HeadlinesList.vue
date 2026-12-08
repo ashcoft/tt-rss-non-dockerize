@@ -111,6 +111,7 @@
           :data-orig-feed-id="headline.feed_id"
           :data-orig-feed-title="headline.feed_title"
           :data-score="headline.score"
+          :style="{ '--row-index': Math.min(headlineIndex, 8) }"
           tabindex="0"
           @click="onRowClick($event, headline)"
           @keydown.enter.self="selectHeadline(headline)"
@@ -156,6 +157,19 @@
                   @click.stop
                   @update:model-value="(checked: boolean) => emit('toggle-select', headline.id, checked)"
                 />
+                <!-- Collapse lives in the always-visible left cluster: the
+                     right cluster is hidden on phones, which left an expanded
+                     article with no way to close it. -->
+                <button
+                  v-if="combined && isExpanded(headline) && !cdmExpanded"
+                  type="button"
+                  class="hl-icon hl-close"
+                  title="Close article"
+                  aria-label="Close article"
+                  @click.stop="emit('action', headline, 'collapse')"
+                >
+                  <v-icon size="18">mdi-close</v-icon>
+                </button>
                 <button
                   type="button"
                   class="hl-icon marked-pic"
@@ -245,15 +259,6 @@
               </span>
 
               <div class="right hl-right">
-                <button
-                  v-if="combined && isExpanded(headline) && !cdmExpanded"
-                  type="button"
-                  class="hl-icon"
-                  title="Close article"
-                  @click.stop="emit('action', headline, 'collapse')"
-                >
-                  <v-icon size="16">mdi-close</v-icon>
-                </button>
                 <v-icon
                   class="icon-score"
                   :icon="headline.score > 0 ? 'mdi-trending-up' : headline.score < 0 ? 'mdi-trending-down' : 'mdi-trending-neutral'"
@@ -643,6 +648,7 @@ import type { Headline } from '@/types';
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
+import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
@@ -1102,22 +1108,29 @@ const gridSpanIds = ref<Set<number>>(new Set());
 // same thing. Wait until the link itself is reachable so a short last row does
 // not advance before the reader sees the end of the list. A changed first
 // article shows a reload link instead, which disables the gesture.
-const nextUnreadReady = () => {
-  if (
-    props.hasMore ||
-    props.loading ||
-    props.loadingMore ||
-    props.firstIdChanged
-  ) {
-    return false;
-  }
-
+//
+// A feed with a single short article keeps the end link on screen, so the
+// gesture must start on the end affordance. Otherwise a normal upward scroll
+// through the article would jump to the next feed.
+const nextUnreadReady = (target?: EventTarget | null) => {
   const element = listRef.value;
   const link = element?.querySelector<HTMLElement>('.headlines-end-next-unread');
   if (!element || !link) return false;
 
   const containerRect = element.getBoundingClientRect();
-  return link.getBoundingClientRect().top <= containerRect.bottom + 4;
+  const startInEndRegion = Boolean(
+    (target as HTMLElement | null)?.closest?.('.headlines-end')
+  );
+
+  return canAdvanceToNextUnread({
+    hasMore: Boolean(props.hasMore),
+    loading: props.loading,
+    loadingMore: Boolean(props.loadingMore),
+    firstIdChanged: Boolean(props.firstIdChanged),
+    headlineCount: props.headlines.length,
+    linkVisible: link.getBoundingClientRect().top <= containerRect.bottom + 4,
+    startInEndRegion,
+  });
 };
 
 const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
@@ -1412,9 +1425,9 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: center;
   justify-content: center;
   height: 200px;
-  gap: 1rem;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.875rem;
+  gap: var(--ttrss-space-4, 1rem);
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
 .headlines-empty .headlines-empty-action {
@@ -1460,7 +1473,7 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: center;
   min-height: 32px;
   margin: 0;
-  padding: 1px 8px;
+  padding: 1px var(--ttrss-space-2, 8px);
   border: 0;
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   border-radius: 0;
@@ -1602,6 +1615,18 @@ const sanitizePreview = (headline: Headline): string => {
   color: rgb(var(--v-theme-primary));
 }
 
+/* The collapse control is an action, not a hover-revealed row ornament. */
+.hl-icon.hl-close {
+  border-radius: var(--ttrss-radius-sm, 4px);
+  color: rgb(var(--v-theme-primary));
+  opacity: 1;
+}
+
+.hl-icon.hl-close:hover,
+.hl-icon.hl-close:focus-visible {
+  background: rgba(var(--v-theme-primary), 0.1);
+}
+
 /* The desktop row has readability in the right-hand cluster; the phone hides
    that cluster, so the action moves into the left one. */
 .hl-icon.mobile-readability {
@@ -1624,8 +1649,8 @@ const sanitizePreview = (headline: Headline): string => {
      loaded. */
   opacity: 1 !important;
   visibility: visible !important;
-  font-size: 0.95rem;
-  line-height: 1.35;
+  font-size: var(--ttrss-text-base, 0.9375rem);
+  line-height: 1.4;
 }
 
 .hl-title-link {
@@ -1649,7 +1674,7 @@ const sanitizePreview = (headline: Headline): string => {
 }
 
 .headlines-list-content .headline-read .hl-title .hl-title-link {
-  color: rgba(var(--v-theme-on-background), 0.5);
+  color: rgba(var(--v-theme-on-background), 0.62);
   font-weight: 400;
 }
 
@@ -1668,18 +1693,18 @@ const sanitizePreview = (headline: Headline): string => {
 
 .headline-author {
   flex: 0 0 auto;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   font-weight: 400;
 }
 
 .feed-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 12px 8px 4px;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.6875rem;
+  gap: var(--ttrss-space-2, 8px);
+  padding: var(--ttrss-space-3, 12px) var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px);
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-2xs, 0.6875rem);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1706,11 +1731,11 @@ const sanitizePreview = (headline: Headline): string => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--ttrss-space-1, 4px);
   min-width: 0;
   padding: 0 0 2px;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-xs, 0.75rem);
 }
 
 .headline-preview {
@@ -1719,8 +1744,8 @@ const sanitizePreview = (headline: Headline): string => {
      collapses to a few pixels on long titles. */
   min-width: 10ch;
   overflow: hidden;
-  color: rgba(var(--v-theme-on-background), 0.58);
-  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-background), 0.68);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   font-weight: 400;
   text-overflow: ellipsis;
 }
@@ -1768,8 +1793,8 @@ const sanitizePreview = (headline: Headline): string => {
 
 .hl-updated {
   grid-area: updated;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-xs, 0.75rem);
   white-space: nowrap;
 }
 
@@ -1789,8 +1814,9 @@ const sanitizePreview = (headline: Headline): string => {
 }
 
 .cdm-content-inner {
-  font-size: 0.9rem;
-  line-height: 1.55;
+  max-width: var(--ttrss-measure-prose, 68ch);
+  font-size: var(--ttrss-text-base, 0.9375rem);
+  line-height: var(--ttrss-leading-normal, 1.55);
   white-space: normal;
   word-wrap: break-word;
 }
@@ -1962,10 +1988,10 @@ const sanitizePreview = (headline: Headline): string => {
   display: flex;
   clear: both;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px 4px;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.75rem;
+  gap: var(--ttrss-space-1, 4px);
+  padding: 2px var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px);
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-xs, 0.75rem);
 }
 
 .cdm > .cdm-footer .left {
@@ -2047,23 +2073,29 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 16px;
 }
 
+/* The end of the list is an affordance, not a full blank screen. */
 .headlines-end {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  min-height: calc(100vh - 44px);
-  padding: 24px 16px;
-  color: rgba(var(--v-theme-on-background), 0.55);
-  font-size: 0.8125rem;
+  min-height: clamp(96px, 24vh, 220px);
+  padding: var(--ttrss-space-5, 24px) var(--ttrss-space-4, 16px);
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
   text-align: center;
 }
 
 .headlines-end a {
+  padding: var(--ttrss-space-1, 4px) var(--ttrss-space-3, 12px);
+  border-radius: var(--ttrss-radius-pill, 999px);
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
+  transition: background-color var(--ttrss-motion-fast, 120ms) ease;
 }
 
-.headlines-end a:hover {
+.headlines-end a:hover,
+.headlines-end a:focus-visible {
+  background: rgba(var(--v-theme-primary), 0.08);
   text-decoration: underline;
 }
 
@@ -2159,6 +2191,29 @@ const sanitizePreview = (headline: Headline): string => {
 
   .bulk-bar .v-btn {
     flex: 0 0 auto;
+  }
+}
+
+/* Touch devices get larger hit areas without changing the desktop density. */
+@media (pointer: coarse) {
+  .hl-icon {
+    min-width: 36px;
+    min-height: 36px;
+    opacity: 0.72;
+  }
+
+  .hl-left {
+    gap: var(--ttrss-space-1, 4px);
+  }
+
+  .hl-left :deep(.v-selection-control) {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headlines-end a {
+    transition: none;
   }
 }
 </style>

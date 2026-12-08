@@ -79,6 +79,21 @@ about the `"@semantic-release/npm>npm": "-"` override and blocks a postinstall
 - Do not invent data in adapters: derive it from a real field or throw a
   `LegacyProtocolError` so failures are loud.
 
+### Reader interaction contracts
+
+- The phone next-unread swipe only arms when the gesture starts on the
+  `.headlines-end` affordance while rows are present. A one-article feed keeps
+  the end link on screen, so checking only "the link is visible" made a normal
+  upward scroll jump to another feed. The rule lives in
+  `canAdvanceToNextUnread()` (`src/vue/utils/headlineNavigation.ts`); keep the
+  readiness tests in `tests/vue/headline-navigation.test.mjs` green.
+- Expanded combined rows expose their collapse control in the always-visible
+  `.hl-left` cluster. The `.hl-right` cluster is hidden on phones, so a close
+  button placed there disappears on mobile.
+- Preferences feed search uses `src/vue/utils/feedSearch.ts`: matching starts
+  at the first character and covers title, feed/site URL and category name.
+  The current selection stays pinned even when it no longer matches.
+
 ## Backend contracts that are easy to get wrong
 
 - Checkbox fields go through `checkbox_to_sql_bool()`, which returns 1 only for

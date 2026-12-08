@@ -105,6 +105,64 @@
   }
   .warn { border-left-color: #d08b2c; background: var(--warn-bg); }
   .note p, .warn p { margin: .25rem 0; }
+  .paths {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1rem;
+    margin: 1rem 0 1.5rem;
+  }
+  .path-card {
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+  }
+  .path-card:hover,
+  .path-card:focus-visible {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / .08);
+  }
+  .path-card .path-kicker {
+    color: var(--accent);
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .path-card strong { font-size: 1.05rem; }
+  .path-card span { color: var(--muted); font-size: .9rem; }
+  .path-card .path-meta { font-size: .8rem; }
+  pre { position: relative; }
+  .copy-btn {
+    position: absolute;
+    top: .45rem;
+    right: .45rem;
+    padding: .2rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    font: inherit;
+    font-size: .72rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .15s ease, border-color .15s ease, color .15s ease;
+  }
+  pre:hover .copy-btn,
+  .copy-btn:focus-visible { opacity: 1; }
+  .copy-btn.copied { color: var(--accent); border-color: var(--accent); }
+  @media (hover: none) { .copy-btn { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .path-card, .copy-btn { transition: none; }
+    .path-card:hover { transform: none; }
+  }
   .table-wrap { overflow-x: auto; margin: .75rem 0 1rem; }
   table { border-collapse: collapse; width: 100%; font-size: .92rem; }
   th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -141,6 +199,7 @@
 <nav class="toc" aria-label="On this page">
   <p>On this page</p>
   <ol>
+    <li><a href="#choose-path">Choose your path</a></li>
     <li><a href="#requirements">Requirements</a></li>
     <li><a href="#native">Native install (Debian/Ubuntu)</a></li>
     <li><a href="#webserver">Web server</a></li>
@@ -154,6 +213,33 @@
   </ol>
 </nav>
 
+<h2 id="choose-path">Choose your path</h2>
+<p>
+  There are two supported ways to run this fork. Both use the same PostgreSQL schema and the
+  same <code>TTRSS_*</code> settings, so you can move between them later.
+</p>
+<div class="paths">
+  <a class="path-card" href="#native">
+    <span class="path-kicker">Native</span>
+    <strong>Debian or Ubuntu host</strong>
+    <span>nginx, PHP-FPM and PostgreSQL on a normal server. Best when you already run a host or need to customize PHP.</span>
+    <span class="path-meta">PHP 8.2+, Composer 2; Node.js and pnpm only when building from a clone.</span>
+  </a>
+  <a class="path-card" href="#container">
+    <span class="path-kicker">Container</span>
+    <strong>Docker Compose</strong>
+    <span>A published image with nginx, PHP-FPM and the built frontend. Best for a quick, repeatable install.</span>
+    <span class="path-meta">Docker Engine 24+ and the Compose plugin.</span>
+  </a>
+</div>
+<div class="note">
+  <p><strong>Before you start.</strong> Check the tools your chosen path needs. The native path
+  also needs the PHP extensions listed below.</p>
+  <pre><code>php -m | grep -E 'pdo_pgsql|intl|mbstring|curl|gd|iconv|xml|zip|pcntl|posix|openssl|sodium|exif|fileinfo'
+psql --version
+node --version &amp;&amp; corepack pnpm --version   # clone/build only</code></pre>
+</div>
+
 <h2 id="requirements">Requirements</h2>
 
 <div class="table-wrap">
@@ -164,7 +250,7 @@
     <tr><td>Database</td><td>PostgreSQL (16 in <code>docker-compose.yml</code>); PostgreSQL is the only supported backend.</td></tr>
     <tr><td>Web server</td><td>nginx or Apache with PHP-FPM.</td></tr>
     <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies. Release tarballs contain the core <code>vendor/</code> but not plugin dependencies.</td></tr>
-    <tr><td>Node.js 24 + pnpm 9</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
+    <tr><td>Node.js 24+ and pnpm (via <code>corepack</code>)</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
     <tr><td>Writable paths</td><td><code>cache/</code>, <code>feed-icons/</code> and <code>lock/</code> must be writable by the PHP user.</td></tr>
   </tbody>
 </table>
@@ -256,6 +342,18 @@ sudo chown -R www-data:www-data /var/www/tt-rss/cache \
   set <code>TTRSS_SINGLE_USER_MODE=true</code> when the whole site sits behind your own
   authentication.</p>
 </div>
+
+<h3>6. Verify</h3>
+<p>
+  Check that PHP can reach the database and that the updater can run as the PHP user. Replace
+  the URL with your <code>TTRSS_SELF_URL_PATH</code>.
+</p>
+<pre><code>curl -fsS https://reader.example.com/public.php?op=healthcheck
+sudo -u www-data php /var/www/tt-rss/update.php --feeds --quiet</code></pre>
+<p>
+  A healthy response is HTTP 200. Then open the site and sign in. If either command fails,
+  see <a href="#troubleshooting">Troubleshooting</a>.
+</p>
 
 <h2 id="webserver">Web server</h2>
 <p>Minimal nginx site, assuming PHP-FPM listens on the default socket:</p>
@@ -517,6 +615,12 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
     <tr><td>Logins loop or CSRF/scheme errors behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the exact public URL (scheme, host, port, trailing slash) and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
     <tr><td>Uploads fail with 413</td><td>Raise <code>client_max_body_size</code> in nginx and <code>upload_max_filesize</code>/<code>post_max_size</code> in PHP.</td></tr>
     <tr><td>“Please don't run this script as root”</td><td>Run PHP-FPM and the updater as a non-root user. The image runs PHP-FPM workers as <code>www-data</code> and the schema updater through <code>su-exec</code>.</td></tr>
+    <tr><td>“Permission denied” in <code>cache/</code>, <code>lock/</code> or <code>feed-icons/</code></td><td>The PHP user cannot write the path. Fix ownership and modes: <code>sudo chown -R www-data:www-data /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code> and <code>sudo chmod -R u+rwX,g+rwX /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code>. On an SELinux host, also label the paths: <code>sudo chcon -R -t httpd_sys_rw_content_t /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code>.</td></tr>
+    <tr><td>“could not connect to server: No such file or directory”</td><td>PHP is using a socket or host that PostgreSQL is not listening on. Set <code>TTRSS_DB_HOST=127.0.0.1</code> (TCP), check <code>pg_isready -h 127.0.0.1 -p 5432</code>, and confirm <code>listen_addresses</code> in <code>postgresql.conf</code>.</td></tr>
+    <tr><td>“password authentication failed for user ttrss”</td><td>The password in <code>TTRSS_DB_PASS</code> differs from the role. Reset it with <code>sudo -u postgres psql -c "ALTER ROLE ttrss PASSWORD 'new-secret';"</code>, then update <code>config.php</code> or the FPM pool.</td></tr>
+    <tr><td>“role "ttrss" does not exist” or “database "ttrss" does not exist”</td><td>Create them: <code>sudo -u postgres createuser --pwprompt ttrss</code> and <code>sudo -u postgres createdb --owner=ttrss ttrss</code>.</td></tr>
+    <tr><td>PHP-FPM ignores <code>TTRSS_*</code> variables</td><td>A hand-written pool defaults to <code>clear_env = yes</code>. Set <code>clear_env = no</code> in the pool and reload PHP-FPM, or use <code>config.php</code> with <code>putenv()</code>.</td></tr>
+    <tr><td>500 error after an upgrade</td><td>The schema or opcache is stale. Run <code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code> and reload PHP-FPM. Check the PHP error log for the first real error.</td></tr>
   </tbody>
 </table>
 </div>
@@ -533,5 +637,49 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
 </footer>
 
 </div>
+<script>
+  // Add a Copy button to every code block. The button copies the <code>
+  // contents so its own label never ends up on the clipboard.
+  (() => {
+    const copyLabel = 'Copy';
+    const copiedLabel = 'Copied';
+
+    for (const pre of document.querySelectorAll('pre')) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-btn';
+      button.textContent = copyLabel;
+      button.setAttribute('aria-label', 'Copy code block');
+
+      button.addEventListener('click', async () => {
+        const code = pre.querySelector('code');
+        const text = (code || pre).textContent || '';
+
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          // Fallback for browsers without the async clipboard API.
+          const range = document.createRange();
+          range.selectNodeContents(code || pre);
+          const selection = window.getSelection();
+          if (selection) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          document.execCommand('copy');
+        }
+
+        button.textContent = copiedLabel;
+        button.classList.add('copied');
+        window.setTimeout(() => {
+          button.textContent = copyLabel;
+          button.classList.remove('copied');
+        }, 1600);
+      });
+
+      pre.appendChild(button);
+    }
+  })();
+</script>
 </body>
 </html>

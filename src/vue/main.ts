@@ -10,6 +10,7 @@ import { createPinia } from 'pinia';
 import { createVuetify } from 'vuetify';
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
+import './styles/tokens.css';
 import './styles/reader.css';
 import './styles/motion.css';
 import App from './App.vue';
