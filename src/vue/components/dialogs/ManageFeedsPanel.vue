@@ -108,23 +108,21 @@
 
           <!-- Edit feed -->
           <v-window-item value="edit">
-            <v-text-field
-              v-model="editFeedSearch"
-              label="Search feed"
-              placeholder="Title, URL or category"
+            <v-autocomplete
+              v-model="editFeedId"
+              :items="feedStore.feeds"
+              :custom-filter="editFeedAutocompleteFilter"
+              :filter-keys="['title']"
+              label="Feed"
+              placeholder="Search by title, URL or category"
               prepend-inner-icon="mdi-magnify"
+              item-title="title"
+              item-value="id"
               density="compact"
               clearable
               hide-details
-              class="mb-2"
-            />
-            <v-select
-              v-model="editFeedId"
-              :items="editFeedOptions"
-              label="Feed"
-              item-title="title"
-              item-value="id"
               no-data-text="No feeds match your search"
+              class="mb-2"
               @update:model-value="loadFeedDetails"
             />
             <template v-if="editDetails">
@@ -266,23 +264,21 @@
 
           <!-- Remove / purge feed -->
           <v-window-item value="remove">
-            <v-text-field
-              v-model="removeFeedSearch"
-              label="Search feed"
-              placeholder="Title, URL or category"
+            <v-autocomplete
+              v-model="selectedFeedId"
+              :items="feedStore.feeds"
+              :custom-filter="removeFeedAutocompleteFilter"
+              :filter-keys="['title']"
+              label="Feed"
+              placeholder="Search by title, URL or category"
               prepend-inner-icon="mdi-magnify"
+              item-title="title"
+              item-value="id"
               density="compact"
               clearable
               hide-details
-              class="mb-2"
-            />
-            <v-select
-              v-model="selectedFeedId"
-              :items="removeFeedOptions"
-              label="Feed"
-              item-title="title"
-              item-value="id"
               no-data-text="No feeds match your search"
+              class="mb-2"
             />
             <div class="d-flex gap-2 mt-2">
               <v-btn color="warning" :disabled="!selectedFeedId" :loading="busy" @click="purge">
@@ -534,20 +530,21 @@
                       class="feed-group-header"
                       :style="{ paddingLeft: `${12 + group.depth * 16}px` }"
                       role="button"
-                      tabindex="0"
-                      :aria-expanded="!collapsedFeedGroups.has(group.key)"
+                      :tabindex="maintenanceIsSearching ? -1 : 0"
+                      :aria-expanded="maintenanceIsSearching || !collapsedFeedGroups.has(group.key)"
+                      :aria-disabled="maintenanceIsSearching"
                       @click="toggleFeedGroup(group.key)"
                       @keydown.enter.prevent="toggleFeedGroup(group.key)"
                       @keydown.space.prevent="toggleFeedGroup(group.key)"
                     >
                       <v-icon size="16" class="feed-group-toggle" aria-hidden="true">
-                        {{ collapsedFeedGroups.has(group.key) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}
+                        {{ !maintenanceIsSearching && collapsedFeedGroups.has(group.key) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}
                       </v-icon>
                       {{ group.title }} {{ feedCountLabel(group.count) }}
                     </v-list-subheader>
                     <v-list-item
                       v-for="feed in group.feeds"
-                      v-show="!hiddenFeedGroups.has(group.key) && !collapsedFeedGroups.has(group.key)"
+                      v-show="!hiddenFeedGroups.has(group.key) && (maintenanceIsSearching || !collapsedFeedGroups.has(group.key))"
                       :key="feed.id"
                       class="feed-row"
                       :style="{ paddingLeft: `${28 + group.depth * 16}px` }"
@@ -662,7 +659,7 @@ import DOMPurify from 'dompurify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
-import { filterFeedGroupsByQuery, filterFeedsByQuery } from '../../utils/feedSearch';
+import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/feedSearch';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -694,12 +691,10 @@ const newFeedNeedsAuth = ref(false);
 const newFeedAuthLogin = ref('');
 const newFeedAuthPass = ref('');
 const selectedFeedId = ref<number | null>(null);
-const removeFeedSearch = ref<string | null>('');
 const newCategoryTitle = ref('');
 
 // Feed editing
 const editFeedId = ref<number | null>(null);
-const editFeedSearch = ref<string | null>('');
 const editDetails = ref<FeedDetails | null>(null);
 type FeedRemoval = 'unsubscribe' | 'delete';
 
@@ -762,6 +757,9 @@ const shareFeedId = ref<number | null>(null);
 // Maintenance
 const maintenanceTab = ref('all');
 const maintenanceSearch = ref<string | null>('');
+const maintenanceNeedle = computed(() =>
+  (maintenanceSearch.value ?? '').trim().toLowerCase());
+const maintenanceIsSearching = computed(() => maintenanceNeedle.value !== '');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const iconFailed = ref(new Set<number>());
@@ -769,6 +767,9 @@ const iconFailed = ref(new Set<number>());
 const collapsedFeedGroups = ref(new Set<string>());
 
 const toggleFeedGroup = (key: string) => {
+  // Search temporarily expands every group; a click here would silently
+  // change the collapse state the reader gets back after clearing the query.
+  if (maintenanceIsSearching.value) return;
   if (collapsedFeedGroups.value.has(key)) collapsedFeedGroups.value.delete(key);
   else collapsedFeedGroups.value.add(key);
 };
@@ -873,13 +874,13 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
  *
  * Always derive this from the full tree: the filtered list can drop a
  * nonmatching parent, and the surviving child's depth would otherwise be
- * attributed to an unrelated earlier group.
+ * attributed to an unrelated earlier group. A search temporarily expands
+ * every group so matches are visible even inside a collapsed category.
  */
 const hiddenFeedGroups = computed(() =>
-  hiddenByCollapsedAncestor(allFeedGroups.value, collapsedFeedGroups.value));
-
-const maintenanceNeedle = computed(() =>
-  (maintenanceSearch.value ?? '').trim().toLowerCase());
+  maintenanceIsSearching.value
+    ? new Set<string>()
+    : hiddenByCollapsedAncestor(allFeedGroups.value, collapsedFeedGroups.value));
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
@@ -900,13 +901,22 @@ const categoryTitleForFeedId = (feedId: number): string => {
   return feed ? categoryTitle(feed) : '';
 };
 
-const editFeedOptions = computed(() =>
-  filterFeedsByQuery(feedStore.feeds, editFeedSearch.value, editFeedId.value, categoryTitle)
-);
+/**
+ * Autocomplete filters for the edit and remove pickers. Vuetify passes its
+ * internal item, so the matcher unwraps `item.raw`. The selected feed stays
+ * pinned even when the query no longer matches it.
+ */
+const editFeedAutocompleteFilter = (
+  value: unknown,
+  query: string,
+  item?: { raw?: Feed }
+): boolean => feedAutocompleteMatches(value, query, item, editFeedId.value, categoryTitle);
 
-const removeFeedOptions = computed(() =>
-  filterFeedsByQuery(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value, categoryTitle)
-);
+const removeFeedAutocompleteFilter = (
+  value: unknown,
+  query: string,
+  item?: { raw?: Feed }
+): boolean => feedAutocompleteMatches(value, query, item, selectedFeedId.value, categoryTitle);
 
 /** Maintenance list filtered live. */
 const filteredAllFeedGroups = computed<FeedGroup[]>(() =>
@@ -952,7 +962,6 @@ const pendingFeedRemovalCopy = computed(() => {
 /** Forget the edit-tab selection after the feed it pointed at is gone. */
 const clearEditSelection = () => {
   editFeedId.value = null;
-  editFeedSearch.value = '';
   editDetails.value = null;
   iconPreviewUrl.value = '';
   iconFile.value = null;
@@ -1167,7 +1176,6 @@ const loadFeedDetails = async (feedId: number | null) => {
 const editFeed = async (feedId: number) => {
   tab.value = 'edit';
   editFeedId.value = feedId;
-  editFeedSearch.value = '';
   await loadFeedDetails(feedId);
 };
 

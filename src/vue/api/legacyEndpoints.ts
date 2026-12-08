@@ -341,10 +341,8 @@ function adaptTreeNode(
     title: asString(node.name),
     unread: counters.feeds.get(feedId) ?? 0,
     cat_id: catId,
-    // getfeedtree does not return feed_url/site_url; these are only available
-    // from Pref_Feeds/editfeed. Leave them empty rather than fabricating.
-    feed_url: '',
-    site_url: '',
+    feed_url: asString(node.feed_url),
+    site_url: asString(node.site_url),
     has_icon: asString(node.icon) !== '',
     icon: asString(node.icon),
     bg_color: asString(node.bg_color),
@@ -428,7 +426,9 @@ export async function getFeedTree(
   runtime: AdaptedRuntimeInfo | null;
 }> {
   const [treeResponse, counters] = await Promise.all([
-    backend.call('Pref_Feeds', 'getfeedtree', { mode: 2 }),
+    // Empty categories are hidden by default in mode 2. A category created in
+    // Preferences has no feeds yet, so include them or it appears not to exist.
+    backend.call('Pref_Feeds', 'getfeedtree', { mode: 2, force_show_empty: 1 }),
     loadCounters(backend),
   ]);
 
