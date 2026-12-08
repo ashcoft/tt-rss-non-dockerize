@@ -912,12 +912,15 @@ const removeFeedOptions = computed(() =>
 const filteredAllFeedGroups = computed<FeedGroup[]>(() =>
   filterFeedGroupsByQuery(allFeedGroups.value, maintenanceSearch.value, categoryTitle));
 
+const matchesText = (value: unknown, needle: string): boolean =>
+  String(value ?? '').toLowerCase().includes(needle);
+
 const filteredInactiveFeeds = computed(() => {
   const needle = maintenanceNeedle.value;
   if (!needle) return inactiveFeeds.value;
   return inactiveFeeds.value.filter(feed =>
     [feed.title, feed.feed_url, feed.site_url, feed.last_article, categoryTitleForFeedId(feed.id)]
-      .some(value => value.toLowerCase().includes(needle)));
+      .some(value => matchesText(value, needle)));
 });
 
 const filteredFeedsWithErrors = computed(() => {
@@ -925,7 +928,7 @@ const filteredFeedsWithErrors = computed(() => {
   if (!needle) return feedsWithErrors.value;
   return feedsWithErrors.value.filter(feed =>
     [feed.title, feed.feed_url, feed.site_url, feed.last_error, categoryTitleForFeedId(feed.id)]
-      .some(value => value.toLowerCase().includes(needle)));
+      .some(value => matchesText(value, needle)));
 });
 
 /** Pin the feed the confirmation is about; the form may load another one. */

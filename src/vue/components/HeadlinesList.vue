@@ -2101,6 +2101,12 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
+/* Auto-catchup needs a full viewport of trailing space so the final row can
+   scroll above the list top and be marked read. */
+.headlines-list[data-auto-catchup='true'] .headlines-end {
+  min-height: calc(100vh - var(--app-header-height, 44px));
+}
+
 /* Phone layout, proportional to the legacy Feedly client: feed and date on
    the first row, the headline across the full width below it. The theme sets
    these columns with id-qualified selectors, so the phone overrides need

@@ -252,7 +252,7 @@ node --version &amp;&amp; corepack pnpm --version   # clone/build only</code></p
     <tr><td>Database</td><td>PostgreSQL (16 in <code>docker-compose.yml</code>); PostgreSQL is the only supported backend.</td></tr>
     <tr><td>Web server</td><td>nginx or Apache with PHP-FPM.</td></tr>
     <tr><td>Composer 2</td><td>Needed for a clone and for bundled plugins with their own Composer dependencies. Release tarballs contain the core <code>vendor/</code> but not plugin dependencies.</td></tr>
-    <tr><td>Node.js 24+ and pnpm (via <code>corepack</code>)</td><td>Only needed to build the Vue frontend when running from a clone. Release tarballs already contain <code>dist/</code>.</td></tr>
+    <tr><td>Node.js 24+ and pnpm</td><td>Only needed to build the Vue frontend when running from a clone. Node.js 24 bundles Corepack; Node.js 25 and newer require <code>npm install -g corepack</code> first. Release tarballs already contain <code>dist/</code>.</td></tr>
     <tr><td>Writable paths</td><td><code>cache/</code>, <code>feed-icons/</code> and <code>lock/</code> must be writable by the PHP user.</td></tr>
   </tbody>
 </table>
@@ -262,6 +262,12 @@ node --version &amp;&amp; corepack pnpm --version   # clone/build only</code></p
   <p><strong>Configuration is optional.</strong> tt-rss reads <code>TTRSS_*</code> environment
   variables directly, so a <code>config.php</code> is not required. Use whichever fits your
   host: environment variables in the FPM pool, or a <code>config.php</code> in the web root.</p>
+</div>
+
+<div class="note">
+  <p><strong>Node.js 25+:</strong> Corepack is no longer bundled. Install it with
+  <code>npm install -g corepack</code> before running the <code>corepack pnpm</code> commands
+  below.</p>
 </div>
 
 <h2 id="native">Native install (Debian/Ubuntu)</h2>
@@ -345,16 +351,15 @@ sudo chown -R www-data:www-data /var/www/tt-rss/cache \
   authentication.</p>
 </div>
 
-<h3>6. Verify</h3>
+<h3>6. Verify the CLI</h3>
 <p>
-  Check that PHP can reach the database and that the updater can run as the PHP user. Replace
-  the URL with your <code>TTRSS_SELF_URL_PATH</code>.
+  Check that PHP can reach the database and that the updater can run as the PHP user.
 </p>
-<pre><code>curl -fsS https://reader.example.com/public.php?op=healthcheck
-sudo -u www-data php /var/www/tt-rss/update.php --feeds --quiet</code></pre>
+<pre><code>sudo -u www-data php /var/www/tt-rss/update.php --feeds --quiet</code></pre>
 <p>
-  A healthy response is HTTP 200. Then open the site and sign in. If either command fails,
-  see <a href="#troubleshooting">Troubleshooting</a>.
+  After you configure the web server below, verify HTTP with
+  <code>curl -fsS https://reader.example.com/public.php?op=healthcheck</code> (HTTP 200).
+  If a command fails, see <a href="#troubleshooting">Troubleshooting</a>.
 </p>
 
 <h2 id="webserver">Web server</h2>
@@ -411,6 +416,13 @@ sudo -u www-data php /var/www/tt-rss/update.php --feeds --quiet</code></pre>
   such a plugin from <code>plugins.local/</code>, add a PHP location for it that sets
   <code>fastcgi_param PATH_INFO $fastcgi_path_info;</code>, mirroring the container's
   <code>docker/nginx.conf</code>.
+</p>
+
+<p>Verify the running site after nginx and PHP-FPM are configured:</p>
+<pre><code>curl -fsS https://reader.example.com/public.php?op=healthcheck</code></pre>
+<p>
+  HTTP 200 means the web server can serve the app. Then open the site and sign in as
+  <code>admin</code> / <code>password</code>.
 </p>
 
 <h2 id="feeds">Fetching feeds</h2>

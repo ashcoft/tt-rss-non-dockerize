@@ -90,6 +90,14 @@ test('a matched parent does not swallow the next top-level category', () => {
   assert.equal(result.some(group => group.key === 'cat-2'), false);
 });
 
+test('a parent header counts matching feeds in its retained children', () => {
+  const result = filterFeedGroupsByQuery(groups, 'rss.test', categoryTitle);
+  const parent = result.find(group => group.key === 'cat-1');
+  const child = result.find(group => group.key === 'cat-1-child');
+  assert.equal(parent.count, 2, 'parent count includes the matching child feed');
+  assert.equal(child.count, 1);
+});
+
 test('a null group query restores the whole tree', () => {
   assert.equal(filterFeedGroupsByQuery(groups, null, categoryTitle).length, groups.length);
 });
