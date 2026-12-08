@@ -218,7 +218,7 @@ test('getFeedTree flattens nested items and merges authoritative counters', asyn
     ],
     seq: 0,
   };
-  stubFetch([
+  const calls = stubFetch([
     { text: JSON.stringify(tree) },
     { text: JSON.stringify(counters) },
   ]);
@@ -226,6 +226,10 @@ test('getFeedTree flattens nested items and merges authoritative counters', asyn
   backend.setCsrfToken('t');
 
   const { feeds, categories } = await endpoints.getFeedTree(backend);
+
+  const treeCall = calls.find((call) => call.body.includes('method=getfeedtree'));
+  assert.ok(treeCall?.body.includes('force_show_empty=1'),
+    'empty categories must be requested so a new category is visible');
 
   assert.deepEqual(
     feeds.map((f) => [f.id, f.title, f.unread, f.cat_id]),

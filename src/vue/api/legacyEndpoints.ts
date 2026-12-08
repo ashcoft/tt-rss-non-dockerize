@@ -428,7 +428,9 @@ export async function getFeedTree(
   runtime: AdaptedRuntimeInfo | null;
 }> {
   const [treeResponse, counters] = await Promise.all([
-    backend.call('Pref_Feeds', 'getfeedtree', { mode: 2 }),
+    // Empty categories are hidden by default in mode 2. A category created in
+    // Preferences has no feeds yet, so include them or it appears not to exist.
+    backend.call('Pref_Feeds', 'getfeedtree', { mode: 2, force_show_empty: 1 }),
     loadCounters(backend),
   ]);
 

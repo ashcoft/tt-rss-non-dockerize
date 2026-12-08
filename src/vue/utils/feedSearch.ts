@@ -24,24 +24,6 @@ export function feedMatchesQuery(
     .some(value => (value ?? '').toLowerCase().includes(needle));
 }
 
-export function filterFeedsByQuery<T extends SearchableFeed>(
-  feeds: readonly T[],
-  query: string | null | undefined,
-  keepId: number | null,
-  categoryTitleFor?: (feed: T) => string
-): T[] {
-  const needle = (query ?? '').trim().toLowerCase();
-  if (!needle) return [...feeds];
-
-  const matched = feeds.filter(feed =>
-    feedMatchesQuery(feed, needle, categoryTitleFor?.(feed) ?? ''));
-
-  const selected = keepId === null ? undefined : feeds.find(feed => feed.id === keepId);
-  return selected && !matched.some(feed => feed.id === selected.id)
-    ? [selected, ...matched]
-    : matched;
-}
-
 export interface SearchableFeedGroup<T extends SearchableFeed> {
   key: string;
   title: string;

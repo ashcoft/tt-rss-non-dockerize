@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { feedMatchesQuery, filterFeedsByQuery, filterFeedGroupsByQuery } = loadTsModule(
+const { feedMatchesQuery, filterFeedGroupsByQuery } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/feedSearch.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -18,43 +18,34 @@ const feeds = [
 
 const categoryTitle = (feed) => (feed.cat_id === 10 ? 'Science' : 'Technology');
 
-test('a single typed character already narrows the list by title', () => {
-  const result = filterFeedsByQuery(feeds, 'k', null, categoryTitle);
-  assert.deepEqual(result.map(feed => feed.id), [1]);
+test('a single typed character matches the title', () => {
+  assert.equal(feedMatchesQuery(feeds[0], 'k', categoryTitle(feeds[0])), true);
+  assert.equal(feedMatchesQuery(feeds[1], 'k', categoryTitle(feeds[1])), false);
+  assert.equal(feedMatchesQuery(feeds[2], 'k', categoryTitle(feeds[2])), false);
 });
 
 test('matching is case-insensitive and trims surrounding space', () => {
-  const result = filterFeedsByQuery(feeds, '  ARS  ', null, categoryTitle);
-  assert.deepEqual(result.map(feed => feed.id), [2]);
+  assert.equal(feedMatchesQuery(feeds[1], '  ARS  ', categoryTitle(feeds[1])), true);
 });
 
 test('the feed URL is searchable on its own', () => {
-  assert.deepEqual(
-    filterFeedsByQuery(feeds, 'one.xml', null, categoryTitle).map(feed => feed.id),
-    [1]
-  );
+  assert.equal(feedMatchesQuery(feeds[0], 'one.xml'), true);
+  assert.equal(feedMatchesQuery(feeds[1], 'one.xml'), false);
 });
 
 test('the site URL is searchable on its own', () => {
-  assert.deepEqual(
-    filterFeedsByQuery(feeds, 'site-three.test', null, categoryTitle).map(feed => feed.id),
-    [3]
-  );
+  assert.equal(feedMatchesQuery(feeds[2], 'site-three.test'), true);
+  assert.equal(feedMatchesQuery(feeds[1], 'site-three.test'), false);
 });
 
 test('the category name is searchable', () => {
-  const result = filterFeedsByQuery(feeds, 'science', null, categoryTitle);
-  assert.deepEqual(result.map(feed => feed.id), [1, 3]);
+  assert.equal(feedMatchesQuery(feeds[0], 'science', categoryTitle(feeds[0])), true);
+  assert.equal(feedMatchesQuery(feeds[1], 'science', categoryTitle(feeds[1])), false);
 });
 
-test('a cleared or null query restores every feed', () => {
-  assert.equal(filterFeedsByQuery(feeds, '   ', null, categoryTitle).length, feeds.length);
-  assert.equal(filterFeedsByQuery(feeds, null, null, categoryTitle).length, feeds.length);
-});
-
-test('the current selection stays visible even when it no longer matches', () => {
-  const result = filterFeedsByQuery(feeds, 'xylophone', 2, categoryTitle);
-  assert.deepEqual(result.map(feed => feed.id), [2, 1]);
+test('a cleared or null query matches every feed', () => {
+  assert.equal(feedMatchesQuery(feeds[0], '   '), true);
+  assert.equal(feedMatchesQuery(feeds[0], null), true);
 });
 
 test('a feed with optional URL fields does not break matching', () => {
