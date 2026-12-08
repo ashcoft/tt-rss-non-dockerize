@@ -584,7 +584,7 @@
                   </template>
                 </v-list>
                 <p v-else class="text-caption text-grey mt-2">
-                  {{ maintenanceSearch.trim() ? 'No feeds match your search.' : 'No feeds.' }}
+                  {{ maintenanceNeedle ? 'No feeds match your search.' : 'No feeds.' }}
                 </p>
               </v-window-item>
 
@@ -615,7 +615,7 @@
                   </v-list-item>
                 </v-list>
                 <p v-else class="text-caption text-grey mt-2">
-                  {{ maintenanceSearch.trim() ? 'No inactive feeds match your search.' : 'No inactive feeds.' }}
+                  {{ maintenanceNeedle ? 'No inactive feeds match your search.' : 'No inactive feeds.' }}
                 </p>
               </v-window-item>
 
@@ -644,7 +644,7 @@
                   </v-list-item>
                 </v-list>
                 <p v-else class="text-caption text-grey mt-2">
-                  {{ maintenanceSearch.trim() ? 'No error feeds match your search.' : 'No feeds with errors.' }}
+                  {{ maintenanceNeedle ? 'No error feeds match your search.' : 'No feeds with errors.' }}
                 </p>
               </v-window-item>
             </v-window>
@@ -662,7 +662,7 @@ import DOMPurify from 'dompurify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
-import { feedMatchesQuery, filterFeedsByQuery } from '../../utils/feedSearch';
+import { filterFeedGroupsByQuery, filterFeedsByQuery } from '../../utils/feedSearch';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -694,12 +694,12 @@ const newFeedNeedsAuth = ref(false);
 const newFeedAuthLogin = ref('');
 const newFeedAuthPass = ref('');
 const selectedFeedId = ref<number | null>(null);
-const removeFeedSearch = ref('');
+const removeFeedSearch = ref<string | null>('');
 const newCategoryTitle = ref('');
 
 // Feed editing
 const editFeedId = ref<number | null>(null);
-const editFeedSearch = ref('');
+const editFeedSearch = ref<string | null>('');
 const editDetails = ref<FeedDetails | null>(null);
 type FeedRemoval = 'unsubscribe' | 'delete';
 
@@ -761,7 +761,7 @@ const shareFeedId = ref<number | null>(null);
 
 // Maintenance
 const maintenanceTab = ref('all');
-const maintenanceSearch = ref('');
+const maintenanceSearch = ref<string | null>('');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const iconFailed = ref(new Set<number>());
@@ -868,9 +868,18 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
   return groups;
 });
 
-/** Groups hidden because a collapsed ancestor already hides them. */
+/**
+ * Groups hidden because a collapsed ancestor already hides them.
+ *
+ * Always derive this from the full tree: the filtered list can drop a
+ * nonmatching parent, and the surviving child's depth would otherwise be
+ * attributed to an unrelated earlier group.
+ */
 const hiddenFeedGroups = computed(() =>
-  hiddenByCollapsedAncestor(filteredAllFeedGroups.value, collapsedFeedGroups.value));
+  hiddenByCollapsedAncestor(allFeedGroups.value, collapsedFeedGroups.value));
+
+const maintenanceNeedle = computed(() =>
+  (maintenanceSearch.value ?? '').trim().toLowerCase());
 
 /** The import log is an HTML fragment; sanitize it before rendering. */
 const sanitizedOpmlResult = computed(() => DOMPurify.sanitize(opmlResult.value));
@@ -885,6 +894,12 @@ const categoryTitleById = computed(
 const categoryTitle = (feed: Feed): string =>
   feed.cat_id === null ? '' : categoryTitleById.value.get(feed.cat_id) ?? '';
 
+/** Category name for a maintenance result, which only carries a feed id. */
+const categoryTitleForFeedId = (feedId: number): string => {
+  const feed = feedStore.feeds.find(item => item.id === feedId);
+  return feed ? categoryTitle(feed) : '';
+};
+
 const editFeedOptions = computed(() =>
   filterFeedsByQuery(feedStore.feeds, editFeedSearch.value, editFeedId.value, categoryTitle)
 );
@@ -893,40 +908,23 @@ const removeFeedOptions = computed(() =>
   filterFeedsByQuery(feedStore.feeds, removeFeedSearch.value, selectedFeedId.value, categoryTitle)
 );
 
-/** Maintenance list filtered live; a category match keeps its whole group. */
-const filteredAllFeedGroups = computed<FeedGroup[]>(() => {
-  const needle = maintenanceSearch.value.trim().toLowerCase();
-  if (!needle) return allFeedGroups.value;
-
-  const groups: FeedGroup[] = [];
-  for (const group of allFeedGroups.value) {
-    if (group.title.toLowerCase().includes(needle)) {
-      groups.push(group);
-      continue;
-    }
-
-    const feeds = group.feeds.filter(feed =>
-      feedMatchesQuery(feed, needle, categoryTitle(feed)));
-    if (feeds.length > 0) {
-      groups.push({ ...group, feeds, count: feeds.length });
-    }
-  }
-  return groups;
-});
+/** Maintenance list filtered live. */
+const filteredAllFeedGroups = computed<FeedGroup[]>(() =>
+  filterFeedGroupsByQuery(allFeedGroups.value, maintenanceSearch.value, categoryTitle));
 
 const filteredInactiveFeeds = computed(() => {
-  const needle = maintenanceSearch.value.trim().toLowerCase();
+  const needle = maintenanceNeedle.value;
   if (!needle) return inactiveFeeds.value;
   return inactiveFeeds.value.filter(feed =>
-    [feed.title, feed.feed_url, feed.site_url, feed.last_article]
+    [feed.title, feed.feed_url, feed.site_url, feed.last_article, categoryTitleForFeedId(feed.id)]
       .some(value => value.toLowerCase().includes(needle)));
 });
 
 const filteredFeedsWithErrors = computed(() => {
-  const needle = maintenanceSearch.value.trim().toLowerCase();
+  const needle = maintenanceNeedle.value;
   if (!needle) return feedsWithErrors.value;
   return feedsWithErrors.value.filter(feed =>
-    [feed.title, feed.feed_url, feed.site_url, feed.last_error]
+    [feed.title, feed.feed_url, feed.site_url, feed.last_error, categoryTitleForFeedId(feed.id)]
       .some(value => value.toLowerCase().includes(needle)));
 });
 

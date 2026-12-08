@@ -534,7 +534,7 @@ onUnmounted(() => {
   max-height: 240px;
   overflow: auto;
   border-radius: 4px;
-  background: rgb(var(--v-theme-on-surface) / 0.06);
+  background: rgba(var(--v-theme-on-surface), 0.06);
 }
 
 .release-notes pre {

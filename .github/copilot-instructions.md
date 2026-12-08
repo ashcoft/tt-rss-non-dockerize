@@ -252,12 +252,27 @@ corepack pnpm exec gulp less     # recompile themes/*.css from themes/*.less
 - **PHP utility pages**: plain scripts in `js/` (`sourceType: 'script'`), no AMD, no Dojo
 - **Plugin JS**: hook-only scripts keep working through `window.PluginHost`; the Dojo/Dijit globals (`require`, `dojo.*`, `dijit.Dialog`) no longer exist
 
+### Reader Interaction Contracts
+- **Next-unread swipe**: a phone swipe may advance only when it starts on the
+  `.headlines-end` affordance while rows are visible. Keep the touch-start
+  target for the touchend readiness check; the rule lives in
+  `canAdvanceToNextUnread()` (`src/vue/utils/headlineNavigation.ts`).
+- **Collapse control**: the expanded combined-row close button belongs in the
+  always-visible `.hl-left` cluster, because `.hl-right` is hidden on phones.
+- **Feed search**: Preferences and maintenance search use
+  `src/vue/utils/feedSearch.ts`; matching starts at the first character and
+  covers title, feed/site URL and category. The current selection stays pinned.
+
 ### CSS/Less Style
 - **Indentation**: 2 spaces (enforced by `.editorconfig` and Stylelint)
 - **Modern CSS**: Use current CSS syntax where possible
   - Pseudo-elements: `::before`, `::after` (not `:before`, `:after`)
   - Color functions: `rgb(0 0 0 / 30%)` space-separated (not `rgba(0, 0, 0, 0.3)` comma-separated)
   - Alpha channel: Percentages `30%` (not decimals `.3`)
+  - **Vuetify theme variables are the exception**: `--v-theme-*` expands to
+    comma-separated RGB channels, so use `rgba(var(--v-theme-primary), 0.3)`
+    rather than `rgb(var(--v-theme-primary) / 30%)` (the latter is invalid and
+    the browser discards the declaration)
 - **Zero Values**: Omit units (`padding: 0` not `padding: 0px`)
 - **Hex Colors**: Use shorthand when possible (`#090` not `#009900`)
 - **Legacy widget styles**: `lib/flat-ttrss/*.css` still carries Dijit-era widget rules (inert) alongside the flat theme's live base styles; maintain it in place

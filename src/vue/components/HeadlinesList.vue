@@ -1127,7 +1127,9 @@ const nextUnreadReady = (target?: EventTarget | null) => {
     loading: props.loading,
     loadingMore: Boolean(props.loadingMore),
     firstIdChanged: Boolean(props.firstIdChanged),
-    headlineCount: props.headlines.length,
+    // Use the visible rows: swipe-to-read removes rows locally while the
+    // underlying page still reports them as loaded.
+    headlineCount: displayHeadlines.value.length,
     linkVisible: link.getBoundingClientRect().top <= containerRect.bottom + 4,
     startInEndRegion,
   });

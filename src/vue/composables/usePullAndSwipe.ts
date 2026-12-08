@@ -48,6 +48,9 @@ export function usePullAndSwipe(
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
   let nextUnreadArmed = false;
   let nextUnreadView: unknown;
+  // The touchend readiness check needs the same target the gesture started
+  // on; the end-region guard lives in the caller and cannot infer it later.
+  let nextUnreadTarget: EventTarget | null = null;
 
   const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
 
@@ -108,6 +111,7 @@ export function usePullAndSwipe(
   const onTouchStart = (event: TouchEvent) => {
     nextUnreadArmed = false;
     nextUnreadView = undefined;
+    nextUnreadTarget = null;
     if (!isNarrow() || event.touches.length !== 1) return;
     const element = container.value;
     if (!element) return;
@@ -125,8 +129,9 @@ export function usePullAndSwipe(
         ? target
         : null;
 
+    nextUnreadTarget = event.target;
     nextUnreadArmed = Boolean(options.onNextUnread)
-      && Boolean(options.nextUnreadReady?.(event.target));
+      && Boolean(options.nextUnreadReady?.(nextUnreadTarget));
     if (nextUnreadArmed) nextUnreadView = options.nextUnreadViewKey?.();
   };
 
@@ -190,7 +195,7 @@ export function usePullAndSwipe(
         dy >= NEXT_UNREAD_THRESHOLD &&
         touchDx < dy &&
         sameView &&
-        options.nextUnreadReady?.()
+        options.nextUnreadReady?.(nextUnreadTarget)
       ) {
         pulling = false;
         pullDistance.value = 0;
@@ -242,6 +247,7 @@ export function usePullAndSwipe(
     pullDistance.value = 0;
     nextUnreadArmed = false;
     nextUnreadView = undefined;
+    nextUnreadTarget = null;
     cleanupSwipe();
   };
 

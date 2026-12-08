@@ -397,6 +397,71 @@ test('HeadlinesList emits next-unread on an upward swipe with no headlines', asy
   }
 });
 
+test('an end-region swipe advances a one-article feed', async () => {
+  const originalWindow = globalThis.window;
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.window = {
+    matchMedia: () => ({ matches: true }),
+    setTimeout: globalThis.setTimeout,
+  };
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  try {
+    const Component = compileComponent('../../src/vue/components/HeadlinesList.vue', {
+      stubPullAndSwipe: false,
+    });
+    let next = 0;
+    const mounted = mount(Component, {
+      headlines: [{
+        id: 1, guid: 'article-1', title: 'Article', link: 'https://example.com/a',
+        content: '', excerpt: '', updated: 'now', updated_long: 'now',
+        is_marked: false, is_read: false, is_published: false, tags: [], labels: [],
+        feed_id: 1, feed_title: 'Feed', comments_count: 0, comments_link: '',
+        author: '', score: 0, note: '', feed_has_icon: false,
+        pluginLeftButtons: [], pluginButtons: [],
+      }],
+      loading: false,
+      combined: true,
+      hasMore: false,
+      loadingMore: false,
+      firstIdChanged: false,
+      selectedIds: new Set(),
+      'onNext-unread': () => { next++; },
+    });
+
+    try {
+      const container = mounted.root.children[0];
+      const start = container.listeners.get('touchstart');
+      const end = container.listeners.get('touchend');
+      const endRegion = { closest: (selector) => (selector === '.headlines-end' ? {} : null) };
+
+      start({ touches: [{ clientY: 300, clientX: 100 }], target: endRegion });
+      end({ touches: [], changedTouches: [{ clientY: 200, clientX: 100 }] });
+
+      assert.equal(next, 1, 'a swipe that starts on the end affordance must advance');
+    } finally {
+      mounted.app.unmount();
+    }
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalIO === undefined) delete globalThis.IntersectionObserver;
+    else globalThis.IntersectionObserver = originalIO;
+    if (originalRO === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = originalRO;
+  }
+});
+
 test('an expanded combined row exposes a close control', async () => {
   const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
   const headline = {
@@ -454,8 +519,10 @@ test('an expanded combined row exposes a close control', async () => {
 
   try {
     await nextTick();
-    const close = findClass(mounted.root.children, 'hl-close');
-    assert.ok(close, 'the expanded row must offer a close control');
+    const left = findClass(mounted.root.children, 'hl-left');
+    assert.ok(left, 'the expanded row must have a left control cluster');
+    const close = findClass(left.children, 'hl-close');
+    assert.ok(close, 'the close control must live in the always-visible left cluster');
     assert.equal(close.tag, 'button');
     assert.equal(close.title, 'Close article');
     assert.equal(close['aria-label'], 'Close article');

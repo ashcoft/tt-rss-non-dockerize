@@ -233,11 +233,13 @@
   </a>
 </div>
 <div class="note">
-  <p><strong>Before you start.</strong> Check the tools your chosen path needs. The native path
-  also needs the PHP extensions listed below.</p>
+  <p><strong>Before you start.</strong> Check the tools for the path you picked.</p>
+  <p><strong>Native:</strong></p>
   <pre><code>php -m | grep -E 'pdo_pgsql|intl|mbstring|curl|gd|iconv|xml|zip|pcntl|posix|openssl|sodium|exif|fileinfo'
 psql --version
 node --version &amp;&amp; corepack pnpm --version   # clone/build only</code></pre>
+  <p><strong>Container:</strong></p>
+  <pre><code>docker --version &amp;&amp; docker compose version</code></pre>
 </div>
 
 <h2 id="requirements">Requirements</h2>
@@ -609,7 +611,7 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
     <tr><td>Blank page or an unstyled shell</td><td>The Vue bundle is missing. Check that <code>dist/.vite/manifest.json</code> exists, then run <code>pnpm run build</code> or use a release tarball that already contains <code>dist/</code>. Also check the PHP error log.</td></tr>
     <tr><td>“Schema version is wrong”</td><td>Run <code>php update.php --update-schema=force-yes</code>.</td></tr>
     <tr><td>Feeds never update</td><td>No cron entry and no <code>update_daemon2.php</code> process, or the PHP user cannot write to <code>cache/</code> and <code>lock/</code>. Run only one updater.</td></tr>
-    <tr><td>“Unable to connect to database”</td><td>Check the <code>TTRSS_DB_*</code> values reach PHP. With a hand-written FPM pool, <code>clear_env</code> must be <code>no</code>.</td></tr>
+    <tr><td>“Unable to connect to database”</td><td>Check the <code>TTRSS_DB_*</code> values reach PHP. Use <code>config.php</code> with <code>putenv()</code>, or pass each variable explicitly with <code>env[TTRSS_DB_HOST]</code> etc. in the FPM pool.</td></tr>
     <tr><td>Favicon/preview images broken</td><td>PHP lacks <code>gd</code> (or <code>exif</code>), or <code>feed-icons/</code> is not writable.</td></tr>
     <tr><td>Readability button says the plugin is unavailable</td><td>af_readability is bundled in <code>plugins/af_readability</code>. The message names the reason when it is skipped: “reports API version 1” means the copy being loaded is outdated (a bundled <code>plugins/</code> copy wins over <code>plugins.local/</code>); “is not installed” means no copy is in either directory; no reason at all means it is not enabled in Preferences → Plugins.</td></tr>
     <tr><td>Logins loop or CSRF/scheme errors behind a proxy</td><td>Set <code>TTRSS_SELF_URL_PATH</code> to the exact public URL (scheme, host, port, trailing slash) and enable <code>TTRSS_FORCE_SELF_URL_PATH_USAGE</code>.</td></tr>
@@ -617,9 +619,9 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
     <tr><td>“Please don't run this script as root”</td><td>Run PHP-FPM and the updater as a non-root user. The image runs PHP-FPM workers as <code>www-data</code> and the schema updater through <code>su-exec</code>.</td></tr>
     <tr><td>“Permission denied” in <code>cache/</code>, <code>lock/</code> or <code>feed-icons/</code></td><td>The PHP user cannot write the path. Fix ownership and modes: <code>sudo chown -R www-data:www-data /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code> and <code>sudo chmod -R u+rwX,g+rwX /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code>. On an SELinux host, also label the paths: <code>sudo chcon -R -t httpd_sys_rw_content_t /var/www/tt-rss/cache /var/www/tt-rss/feed-icons /var/www/tt-rss/lock</code>.</td></tr>
     <tr><td>“could not connect to server: No such file or directory”</td><td>PHP is using a socket or host that PostgreSQL is not listening on. Set <code>TTRSS_DB_HOST=127.0.0.1</code> (TCP), check <code>pg_isready -h 127.0.0.1 -p 5432</code>, and confirm <code>listen_addresses</code> in <code>postgresql.conf</code>.</td></tr>
-    <tr><td>“password authentication failed for user ttrss”</td><td>The password in <code>TTRSS_DB_PASS</code> differs from the role. Reset it with <code>sudo -u postgres psql -c "ALTER ROLE ttrss PASSWORD 'new-secret';"</code>, then update <code>config.php</code> or the FPM pool.</td></tr>
+    <tr><td>“password authentication failed for user ttrss”</td><td>The password in <code>TTRSS_DB_PASS</code> differs from the role. Reset it interactively so the password does not land in shell history: run <code>sudo -u postgres psql</code>, then <code>\password ttrss</code>, then update <code>config.php</code> or the FPM pool.</td></tr>
     <tr><td>“role "ttrss" does not exist” or “database "ttrss" does not exist”</td><td>Create them: <code>sudo -u postgres createuser --pwprompt ttrss</code> and <code>sudo -u postgres createdb --owner=ttrss ttrss</code>.</td></tr>
-    <tr><td>PHP-FPM ignores <code>TTRSS_*</code> variables</td><td>A hand-written pool defaults to <code>clear_env = yes</code>. Set <code>clear_env = no</code> in the pool and reload PHP-FPM, or use <code>config.php</code> with <code>putenv()</code>.</td></tr>
+    <tr><td>PHP-FPM ignores <code>TTRSS_*</code> variables</td><td>Prefer <code>config.php</code> with <code>putenv()</code>, or keep the default <code>clear_env = yes</code> and pass only the required variables explicitly, for example <code>env[TTRSS_DB_HOST] = 127.0.0.1</code> and <code>env[TTRSS_DB_NAME] = ttrss</code>. Use <code>clear_env = no</code> only for a pool dedicated to tt-rss; otherwise it exposes the service environment to every site sharing that pool.</td></tr>
     <tr><td>500 error after an upgrade</td><td>The schema or opcache is stale. Run <code>sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code> and reload PHP-FPM. Check the PHP error log for the first real error.</td></tr>
   </tbody>
 </table>
@@ -655,8 +657,11 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
         const code = pre.querySelector('code');
         const text = (code || pre).textContent || '';
 
+        let copied = false;
+
         try {
           await navigator.clipboard.writeText(text);
+          copied = true;
         } catch {
           // Fallback for browsers without the async clipboard API.
           const range = document.createRange();
@@ -666,14 +671,16 @@ sudo -u www-data php /var/www/tt-rss/update.php --update-schema=force-yes</code>
             selection.removeAllRanges();
             selection.addRange(range);
           }
-          document.execCommand('copy');
+          copied = document.execCommand('copy');
         }
 
-        button.textContent = copiedLabel;
-        button.classList.add('copied');
+        button.textContent = copied ? copiedLabel : 'Copy failed';
+        button.classList.toggle('copied', copied);
+        button.title = copied ? '' : 'Select the code and press Ctrl+C';
         window.setTimeout(() => {
           button.textContent = copyLabel;
           button.classList.remove('copied');
+          button.title = '';
         }, 1600);
       });
 

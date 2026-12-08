@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { feedMatchesQuery, filterFeedsByQuery } = loadTsModule(
+const { feedMatchesQuery, filterFeedsByQuery, filterFeedGroupsByQuery } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/feedSearch.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -11,15 +11,15 @@ const { feedMatchesQuery, filterFeedsByQuery } = loadTsModule(
 );
 
 const feeds = [
-  { id: 1, title: 'Quanta Magazine', feed_url: 'https://example.com/quanta.xml', site_url: 'https://quanta.example', cat_id: 10 },
-  { id: 2, title: 'Ars Technica', feed_url: 'https://arstechnica.com/feed', site_url: 'https://arstechnica.com', cat_id: 20 },
-  { id: 3, title: 'Local News', feed_url: 'https://local.example/rss', site_url: 'https://local.example', cat_id: 10 },
+  { id: 1, title: 'Xylophone Weekly', feed_url: 'https://rss.test/one.xml', site_url: 'https://site-one.test', cat_id: 10 },
+  { id: 2, title: 'Ars Technica', feed_url: 'https://rss.test/two.xml', site_url: 'https://site-two.test', cat_id: 20 },
+  { id: 3, title: 'Local News', feed_url: 'https://rss.test/three.xml', site_url: 'https://site-three.test', cat_id: 10 },
 ];
 
 const categoryTitle = (feed) => (feed.cat_id === 10 ? 'Science' : 'Technology');
 
-test('a single typed character already narrows the list', () => {
-  const result = filterFeedsByQuery(feeds, 'q', null, categoryTitle);
+test('a single typed character already narrows the list by title', () => {
+  const result = filterFeedsByQuery(feeds, 'k', null, categoryTitle);
   assert.deepEqual(result.map(feed => feed.id), [1]);
 });
 
@@ -28,14 +28,17 @@ test('matching is case-insensitive and trims surrounding space', () => {
   assert.deepEqual(result.map(feed => feed.id), [2]);
 });
 
-test('the feed URL and site URL are searchable', () => {
+test('the feed URL is searchable on its own', () => {
   assert.deepEqual(
-    filterFeedsByQuery(feeds, 'local.example', null, categoryTitle).map(feed => feed.id),
-    [3]
+    filterFeedsByQuery(feeds, 'one.xml', null, categoryTitle).map(feed => feed.id),
+    [1]
   );
+});
+
+test('the site URL is searchable on its own', () => {
   assert.deepEqual(
-    filterFeedsByQuery(feeds, 'arstechnica.com/feed', null, categoryTitle).map(feed => feed.id),
-    [2]
+    filterFeedsByQuery(feeds, 'site-three.test', null, categoryTitle).map(feed => feed.id),
+    [3]
   );
 });
 
@@ -44,16 +47,49 @@ test('the category name is searchable', () => {
   assert.deepEqual(result.map(feed => feed.id), [1, 3]);
 });
 
-test('an empty query restores every feed', () => {
+test('a cleared or null query restores every feed', () => {
   assert.equal(filterFeedsByQuery(feeds, '   ', null, categoryTitle).length, feeds.length);
+  assert.equal(filterFeedsByQuery(feeds, null, null, categoryTitle).length, feeds.length);
 });
 
 test('the current selection stays visible even when it no longer matches', () => {
-  const result = filterFeedsByQuery(feeds, 'quanta', 2, categoryTitle);
+  const result = filterFeedsByQuery(feeds, 'xylophone', 2, categoryTitle);
   assert.deepEqual(result.map(feed => feed.id), [2, 1]);
 });
 
 test('a feed with optional URL fields does not break matching', () => {
   assert.equal(feedMatchesQuery({ id: 4, title: 'Bare Feed' }, 'bare'), true);
   assert.equal(feedMatchesQuery({ id: 4, title: 'Bare Feed' }, 'missing'), false);
+});
+
+const groups = [
+  { key: 'cat-1', title: 'Science', depth: 0, count: 2, feeds: [feeds[0]] },
+  { key: 'cat-1-child', title: 'Physics', depth: 1, count: 1, feeds: [feeds[2]] },
+  { key: 'cat-2', title: 'Technology', depth: 0, count: 1, feeds: [feeds[1]] },
+];
+
+test('a matched parent category keeps its whole subtree', () => {
+  const result = filterFeedGroupsByQuery(groups, 'science', categoryTitle);
+  assert.deepEqual(result.map(group => group.key), ['cat-1', 'cat-1-child']);
+});
+
+test('a matched child category keeps only that child group', () => {
+  const result = filterFeedGroupsByQuery(groups, 'physics', categoryTitle);
+  assert.deepEqual(result.map(group => group.key), ['cat-1-child']);
+});
+
+test('a feed match keeps only the matching feeds in its group', () => {
+  const result = filterFeedGroupsByQuery(groups, 'ars', categoryTitle);
+  assert.deepEqual(result.map(group => group.key), ['cat-2']);
+  assert.deepEqual(result[0].feeds.map(feed => feed.id), [2]);
+  assert.equal(result[0].count, 1);
+});
+
+test('a matched parent does not swallow the next top-level category', () => {
+  const result = filterFeedGroupsByQuery(groups, 'science', categoryTitle);
+  assert.equal(result.some(group => group.key === 'cat-2'), false);
+});
+
+test('a null group query restores the whole tree', () => {
+  assert.equal(filterFeedGroupsByQuery(groups, null, categoryTitle).length, groups.length);
 });

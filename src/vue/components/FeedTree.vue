@@ -670,7 +670,7 @@ const handleSelect = (index: string) => {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  color: rgb(var(--v-theme-on-background) / 75%);
+  color: rgba(var(--v-theme-on-background), 0.75);
   font-size: 0.8125rem;
 }
 
@@ -897,7 +897,7 @@ const handleSelect = (index: string) => {
   @keyframes drag-over-pulse {
     0%,
     100% {
-      box-shadow: inset 0 2px 0 rgb(var(--v-theme-primary) / 60%);
+      box-shadow: inset 0 2px 0 rgba(var(--v-theme-primary), 0.6);
     }
 
     50% {
