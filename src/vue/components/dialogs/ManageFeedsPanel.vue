@@ -316,12 +316,6 @@
                   @change="renameCategory(cat)"
                 />
                 <template #append>
-                  <span class="manage-feed-count">{{ feedCountLabelForCategory(cat.id) }}</span>
-                  <span
-                    v-if="cat.unread > 0"
-                    class="manage-counter"
-                    :title="`${cat.unread} unread`"
-                  >{{ cat.unread }}</span>
                   <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="deleteCategory(cat)" />
                 </template>
               </v-list-item>
@@ -546,12 +540,7 @@
                       <v-icon size="16" class="feed-group-toggle" aria-hidden="true">
                         {{ !maintenanceIsSearching && collapsedFeedGroups.has(group.key) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}
                       </v-icon>
-                      <span class="feed-group-title">{{ group.title }} {{ feedCountLabel(group.count) }}</span>
-                      <span
-                        v-if="(group.unread ?? 0) > 0"
-                        class="manage-counter"
-                        :title="`${group.unread} unread`"
-                      >{{ group.unread }}</span>
+                      {{ group.title }} {{ feedCountLabel(group.count) }}
                     </v-list-subheader>
                     <v-list-item
                       v-for="feed in group.feeds"
@@ -574,11 +563,6 @@
                         <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
                       </template>
                       <template #append>
-                        <span
-                          v-if="feed.unread > 0"
-                          class="manage-counter"
-                          :title="`${feed.unread} unread`"
-                        >{{ feed.unread }}</span>
                         <v-icon
                           v-if="feed.error"
                           icon="mdi-alert-circle"
@@ -621,13 +605,6 @@
                       />
                       <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
                     </template>
-                    <template #append>
-                      <span
-                        v-if="unreadForFeed(feed.id) > 0"
-                        class="manage-counter"
-                        :title="`${unreadForFeed(feed.id)} unread`"
-                      >{{ unreadForFeed(feed.id) }}</span>
-                    </template>
                     <v-list-item-title>{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle>
                       last article {{ feed.last_article }} · {{ feed.feed_url }}
@@ -658,13 +635,6 @@
                         @error="iconFailed.add(feed.id)"
                       />
                       <v-icon v-else size="16" class="feed-fallback-icon">mdi-rss</v-icon>
-                    </template>
-                    <template #append>
-                      <span
-                        v-if="unreadForFeed(feed.id) > 0"
-                        class="manage-counter"
-                        :title="`${unreadForFeed(feed.id)} unread`"
-                      >{{ unreadForFeed(feed.id) }}</span>
                     </template>
                     <v-list-item-title class="text-error">{{ feed.title }}</v-list-item-title>
                     <v-list-item-subtitle class="text-error">{{ feed.last_error }}</v-list-item-subtitle>
@@ -813,8 +783,6 @@ interface FeedGroup {
   depth: number;
   /** Feeds in this category and all of its subcategories. */
   count: number;
-  /** Unread articles in this category and all of its subcategories. */
-  unread?: number;
 }
 
 const sortFeedsByTitle = (feeds: Feed[]): Feed[] =>
@@ -858,17 +826,6 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
     return total;
   };
 
-  const unreadOf = (feeds: Feed[]): number =>
-    feeds.reduce((total, feed) => total + feed.unread, 0);
-
-  const unreadSubtree = (categoryId: number): number => {
-    let total = unreadOf(byCategory.get(categoryId) ?? []);
-    for (const child of children.get(categoryId) ?? []) {
-      total += unreadSubtree(child.id);
-    }
-    return total;
-  };
-
   const groups: FeedGroup[] = [];
 
   const visit = (parentId: number | null, depth: number) => {
@@ -882,7 +839,6 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
           feeds,
           depth,
           count,
-          unread: unreadSubtree(category.id),
         });
       }
       byCategory.delete(category.id);
@@ -900,7 +856,6 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
       feeds: uncategorized,
       depth: 0,
       count: uncategorized.length,
-      unread: unreadOf(uncategorized),
     });
     byCategory.delete(null);
   }
@@ -908,14 +863,7 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
   // Defensive: keep feeds whose category is missing from the category list.
   const orphans = sortFeedsByTitle([...byCategory.values()].flat());
   if (orphans.length) {
-    groups.push({
-      key: 'other',
-      title: 'Other',
-      feeds: orphans,
-      depth: 0,
-      count: orphans.length,
-      unread: unreadOf(orphans),
-    });
+    groups.push({ key: 'other', title: 'Other', feeds: orphans, depth: 0, count: orphans.length });
   }
 
   return groups;
@@ -952,35 +900,6 @@ const categoryTitleForFeedId = (feedId: number): string => {
   const feed = feedStore.feeds.find(item => item.id === feedId);
   return feed ? categoryTitle(feed) : '';
 };
-
-const feedCountByCategory = computed(() => {
-  const counts = new Map<number, number>();
-  for (const feed of feedStore.feeds) {
-    if (feed.cat_id !== null) {
-      counts.set(feed.cat_id, (counts.get(feed.cat_id) ?? 0) + 1);
-    }
-  }
-  return counts;
-});
-
-const unreadByFeedId = computed(() => {
-  const counts = new Map<number, number>();
-  for (const feed of feedStore.feeds) counts.set(feed.id, feed.unread);
-  return counts;
-});
-
-/** Direct feed count for a category, shown next to its name. */
-const feedCountForCategory = (categoryId: number): number =>
-  feedCountByCategory.value.get(categoryId) ?? 0;
-
-const feedCountLabelForCategory = (categoryId: number): string => {
-  const count = feedCountForCategory(categoryId);
-  return count === 1 ? '1 feed' : `${count} feeds`;
-};
-
-/** Unread count for a maintenance result, which may not carry its own. */
-const unreadForFeed = (feedId: number): number =>
-  unreadByFeedId.value.get(feedId) ?? 0;
 
 /**
  * Autocomplete filters for the edit and remove pickers. Vuetify passes its
@@ -1528,37 +1447,6 @@ const resetCatSort = async () => {
 
 .feed-group-toggle {
   margin-right: 4px;
-}
-
-.feed-group-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feed-group-header .manage-counter {
-  margin-left: auto;
-}
-
-/* Counts mirror the feed tree pane: muted feed totals and a compact unread badge. */
-.manage-feed-count {
-  margin-left: 8px;
-  color: rgba(var(--v-theme-on-background), 0.62);
-  font-size: var(--ttrss-text-xs, 0.75rem);
-  white-space: nowrap;
-}
-
-.manage-counter {
-  min-width: 20px;
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: var(--ttrss-radius-pill, 999px);
-  background: rgba(var(--v-theme-on-background), 0.08);
-  color: rgba(var(--v-theme-on-background), 0.8);
-  font-size: var(--ttrss-text-2xs, 0.6875rem);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 .feed-icon {
