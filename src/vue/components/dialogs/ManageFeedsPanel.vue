@@ -859,7 +859,7 @@ const allFeedGroups = computed<FeedGroup[]>(() => {
   };
 
   const unreadOf = (feeds: Feed[]): number =>
-    feeds.reduce((total, feed) => total + (feed.unread ?? 0), 0);
+    feeds.reduce((total, feed) => total + feed.unread, 0);
 
   const unreadSubtree = (categoryId: number): number => {
     let total = unreadOf(byCategory.get(categoryId) ?? []);
