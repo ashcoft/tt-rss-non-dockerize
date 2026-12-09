@@ -17,3 +17,12 @@ export function inactiveFeedColor(isDark: boolean): string {
 export function isInactiveFeed(feed: FeedStatus, inactiveIds: ReadonlySet<number>): boolean {
   return !feed.error && inactiveIds.has(feed.id);
 }
+
+/** Style for an inactive feed title, or undefined when it should stay default. */
+export function inactiveFeedStyle(
+  feed: FeedStatus,
+  inactiveIds: ReadonlySet<number>,
+  isDark: boolean
+): { color: string } | undefined {
+  return isInactiveFeed(feed, inactiveIds) ? { color: inactiveFeedColor(isDark) } : undefined;
+}

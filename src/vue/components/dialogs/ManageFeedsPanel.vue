@@ -573,7 +573,7 @@
                       </template>
                       <v-list-item-title
                         :class="{ 'text-error': feed.error }"
-                        :style="isInactiveFeed(feed) ? inactiveFeedStyle : undefined"
+                        :style="inactiveStyleFor(feed)"
                         :title="isInactiveFeed(feed) ? 'Inactive feed' : undefined"
                       >
                         {{ feed.title }}
@@ -666,7 +666,7 @@ import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../.
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
 import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/feedSearch';
-import { inactiveFeedColor, isInactiveFeed as isInactiveFeedStatus } from '../../utils/feedStatus';
+import { inactiveFeedStyle, isInactiveFeed as isInactiveFeedStatus } from '../../utils/feedStatus';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -771,12 +771,11 @@ const maintenanceIsSearching = computed(() => maintenanceNeedle.value !== '');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
 const inactiveFeedIds = computed(() => new Set(inactiveFeeds.value.map(feed => feed.id)));
 const feedsWithErrors = ref<FeedWithError[]>([]);
-const inactiveFeedStyle = computed(() => ({
-  color: inactiveFeedColor(theme.current.value.dark),
-}));
-
 const isInactiveFeed = (feed: Feed): boolean =>
   isInactiveFeedStatus(feed, inactiveFeedIds.value);
+
+const inactiveStyleFor = (feed: Feed) =>
+  inactiveFeedStyle(feed, inactiveFeedIds.value, theme.current.value.dark);
 const iconFailed = ref(new Set<number>());
 /** Category groups collapsed in the all-feeds list; absent means expanded. */
 const collapsedFeedGroups = ref(new Set<string>());
