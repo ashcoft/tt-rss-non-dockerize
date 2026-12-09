@@ -272,7 +272,7 @@ async function saveUser(): Promise<void> {
           generatedPassword.value = result.password;
           showMessage(result.message || 'User created');
         } else {
-          generatedPassword.value = '';
+          // A failed attempt must not hide a password from an earlier success.
           showMessage(result.error || result.message || 'Failed to create user', 'error');
         }
       } else {

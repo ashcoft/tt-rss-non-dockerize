@@ -658,7 +658,7 @@
       </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, onUnmounted, watch } from 'vue';
 import { useTransientRef } from '../../composables/useTransientRef';
 import DOMPurify from 'dompurify';
 import { useTheme } from 'vuetify';
@@ -1433,6 +1433,21 @@ watch(tab, (value) => {
   if (maintenanceTab.value === 'inactive' || maintenanceTab.value === 'all') void loadInactive();
   else if (maintenanceTab.value === 'errors') void loadErrors();
 }, { immediate: true });
+
+// A feed-tree refresh can move a feed in or out of the inactive set.
+let inactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+watch(() => feedStore.feeds, () => {
+  if (tab.value !== 'maintenance' || maintenanceTab.value !== 'all') return;
+  if (inactiveRefreshTimer) clearTimeout(inactiveRefreshTimer);
+  inactiveRefreshTimer = setTimeout(() => {
+    inactiveRefreshTimer = null;
+    void loadInactive();
+  }, 1000);
+});
+
+onUnmounted(() => {
+  if (inactiveRefreshTimer) clearTimeout(inactiveRefreshTimer);
+});
 
 const resetFeedSort = async () => {
   const response = await api.resetFeedOrder();
