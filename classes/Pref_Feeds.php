@@ -747,6 +747,18 @@ class Pref_Feeds extends Handler_Protected {
 
 			if ($feed) {
 
+				$duplicate = ORM::for_table('ttrss_feeds')
+					->where('owner_uid', $_SESSION['uid'])
+					->where('feed_url', $feed_url)
+					->where_not_equal('id', $feed_id)
+					->find_one();
+
+				if ($duplicate) {
+					print Errors::to_json(Errors::E_DUPLICATE_FEED,
+						['feed_url' => $feed_url]);
+					return;
+				}
+
 				$feed->title = 							$feed_title;
 				$feed->cat_id = 							$cat_id ?: null;
 				$feed->feed_url = 						$feed_url;

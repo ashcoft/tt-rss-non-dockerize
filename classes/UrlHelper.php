@@ -393,7 +393,10 @@ class UrlHelper {
 	private static function resolveHostIps(string $host): array {
 		$ips = [];
 
-		$records = dns_get_record($host, DNS_A | DNS_AAAA);
+		// A temporary resolver failure is expected for offline or blocked
+		// hosts. Handle it as an empty result instead of letting the global
+		// error handler log an E_WARNING on every feed update.
+		$records = @dns_get_record($host, DNS_A | DNS_AAAA);
 
 		if (is_array($records) === true) {
 			foreach ($records as $r) {
@@ -406,7 +409,7 @@ class UrlHelper {
 		}
 
 		// Also include OS resolver results (e.g. '/etc/hosts', local container hostnames)
-		$sys_ips = gethostbynamel($host);
+		$sys_ips = @gethostbynamel($host);
 
 		if ($sys_ips !== false)
 			return array_unique([ ...$ips, ...$sys_ips ]);
