@@ -2115,11 +2115,12 @@ const sanitizePreview = (headline: Headline): string => {
   #content-wrap#content-wrap .headlines-list-content > .v-list-item,
   #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
-      'left feed updated updated'
+      'left updated updated updated'
+      'feed feed feed feed'
       'title title title title'
       'tags tags tags tags' !important;
     grid-template-columns: auto minmax(0, 1fr) auto auto !important;
-    grid-template-rows: auto auto auto !important;
+    grid-template-rows: auto auto auto auto !important;
     gap: 2px 6px !important;
     min-height: 0 !important;
     padding: 4px 6px !important;
@@ -2170,7 +2171,8 @@ const sanitizePreview = (headline: Headline): string => {
   }
 
   #content-wrap#content-wrap .headlines-list-content .hl-feed {
-    max-width: 42vw !important;
+    max-width: 100% !important;
+    justify-self: start !important;
   }
 
   #content-wrap#content-wrap .headlines-list-content .hl-updated {
