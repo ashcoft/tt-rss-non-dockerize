@@ -2263,7 +2263,7 @@ body.flat.ttrss_index #main {
     top: var(--app-header-height, 52px);
     bottom: 0;
     left: 0;
-    z-index: 1000;
+    z-index: 1100;
     width: min(85vw, 320px) !important;
     flex-basis: auto !important;
     min-width: 0;
@@ -2290,7 +2290,8 @@ body.flat.ttrss_index #main {
     top: var(--app-header-height, 52px) !important;
     bottom: 0 !important;
     left: 0 !important;
-    z-index: 1000 !important;
+    /* The mobile article panel is 1001; keep the drawer above it. */
+    z-index: 1100 !important;
     width: min(85vw, 320px) !important;
     max-width: none !important;
     height: auto !important;
@@ -2306,7 +2307,8 @@ body.flat.ttrss_index #main {
     display: block;
     position: fixed;
     inset: var(--app-header-height, 52px) 0 0 0;
-    z-index: 999;
+    /* Above the article panel (1001), below the drawer (1100). */
+    z-index: 1099;
     background: rgba(0, 0, 0, 0.35);
   }
 
