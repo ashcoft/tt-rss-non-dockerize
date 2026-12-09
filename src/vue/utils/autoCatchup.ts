@@ -47,3 +47,22 @@ export function catchUpIds(rows: readonly AutoCatchupRow[], rootTop: number): nu
 
   return ids;
 }
+
+/**
+ * Whether a row was passed during the last scroll step.
+ *
+ * Used by the scroll fallback, which cannot rely on the observer: a fast jump
+ * (Home/End, a large wheel scroll) moves a row from below the viewport to above
+ * it without an intersecting entry ever being recorded. Comparing the row's
+ * midpoint in content coordinates against the previous and current scroll
+ * offsets catches exactly the rows the scroll crossed — and not the rows that
+ * were already above the viewport before it, such as the fresh page a reload
+ * leaves above the preserved scroll position.
+ */
+export function passedDuringScroll(
+  midpointInContent: number,
+  scrollTop: number,
+  previousScrollTop: number
+): boolean {
+  return midpointInContent < scrollTop && midpointInContent > previousScrollTop;
+}

@@ -649,7 +649,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
-import { catchUpIds } from '../utils/autoCatchup';
+import { catchUpIds, passedDuringScroll } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
@@ -830,7 +830,7 @@ const observeAutoCatchupRows = () => {
     const ids = catchUpIds(
       entries.map((entry) => {
         const row = entry.target as HTMLElement;
-        if (entry.isIntersecting) visibleRows.add(row);
+        if (entry.isIntersecting && entry.intersectionRect.height > 0) visibleRows.add(row);
         return {
           id: Number(row.dataset.headlineId),
           isIntersecting: entry.isIntersecting,
@@ -899,12 +899,15 @@ const observeStickyRows = () => {
   });
 };
 
-// Scroll fallback: marks rows whose midpoint is already above the viewport.
-// The observer handles rows that leave the viewport, while this catches rows a
-// fast jump (Home/End or a large wheel scroll) skips past the observer. Only
-// rows that were visible at least once count, so a reload that leaves the
-// scroll position untouched cannot mark the fresh rows above it read.
+// Scroll fallback: marks rows whose midpoint the scroll just moved above the
+// viewport. The observer handles rows that leave the viewport, while this
+// catches rows a fast jump (Home/End or a large wheel scroll) skips past the
+// observer. Comparing against the previous offset keeps the fresh rows a reload
+// leaves above the preserved scroll position unread.
 let catchupScheduled = false;
+// Scroll offset the last fallback run observed, so a jump can tell the rows it
+// crossed from the rows that were already above the viewport.
+let lastScrollTop = 0;
 const autoCatchupOnScroll = () => {
   if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
   catchupScheduled = true;
@@ -913,16 +916,19 @@ const autoCatchupOnScroll = () => {
     const container = listRef.value;
     if (!container) return;
     const top = container.getBoundingClientRect().top;
+    const scrollTop = container.scrollTop;
+    const previousScrollTop = lastScrollTop;
+    lastScrollTop = scrollTop;
     const ids: number[] = [];
     container
       .querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]:not(.headline-read)')
       .forEach((row) => {
-        if (!visibleRows.has(row)) return;
         const rect = row.getBoundingClientRect();
-        if (rect.height > 0 && rect.top + rect.height / 2 < top) {
-          const id = Number(row.dataset.headlineId);
-          if (Number.isFinite(id)) ids.push(id);
-        }
+        if (rect.height <= 0) return;
+        const midpointInContent = rect.top + rect.height / 2 - top + scrollTop;
+        if (!passedDuringScroll(midpointInContent, scrollTop, previousScrollTop)) return;
+        const id = Number(row.dataset.headlineId);
+        if (Number.isFinite(id)) ids.push(id);
       });
     if (ids.length > 0) emitAutoCatchup(ids);
   });
@@ -988,6 +994,7 @@ const resetForNewView = async () => {
   observedRows = new WeakSet<Element>();
   visibleRows = new WeakSet<Element>();
   observedSticky = new WeakSet<Element>();
+  lastScrollTop = listRef.value?.scrollTop ?? 0;
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;
   stickyHeaderObserver?.disconnect();
@@ -1044,6 +1051,9 @@ watch(
 const rearmObservers = async () => {
   observedRows = new WeakSet<Element>();
   observedSticky = new WeakSet<Element>();
+  // Rows above the viewport now were not passed by a scroll, so the fallback
+  // must not treat them as crossed.
+  lastScrollTop = listRef.value?.scrollTop ?? 0;
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;
   stickyHeaderObserver?.disconnect();
