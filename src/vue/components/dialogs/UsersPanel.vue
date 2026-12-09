@@ -267,8 +267,14 @@ async function saveUser(): Promise<void> {
     if (editId.value === null) {
       const response = await api.addUser(editForm.value.login);
       if (response.status === 0) {
-        generatedPassword.value = response.content || '';
-        showMessage('User created');
+        const result = response.content;
+        if (result.status === 0 && result.password) {
+          generatedPassword.value = result.password;
+          showMessage(result.message || 'User created');
+        } else {
+          generatedPassword.value = '';
+          showMessage(result.error || result.message || 'Failed to create user', 'error');
+        }
       } else {
         showMessage(response.error || 'Failed to create user', 'error');
       }

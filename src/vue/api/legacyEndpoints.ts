@@ -1894,10 +1894,34 @@ export async function getUserDetails(backend: LegacyBackend, id: number): Promis
   };
 }
 
-/** `Pref_Users/add` answers with a plain-text message (it may contain the password). */
-export async function addUser(backend: LegacyBackend, login: string): Promise<string> {
+export interface AddUserResult {
+  status: number;
+  login: string;
+  password: string;
+  message: string;
+  error: string;
+}
+
+/**
+ * `Pref_Users/add` returns the generated password separately from the message
+ * so the UI can offer it for copying without parsing localised prose.
+ */
+export async function addUser(backend: LegacyBackend, login: string): Promise<AddUserResult> {
   const response = await backend.call('Pref_Users', 'add', { login });
-  return response.raw;
+  const body = response.body;
+
+  if (body !== null) {
+    return {
+      status: asNumber(body.status, 1),
+      login: asString(body.login),
+      password: asString(body.password),
+      message: asString(body.message),
+      error: asString(body.error),
+    };
+  }
+
+  // Older plain-text response: keep it visible but there is no separate password.
+  return { status: 0, login, password: '', message: response.raw, error: '' };
 }
 
 export async function removeUsers(backend: LegacyBackend, ids: number[]): Promise<void> {

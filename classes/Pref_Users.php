@@ -232,7 +232,10 @@ class Pref_Users extends Handler_Administrative {
 		function add(): void {
 			$login = clean($_REQUEST["login"]);
 
-			if (!$login) return; // no blank usernames
+			if (!$login) {
+				print json_encode(['status' => 1, 'error' => __('No username specified.')]);
+				return;
+			}
 
 			if (!UserHelper::find_user_by_login($login)) {
 
@@ -248,13 +251,23 @@ class Pref_Users extends Handler_Administrative {
 				$user->save();
 
 				if (!is_null(UserHelper::find_user_by_login($login))) {
-					print T_sprintf("Added user %s with password %s",
-						$login, $new_password);
+					print json_encode([
+						'status' => 0,
+						'login' => mb_strtolower($login),
+						'password' => $new_password,
+						'message' => T_sprintf("Added user %s with password %s", $login, $new_password),
+					]);
 				} else {
-					print T_sprintf("Could not create user %s", $login);
+					print json_encode([
+						'status' => 1,
+						'error' => T_sprintf("Could not create user %s", $login),
+					]);
 				}
 			} else {
-				print T_sprintf("User %s already exists.", $login);
+				print json_encode([
+					'status' => 1,
+					'error' => T_sprintf("User %s already exists.", $login),
+				]);
 			}
 		}
 

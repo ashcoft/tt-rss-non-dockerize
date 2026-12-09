@@ -663,8 +663,11 @@ class ApiClient {
     return this.wrap(() => endpoints.getUserDetails(legacyBackend, id), null);
   }
 
-  async addUser(login: string): Promise<ApiResponse<string>> {
-    return this.wrap(() => endpoints.addUser(legacyBackend, login), '');
+  async addUser(login: string): Promise<ApiResponse<endpoints.AddUserResult>> {
+    return this.wrap(
+      () => endpoints.addUser(legacyBackend, login),
+      { status: 1, login, password: '', message: '', error: 'Failed to create user' }
+    );
   }
 
   async removeUsers(ids: number[]): Promise<ApiResponse<boolean>> {
