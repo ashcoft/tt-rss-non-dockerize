@@ -1031,6 +1031,39 @@ watch(
   }
 );
 
+/**
+ * Re-point the observers at the rendered rows.
+ *
+ * A reload replaces the rows with new DOM nodes, and a failed refresh brings
+ * them back after the loading state removed them. Neither changes the view key,
+ * and a reload of the same page length does not change `headlines.length`
+ * either, so without this the fresh rows are never observed and could not be
+ * caught up — not even by the scroll fallback, which only trusts rows the
+ * observer has seen.
+ */
+const rearmObservers = async () => {
+  observedRows = new WeakSet<Element>();
+  observedSticky = new WeakSet<Element>();
+  autoCatchupObserver?.disconnect();
+  autoCatchupObserver = null;
+  stickyHeaderObserver?.disconnect();
+  stickyContentObserver?.disconnect();
+  stickyHeaderObserver = null;
+  stickyContentObserver = null;
+
+  await nextTick();
+  observeAutoCatchupRows();
+  observeStickyRows();
+};
+
+watch(
+  () => [props.headlines, props.loading] as const,
+  () => {
+    if (props.loading) return;
+    void rearmObservers();
+  }
+);
+
 onUnmounted(() => {
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;

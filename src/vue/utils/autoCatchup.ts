@@ -39,8 +39,8 @@ export function catchUpIds(rows: readonly AutoCatchupRow[], rootTop: number): nu
   for (const row of rows) {
     if (row.isRead || row.isIntersecting) continue;
     if (!row.wasVisible) continue;
-    if (!(row.height > 0)) continue;
-    if (!(row.bottom <= rootTop)) continue;
+    if (row.height <= 0) continue;
+    if (row.bottom > rootTop) continue;
     if (!Number.isFinite(row.id)) continue;
     ids.push(row.id);
   }
