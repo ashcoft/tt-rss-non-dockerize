@@ -707,6 +707,15 @@ class Pref_Feeds extends Handler_Protected {
 		$this->editsaveops(false);
 	}
 
+	private function encrypt_auth_pass(string $auth_pass): string {
+		$key = Config::get(Config::ENCRYPTION_KEY);
+
+		if ($key && $auth_pass)
+			return base64_encode(serialize(Crypt::encrypt_string($auth_pass)));
+
+		return $auth_pass;
+	}
+
 	private function editsaveops(bool $batch): void {
 
 		$feed_title = clean($_POST["title"] ?? "");
@@ -728,10 +737,7 @@ class Pref_Feeds extends Handler_Protected {
 
 		$feed_language = clean($_POST["feed_language"] ?? "");
 
-		$key = Config::get(Config::ENCRYPTION_KEY);
-
-		if ($key && $auth_pass)
-			$auth_pass = base64_encode(serialize(Crypt::encrypt_string($auth_pass)));
+		$auth_pass = $this->encrypt_auth_pass($auth_pass);
 
 		if (!$batch) {
 
