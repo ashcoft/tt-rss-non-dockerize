@@ -1023,6 +1023,11 @@ watch(
       autoCatchupObserver = null;
       observedRows = new WeakSet<Element>();
     } else {
+      // Catch-up may have been off while the reader scrolled, and the fallback
+      // only tracks the offset while it runs. Start from the current position,
+      // or the next small scroll would catch up the rows that were already
+      // above the viewport when it was enabled.
+      lastScrollTop = listRef.value?.scrollTop ?? 0;
       void nextTick(observeAutoCatchupRows);
     }
 
