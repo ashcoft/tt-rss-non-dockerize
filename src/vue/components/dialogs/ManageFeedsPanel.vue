@@ -666,6 +666,7 @@ import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../.
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
 import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/feedSearch';
+import { inactiveFeedColor, isInactiveFeed as isInactiveFeedStatus } from '../../utils/feedStatus';
 import api from '../../api/client';
 import {
   FEED_PUBLISHED,
@@ -771,12 +772,11 @@ const inactiveFeeds = ref<InactiveFeed[]>([]);
 const inactiveFeedIds = computed(() => new Set(inactiveFeeds.value.map(feed => feed.id)));
 const feedsWithErrors = ref<FeedWithError[]>([]);
 const inactiveFeedStyle = computed(() => ({
-  color: theme.current.value.dark ? '#e6c84f' : '#8a6d00',
+  color: inactiveFeedColor(theme.current.value.dark),
 }));
 
-/** Inactive feeds are yellow unless they also have an error (red wins). */
 const isInactiveFeed = (feed: Feed): boolean =>
-  !feed.error && inactiveFeedIds.value.has(feed.id);
+  isInactiveFeedStatus(feed, inactiveFeedIds.value);
 const iconFailed = ref(new Set<number>());
 /** Category groups collapsed in the all-feeds list; absent means expanded. */
 const collapsedFeedGroups = ref(new Set<string>());
@@ -1403,14 +1403,22 @@ const clearKeys = async () => {
   }
 };
 
+// Selecting tabs quickly can leave an older maintenance request in flight;
+// only the newest request may write its list.
+let inactiveSequence = 0;
 const loadInactive = async () => {
+  const sequence = ++inactiveSequence;
   const response = await api.getInactiveFeeds();
+  if (sequence !== inactiveSequence) return;
   if (response.status === 0) inactiveFeeds.value = response.content;
   else notify(response.error ?? 'Failed to load inactive feeds', 'error');
 };
 
+let errorsSequence = 0;
 const loadErrors = async () => {
+  const sequence = ++errorsSequence;
   const response = await api.getFeedsWithErrors();
+  if (sequence !== errorsSequence) return;
   if (response.status === 0) feedsWithErrors.value = response.content;
   else notify(response.error ?? 'Failed to load feeds with errors', 'error');
 };
@@ -1425,7 +1433,7 @@ watch(tab, (value) => {
   if (value !== 'maintenance') return;
   if (maintenanceTab.value === 'inactive' || maintenanceTab.value === 'all') void loadInactive();
   else if (maintenanceTab.value === 'errors') void loadErrors();
-});
+}, { immediate: true });
 
 const resetFeedSort = async () => {
   const response = await api.resetFeedOrder();
