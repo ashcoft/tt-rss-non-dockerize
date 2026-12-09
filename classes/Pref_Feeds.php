@@ -412,9 +412,7 @@ class Pref_Feeds extends Handler_Protected {
 						if ($feed) {
 							$feed->order_id = $order_id;
 							$feed->cat_id = ($item_id != "root" && $bare_item_id) ? $bare_item_id : null;
-							if (!$this->save_feed_unique($feed, $feed_url, $feed_id)) {
-					return;
-				}
+							$feed->save();
 						}
 					} else if (str_starts_with($id, "CAT:")) {
 						$this->process_category_order($data_map, $item['_reference'], $item_id,
@@ -795,7 +793,9 @@ class Pref_Feeds extends Handler_Protected {
 				$feed->always_display_enclosures =	(int)$always_display_enclosures;
 				$feed->mark_unread_on_update = 		(int)$mark_unread_on_update;
 
-				$feed->save();
+				if (!$this->save_feed_unique($feed, $feed_url, $feed_id)) {
+					return;
+				}
 
 				PluginHost::getInstance()->run_hooks(PluginHost::HOOK_PREFS_SAVE_FEED, $feed_id);
 			}
