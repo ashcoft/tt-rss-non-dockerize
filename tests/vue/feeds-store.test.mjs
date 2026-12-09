@@ -225,3 +225,37 @@ test('loadFeedDetails clears a previous not-found error on success', async () =>
   assert.deepEqual(details, { id: 5 });
   assert.equal(store.error.value, null);
 });
+
+function saveApi(error) {
+  const state = { reloads: 0 };
+  return {
+    state,
+    saveFeed: async () => ({ status: 1, error }),
+    getFeedTree: async () => {
+      state.reloads++;
+      throw new Error('saveFeed should not reload feeds after an error');
+    },
+  };
+}
+
+test('saveFeed maps a duplicate feed URL to a readable message', async () => {
+  const api = saveApi('E_DUPLICATE_FEED {"feed_url":"https://rss.dony.me/feed/5"}');
+  const store = loadFeedsStore(api);
+
+  const ok = await store.saveFeed(5, {});
+
+  assert.equal(ok, false);
+  assert.equal(store.error.value, 'A feed with this URL already exists.');
+  assert.equal(api.state.reloads, 0);
+});
+
+test('saveFeed keeps an unrelated backend error', async () => {
+  const api = saveApi('E_OPERATION_FAILED');
+  const store = loadFeedsStore(api);
+
+  const ok = await store.saveFeed(5, {});
+
+  assert.equal(ok, false);
+  assert.equal(store.error.value, 'E_OPERATION_FAILED');
+  assert.equal(api.state.reloads, 0);
+});

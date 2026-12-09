@@ -434,7 +434,11 @@ export const useFeedsStore = defineStore('feeds', () => {
         await loadFeeds();
         return true;
       }
-      error.value = response.error ?? 'Failed to save feed';
+
+      const message = response.error ?? '';
+      error.value = message.startsWith('E_DUPLICATE_FEED')
+        ? 'A feed with this URL already exists.'
+        : (message || 'Failed to save feed');
       return false;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to save feed';
