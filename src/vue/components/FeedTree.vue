@@ -37,6 +37,17 @@
             </span>
           </template>
         </v-list-item>
+
+        <!-- Not a feed: opens the Feedspot browser. It lives here rather than
+             with the feeds so it never takes part in selection or counters. -->
+        <v-list-item
+          title="Browse new feed"
+          @click="emit('browse-new-feed')"
+        >
+          <template #prepend>
+            <v-icon>mdi-compass</v-icon>
+          </template>
+        </v-list-item>
       </v-list-group>
 
       <div v-if="loadingFeeds && categories.length === 0" class="feed-tree-loading" role="status">
@@ -407,6 +418,7 @@ const emit = defineEmits<{
   (e: 'select', feedId: number | string, isCat: boolean): void;
   (e: 'feed-action', action: string, feedId: number): void;
   (e: 'reorder', kind: 'feed' | 'category', id: number, delta: -1 | 1): void;
+  (e: 'browse-new-feed'): void;
 }>();
 
 // Matches LABEL_BASE_INDEX in include/functions.php. Feed ids below it are
