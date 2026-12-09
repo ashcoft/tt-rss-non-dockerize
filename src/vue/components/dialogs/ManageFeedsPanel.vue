@@ -953,9 +953,25 @@ const categoryTitleForFeedId = (feedId: number): string => {
   return feed ? categoryTitle(feed) : '';
 };
 
+const feedCountByCategory = computed(() => {
+  const counts = new Map<number, number>();
+  for (const feed of feedStore.feeds) {
+    if (feed.cat_id !== null) {
+      counts.set(feed.cat_id, (counts.get(feed.cat_id) ?? 0) + 1);
+    }
+  }
+  return counts;
+});
+
+const unreadByFeedId = computed(() => {
+  const counts = new Map<number, number>();
+  for (const feed of feedStore.feeds) counts.set(feed.id, feed.unread);
+  return counts;
+});
+
 /** Direct feed count for a category, shown next to its name. */
 const feedCountForCategory = (categoryId: number): number =>
-  feedStore.feeds.filter(feed => feed.cat_id === categoryId).length;
+  feedCountByCategory.value.get(categoryId) ?? 0;
 
 const feedCountLabelForCategory = (categoryId: number): string => {
   const count = feedCountForCategory(categoryId);
@@ -964,7 +980,7 @@ const feedCountLabelForCategory = (categoryId: number): string => {
 
 /** Unread count for a maintenance result, which may not carry its own. */
 const unreadForFeed = (feedId: number): number =>
-  feedStore.feeds.find(feed => feed.id === feedId)?.unread ?? 0;
+  unreadByFeedId.value.get(feedId) ?? 0;
 
 /**
  * Autocomplete filters for the edit and remove pickers. Vuetify passes its

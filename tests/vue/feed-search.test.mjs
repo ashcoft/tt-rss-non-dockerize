@@ -110,3 +110,19 @@ test('a parent header counts matching feeds in its retained children', () => {
 test('a null group query restores the whole tree', () => {
   assert.equal(filterFeedGroupsByQuery(groups, null, categoryTitle).length, groups.length);
 });
+
+test('filtered groups recompute unread from matching feeds only', () => {
+  const groupsWithUnread = [
+    { key: 'cat-1', title: 'Science', depth: 0, count: 2, unread: 7, feeds: [{ ...feeds[0], unread: 2 }] },
+    { key: 'cat-1-child', title: 'Physics', depth: 1, count: 1, unread: 5, feeds: [{ ...feeds[2], unread: 5 }] },
+    { key: 'cat-2', title: 'Technology', depth: 0, count: 1, unread: 3, feeds: [{ ...feeds[1], unread: 3 }] },
+  ];
+
+  const titleOnly = filterFeedGroupsByQuery(groupsWithUnread, 'k', categoryTitle);
+  const parent = titleOnly.find(group => group.key === 'cat-1');
+  assert.equal(parent.count, 1);
+  assert.equal(parent.unread, 2, 'hidden child feeds must not contribute unread');
+
+  const both = filterFeedGroupsByQuery(groupsWithUnread, 'rss.test', categoryTitle);
+  assert.equal(both.find(group => group.key === 'cat-1').unread, 7);
+});

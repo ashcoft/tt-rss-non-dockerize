@@ -103,3 +103,45 @@ test('a refused removal keeps the feed and reports the backend error', async () 
   assert.equal(store.error.value, 'E_OPERATION_FAILED');
   assert.deepEqual(store.feeds.value.map(feed => feed.id), [5, 6]);
 });
+
+function catchupApi() {
+  return {
+    catchupFeed: async () => ({ status: 0, content: true }),
+    getCounters: async () => ({ status: 1, content: null }),
+  };
+}
+
+test('updateFeedUnread updates direct and ancestor category counters', () => {
+  const store = loadFeedsStore({});
+  store.feeds.value = [{ id: 5, title: 'Feed', cat_id: 10, unread: 2 }];
+  store.categories.value = [
+    { id: 10, title: 'Child', unread: 2, parent_id: 20 },
+    { id: 20, title: 'Parent', unread: 5, parent_id: null },
+  ];
+
+  store.updateFeedUnread(5, -1);
+
+  assert.equal(store.feeds.value[0].unread, 1);
+  assert.equal(store.categories.value[0].unread, 1);
+  assert.equal(store.categories.value[1].unread, 4);
+});
+
+test('category catchup clears its feeds, subcategories and ancestor total', async () => {
+  const store = loadFeedsStore(catchupApi());
+  store.feeds.value = [
+    { id: 5, title: 'Feed 5', cat_id: 10, unread: 2 },
+    { id: 6, title: 'Feed 6', cat_id: 11, unread: 3 },
+    { id: 7, title: 'Feed 7', cat_id: 20, unread: 4 },
+  ];
+  store.categories.value = [
+    { id: 10, title: 'Child', unread: 2, parent_id: 20 },
+    { id: 11, title: 'Grandchild', unread: 3, parent_id: 10 },
+    { id: 20, title: 'Parent', unread: 9, parent_id: null },
+  ];
+
+  const ok = await store.catchupFeed(10, true);
+
+  assert.equal(ok, true);
+  assert.deepEqual(store.feeds.value.map(feed => [feed.id, feed.unread]), [[5, 0], [6, 0], [7, 4]]);
+  assert.deepEqual(store.categories.value.map(cat => [cat.id, cat.unread]), [[10, 0], [11, 0], [20, 4]]);
+});

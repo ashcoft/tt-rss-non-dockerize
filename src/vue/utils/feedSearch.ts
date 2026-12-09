@@ -10,6 +10,7 @@ export interface SearchableFeed {
   title: string;
   feed_url?: string;
   site_url?: string;
+  unread?: number;
 }
 
 export function feedMatchesQuery(
@@ -92,15 +93,22 @@ export function filterFeedGroupsByQuery<T extends SearchableFeed>(
     }
   }
 
-  // `count` is the subtree count, not just the direct matches. Recompute it
-  // from the retained groups so a parent header stays consistent when both it
-  // and one of its children have matching feeds.
+  // `count` and `unread` describe the retained subtree, not just the direct
+  // matches. Recompute both so a parent header stays consistent when only
+  // some of its feeds match the search.
+  const unreadOf = (feeds: readonly T[]): number =>
+    feeds.reduce((total, feed) => total + (feed.unread ?? 0), 0);
+
   return result.map((group, index) => {
     let count = group.feeds.length;
+    let unread = unreadOf(group.feeds);
+
     for (const descendant of result.slice(index + 1)) {
       if (descendant.depth <= group.depth) break;
       count += descendant.feeds.length;
+      unread += unreadOf(descendant.feeds);
     }
-    return { ...group, count };
+
+    return { ...group, count, unread };
   });
 }
