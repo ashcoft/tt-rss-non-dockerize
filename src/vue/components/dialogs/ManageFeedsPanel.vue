@@ -571,7 +571,11 @@
                           :title="feed.error"
                         />
                       </template>
-                      <v-list-item-title :class="{ 'text-error': feed.error }">
+                      <v-list-item-title
+                        :class="{ 'text-error': feed.error }"
+                        :style="isInactiveFeed(feed) ? inactiveFeedStyle : undefined"
+                        :title="isInactiveFeed(feed) ? 'Inactive feed' : undefined"
+                      >
                         {{ feed.title }}
                       </v-list-item-title>
                       <v-list-item-subtitle v-if="feed.error" class="text-error">
@@ -656,6 +660,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import DOMPurify from 'dompurify';
+import { useTheme } from 'vuetify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
 import { runDetached } from '../../utils/runDetached';
 import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
@@ -679,6 +684,7 @@ const props = defineProps<{
 
 const feedStore = useFeedsStore();
 const headlinesStore = useHeadlinesStore();
+const theme = useTheme();
 const tab = ref(props.initialTab ?? 'add');
 const busy = ref(false);
 const message = ref('');
@@ -761,7 +767,15 @@ const maintenanceNeedle = computed(() =>
   (maintenanceSearch.value ?? '').trim().toLowerCase());
 const maintenanceIsSearching = computed(() => maintenanceNeedle.value !== '');
 const inactiveFeeds = ref<InactiveFeed[]>([]);
+const inactiveFeedIds = computed(() => new Set(inactiveFeeds.value.map(feed => feed.id)));
 const feedsWithErrors = ref<FeedWithError[]>([]);
+const inactiveFeedStyle = computed(() => ({
+  color: theme.current.value.dark ? '#e6c84f' : '#8a6d00',
+}));
+
+/** Inactive feeds are yellow unless they also have an error (red wins). */
+const isInactiveFeed = (feed: Feed): boolean =>
+  !feed.error && inactiveFeedIds.value.has(feed.id);
 const iconFailed = ref(new Set<number>());
 /** Category groups collapsed in the all-feeds list; absent means expanded. */
 const collapsedFeedGroups = ref(new Set<string>());
@@ -1401,14 +1415,14 @@ const loadErrors = async () => {
 };
 
 watch(maintenanceTab, (value) => {
-  if (value === 'inactive') void loadInactive();
+  if (value === 'inactive' || value === 'all') void loadInactive();
   else if (value === 'errors') void loadErrors();
 });
 
 // Refresh the open maintenance list when returning from the editor.
 watch(tab, (value) => {
   if (value !== 'maintenance') return;
-  if (maintenanceTab.value === 'inactive') void loadInactive();
+  if (maintenanceTab.value === 'inactive' || maintenanceTab.value === 'all') void loadInactive();
   else if (maintenanceTab.value === 'errors') void loadErrors();
 });
 

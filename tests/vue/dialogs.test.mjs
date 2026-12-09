@@ -23,6 +23,8 @@ function requireModule(id) {
       return require('vue');
     case 'pinia':
       return require('pinia');
+    case 'vuetify':
+      return { useTheme: () => ({ current: { value: { dark: false } } }) };
     default:
       throw new Error(`Refusing to require unexpected module: ${id}`);
   }

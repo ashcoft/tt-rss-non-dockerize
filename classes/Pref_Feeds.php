@@ -970,11 +970,12 @@ class Pref_Feeds extends Handler_Protected {
 	}
 
 	function feedsWithErrors(): void {
+		// Match the red rows in the All feeds list: include disabled feeds
+		// too, since they can still carry the last update error.
 		print json_encode(ORM::for_table('ttrss_feeds')
 			->select_many('id', 'title', 'feed_url', 'last_error', 'site_url')
 			->where_not_equal('last_error', '')
 			->where('owner_uid', $_SESSION['uid'])
-			->where_gte('update_interval', 0)
 			->find_array());
 	}
 

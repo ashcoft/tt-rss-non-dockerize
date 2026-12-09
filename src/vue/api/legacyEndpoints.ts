@@ -2225,7 +2225,11 @@ export interface InactiveFeed {
 export async function getInactiveFeeds(backend: LegacyBackend): Promise<InactiveFeed[]> {
   const response = await backend.call('Pref_Feeds', 'inactiveFeeds');
   const body = requireBody(response, 'Pref_Feeds/inactiveFeeds');
-  return expectArray(body.data, 'Pref_Feeds/inactiveFeeds').map((raw) => {
+  // The legacy handler prints a bare JSON array; accept the wrapped shape too.
+  const rows = Array.isArray(body)
+    ? body
+    : expectArray(body.data, 'Pref_Feeds/inactiveFeeds');
+  return rows.map((raw) => {
     const feed = expectObject(raw, 'Pref_Feeds/inactiveFeeds.feed');
     return {
       id: asNumber(feed.id),
@@ -2248,7 +2252,11 @@ export interface FeedWithError {
 export async function getFeedsWithErrors(backend: LegacyBackend): Promise<FeedWithError[]> {
   const response = await backend.call('Pref_Feeds', 'feedsWithErrors');
   const body = requireBody(response, 'Pref_Feeds/feedsWithErrors');
-  return expectArray(body.data, 'Pref_Feeds/feedsWithErrors').map((raw) => {
+  // The legacy handler prints a bare JSON array; accept the wrapped shape too.
+  const rows = Array.isArray(body)
+    ? body
+    : expectArray(body.data, 'Pref_Feeds/feedsWithErrors');
+  return rows.map((raw) => {
     const feed = expectObject(raw, 'Pref_Feeds/feedsWithErrors.feed');
     return {
       id: asNumber(feed.id),
