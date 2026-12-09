@@ -12,6 +12,9 @@
             <template #prepend>
               <v-icon>{{ groupIcon('special') }}</v-icon>
             </template>
+            <template #append>
+              <span v-if="specialUnread > 0" class="counter">{{ specialUnread }}</span>
+            </template>
           </v-list-item>
         </template>
 
@@ -497,6 +500,8 @@ const SPECIAL_FEEDS = [
   { id: -6, name: 'Recently read', icon: 'mdi-restore' },
 ];
 
+const SPECIAL_ALL_FEED_ID = SPECIAL_FEEDS[0].id;
+
 /**
  * Special feeds with their unread counters. HIDE_READ_FEEDS hides empty
  * virtual feeds unless HIDE_READ_SHOWS_SPECIAL keeps them visible; the active
@@ -519,6 +524,11 @@ const specialFeeds = computed(() => {
     return feed.unread > 0 || feed.id === props.activeFeedId;
   });
 });
+
+/** The All articles counter is the total unread shown on the Special group. */
+const specialUnread = computed(() =>
+  specialFeeds.value.find(feed => feed.id === SPECIAL_ALL_FEED_ID)?.unread ?? 0
+);
 
 // Computed
 /** Total unread articles across labels, shown on the Labels group header. */
