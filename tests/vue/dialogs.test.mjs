@@ -41,6 +41,7 @@ const LOCAL_SOURCES = {
   '../../utils/feedStatus': '../../src/vue/utils/feedStatus.ts',
   '../../composables/useTransientRef': '../../src/vue/composables/useTransientRef.ts',
   '../utils/headlineNavigation': '../../src/vue/utils/headlineNavigation.ts',
+  '../utils/autoCatchup': '../../src/vue/utils/autoCatchup.ts',
 };
 
 function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {

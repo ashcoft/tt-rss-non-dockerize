@@ -649,6 +649,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
+import { catchUpIds, passedDuringScroll } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
@@ -800,6 +801,11 @@ watch(
 // also fires for programmatic scrolling and after new pages are appended.
 let autoCatchupObserver: IntersectionObserver | null = null;
 let observedRows = new WeakSet<Element>();
+// Rows that have been inside the viewport at least once since the list was
+// rendered. Only those can be "scrolled past"; a row that was never visible
+// (a reload keeps the scroll position, and new articles land above it) must
+// not be marked read.
+let visibleRows = new WeakSet<Element>();
 const pendingCatchup = new Set<number>();
 
 const emitAutoCatchup = (ids: number[]) => {
@@ -819,17 +825,23 @@ const observeAutoCatchupRows = () => {
   if (!container) return;
 
   autoCatchupObserver ??= new IntersectionObserver((entries) => {
-    if (!props.autoCatchup || !props.combined) return;
+    if (!props.autoCatchup || !props.combined || props.loading) return;
     const rootTop = entries[0]?.rootBounds?.top ?? container.getBoundingClientRect().top;
-    const ids: number[] = [];
-    for (const entry of entries) {
-      if (entry.isIntersecting) continue;
-      if (entry.boundingClientRect.bottom > rootTop) continue;
-      const row = entry.target as HTMLElement;
-      if (row.classList.contains('headline-read')) continue;
-      const id = Number(row.dataset.headlineId);
-      if (Number.isFinite(id)) ids.push(id);
-    }
+    const ids = catchUpIds(
+      entries.map((entry) => {
+        const row = entry.target as HTMLElement;
+        if (entry.isIntersecting && entry.intersectionRect.height > 0) visibleRows.add(row);
+        return {
+          id: Number(row.dataset.headlineId),
+          isIntersecting: entry.isIntersecting,
+          wasVisible: visibleRows.has(row),
+          height: entry.boundingClientRect.height,
+          bottom: entry.boundingClientRect.bottom,
+          isRead: row.classList.contains('headline-read'),
+        };
+      }),
+      rootTop
+    );
     if (ids.length > 0) emitAutoCatchup(ids);
   }, { root: container, threshold: 0 });
 
@@ -887,27 +899,36 @@ const observeStickyRows = () => {
   });
 };
 
-// Scroll fallback: marks rows whose midpoint is already above the viewport.
-// The observer handles rows that leave the viewport, while this catches rows
-// skipped by a fast jump (e.g. Home/End or a large wheel scroll).
+// Scroll fallback: marks rows whose midpoint the scroll just moved above the
+// viewport. The observer handles rows that leave the viewport, while this
+// catches rows a fast jump (Home/End or a large wheel scroll) skips past the
+// observer. Comparing against the previous offset keeps the fresh rows a reload
+// leaves above the preserved scroll position unread.
 let catchupScheduled = false;
+// Scroll offset the last fallback run observed, so a jump can tell the rows it
+// crossed from the rows that were already above the viewport.
+let lastScrollTop = 0;
 const autoCatchupOnScroll = () => {
-  if (!props.autoCatchup || !props.combined || catchupScheduled) return;
+  if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
   catchupScheduled = true;
   requestAnimationFrame(() => {
     catchupScheduled = false;
     const container = listRef.value;
     if (!container) return;
     const top = container.getBoundingClientRect().top;
+    const scrollTop = container.scrollTop;
+    const previousScrollTop = lastScrollTop;
+    lastScrollTop = scrollTop;
     const ids: number[] = [];
     container
       .querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]:not(.headline-read)')
       .forEach((row) => {
         const rect = row.getBoundingClientRect();
-        if (rect.top + rect.height / 2 < top) {
-          const id = Number(row.dataset.headlineId);
-          if (Number.isFinite(id)) ids.push(id);
-        }
+        if (rect.height <= 0) return;
+        const midpointInContent = rect.top + rect.height / 2 - top + scrollTop;
+        if (!passedDuringScroll(midpointInContent, scrollTop, previousScrollTop)) return;
+        const id = Number(row.dataset.headlineId);
+        if (Number.isFinite(id)) ids.push(id);
       });
     if (ids.length > 0) emitAutoCatchup(ids);
   });
@@ -971,7 +992,9 @@ const resetForNewView = async () => {
   pendingCatchup.clear();
   swipedIds.value = new Set();
   observedRows = new WeakSet<Element>();
+  visibleRows = new WeakSet<Element>();
   observedSticky = new WeakSet<Element>();
+  lastScrollTop = listRef.value?.scrollTop ?? 0;
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;
   stickyHeaderObserver?.disconnect();
@@ -1000,6 +1023,11 @@ watch(
       autoCatchupObserver = null;
       observedRows = new WeakSet<Element>();
     } else {
+      // Catch-up may have been off while the reader scrolled, and the fallback
+      // only tracks the offset while it runs. Start from the current position,
+      // or the next small scroll would catch up the rows that were already
+      // above the viewport when it was enabled.
+      lastScrollTop = listRef.value?.scrollTop ?? 0;
       void nextTick(observeAutoCatchupRows);
     }
 
@@ -1012,6 +1040,42 @@ watch(
     } else {
       void nextTick(observeStickyRows);
     }
+  }
+);
+
+/**
+ * Re-point the observers at the rendered rows.
+ *
+ * A reload replaces the rows with new DOM nodes, and a failed refresh brings
+ * them back after the loading state removed them. Neither changes the view key,
+ * and a reload of the same page length does not change `headlines.length`
+ * either, so without this the fresh rows are never observed and could not be
+ * caught up — not even by the scroll fallback, which only trusts rows the
+ * observer has seen.
+ */
+const rearmObservers = async () => {
+  observedRows = new WeakSet<Element>();
+  observedSticky = new WeakSet<Element>();
+  // Rows above the viewport now were not passed by a scroll, so the fallback
+  // must not treat them as crossed.
+  lastScrollTop = listRef.value?.scrollTop ?? 0;
+  autoCatchupObserver?.disconnect();
+  autoCatchupObserver = null;
+  stickyHeaderObserver?.disconnect();
+  stickyContentObserver?.disconnect();
+  stickyHeaderObserver = null;
+  stickyContentObserver = null;
+
+  await nextTick();
+  observeAutoCatchupRows();
+  observeStickyRows();
+};
+
+watch(
+  () => [props.headlines, props.loading] as const,
+  () => {
+    if (props.loading) return;
+    void rearmObservers();
   }
 );
 
