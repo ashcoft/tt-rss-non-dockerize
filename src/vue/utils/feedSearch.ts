@@ -48,6 +48,8 @@ export interface SearchableFeedGroup<T extends SearchableFeed> {
   feeds: T[];
   depth: number;
   count: number;
+  /** Preserved through filtering so the header can show an unread badge. */
+  unread?: number;
 }
 
 /**
