@@ -2263,7 +2263,7 @@ body.flat.ttrss_index #main {
     top: var(--app-header-height, 52px);
     bottom: 0;
     left: 0;
-    z-index: 1000;
+    z-index: 1100;
     width: min(85vw, 320px) !important;
     flex-basis: auto !important;
     min-width: 0;
@@ -2278,11 +2278,37 @@ body.flat.ttrss_index #main {
     transform: translateX(0);
   }
 
+  /*
+   * The legacy night, night_blue and compact_night themes ship their own
+   * mobile drawer rules for #feeds-holder, including `top: 0 !important`,
+   * `height: 100% !important` and `transform: translateX(-100%)`. Those
+   * selectors win on specificity and left the Vue drawer unable to open.
+   * Re-assert the Vue geometry and open state for every theme.
+   */
+  #main #feeds-holder.sidebar {
+    position: fixed !important;
+    top: var(--app-header-height, 52px) !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    /* The mobile article panel is 1001; keep the drawer above it. */
+    z-index: 1100 !important;
+    width: min(85vw, 320px) !important;
+    max-width: none !important;
+    height: auto !important;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  #main #feeds-holder.sidebar.open {
+    transform: translateX(0) !important;
+  }
+
   .sidebar-scrim {
     display: block;
     position: fixed;
     inset: var(--app-header-height, 52px) 0 0 0;
-    z-index: 999;
+    /* Above the article panel (1001), below the drawer (1100). */
+    z-index: 1099;
     background: rgba(0, 0, 0, 0.35);
   }
 
@@ -2301,8 +2327,9 @@ body.flat.ttrss_index #main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar {
-    transition: none;
+  .sidebar,
+  #main #feeds-holder.sidebar {
+    transition: none !important;
   }
 }
 </style>
