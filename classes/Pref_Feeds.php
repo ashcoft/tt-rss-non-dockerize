@@ -531,9 +531,16 @@ class Pref_Feeds extends Handler_Protected {
 
 		$feed_id = (int)clean($_REQUEST["id"]);
 
-		$row = ORM::for_table('ttrss_feeds')
+		$feed = ORM::for_table('ttrss_feeds')
 			->where("owner_uid", $_SESSION["uid"])
-			->find_one($feed_id)->as_array();
+			->find_one($feed_id);
+
+		if (!$feed) {
+			print Errors::to_json(Errors::E_FEED_NOT_FOUND);
+			return;
+		}
+
+		$row = $feed->as_array();
 
 		if ($row) {
 

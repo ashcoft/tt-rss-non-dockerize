@@ -198,3 +198,13 @@ test('catchupFeed accepts a string feed id', async () => {
   assert.equal(store.feeds.value[0].unread, 0);
   assert.equal(store.categories.value[0].unread, 0);
 });
+
+test('loadFeedDetails maps a missing feed to a readable message', async () => {
+  const api = { getFeedDetails: async () => ({ status: 1, error: 'E_FEED_NOT_FOUND' }) };
+  const store = loadFeedsStore(api);
+
+  const details = await store.loadFeedDetails(5);
+
+  assert.equal(details, null);
+  assert.equal(store.error.value, 'Feed not found. It may have been removed.');
+});

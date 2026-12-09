@@ -659,6 +659,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import DOMPurify from 'dompurify';
 import { useTheme } from 'vuetify';
 import { useFeedsStore, useHeadlinesStore, type Category, type Feed } from '../../stores';
@@ -687,7 +688,7 @@ const headlinesStore = useHeadlinesStore();
 const theme = useTheme();
 const tab = ref(props.initialTab ?? 'add');
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error' | 'info'>('success');
 
 const newFeedUrl = ref('');

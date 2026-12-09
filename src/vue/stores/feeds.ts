@@ -404,7 +404,13 @@ export const useFeedsStore = defineStore('feeds', () => {
   async function loadFeedDetails(feedId: number) {
     try {
       const response = await api.getFeedDetails(feedId);
-      return response.status === 0 ? response.content : null;
+      if (response.status === 0) return response.content;
+
+      const message = response.error ?? '';
+      error.value = message.startsWith('E_FEED_NOT_FOUND')
+        ? 'Feed not found. It may have been removed.'
+        : (message || 'Failed to load feed');
+      return null;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load feed';
       return null;

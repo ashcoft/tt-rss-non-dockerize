@@ -199,6 +199,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
@@ -207,7 +208,7 @@ const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
 const updatingPlugins = ref(false);
 const checked = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error' | 'info'>('success');
 const backup = ref(true);
 const confirmOpen = ref(false);

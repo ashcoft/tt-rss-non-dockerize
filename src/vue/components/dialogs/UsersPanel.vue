@@ -142,6 +142,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { UserDetails, UserRow } from '../../api/legacyEndpoints';
 
@@ -152,7 +153,7 @@ const sort = ref('login');
 const loading = ref(false);
 const busy = ref(false);
 const selected = ref<number[]>([]);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 
 const sortOptions = [

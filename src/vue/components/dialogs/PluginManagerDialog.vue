@@ -140,6 +140,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { PluginInfo } from '../../api/client';
 import type { AvailablePlugin } from '../../api/legacyEndpoints';
@@ -155,7 +156,7 @@ const enabled = ref(new Set<string>());
 const search = ref('');
 const loading = ref(false);
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error' | 'info'>('success');
 
 /** Show the result inline and as an app-wide snackbar: the plugin list is
