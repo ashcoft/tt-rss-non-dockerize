@@ -513,22 +513,7 @@ const currentCategoryFeedCount = computed(() => {
   const rootId = Number(feedsStore.currentFeedId);
   if (!Number.isFinite(rootId)) return 0;
 
-  const ids = new Set<number>([rootId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const category of feedsStore.categories) {
-      if (
-        category.parent_id !== null &&
-        ids.has(category.parent_id) &&
-        !ids.has(category.id)
-      ) {
-        ids.add(category.id);
-        changed = true;
-      }
-    }
-  }
-
+  const ids = feedsStore.categorySubtreeIds(rootId);
   return feedsStore.feeds.filter(
     feed => feed.cat_id !== null && ids.has(feed.cat_id)
   ).length;

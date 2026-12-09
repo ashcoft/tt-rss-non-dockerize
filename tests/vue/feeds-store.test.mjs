@@ -145,3 +145,22 @@ test('category catchup clears its feeds, subcategories and ancestor total', asyn
   assert.deepEqual(store.feeds.value.map(feed => [feed.id, feed.unread]), [[5, 0], [6, 0], [7, 4]]);
   assert.deepEqual(store.categories.value.map(cat => [cat.id, cat.unread]), [[10, 0], [11, 0], [20, 4]]);
 });
+
+test('windowed category catchup leaves local counts for the server refresh', async () => {
+  const store = loadFeedsStore(catchupApi());
+  store.feeds.value = [
+    { id: 5, title: 'Feed 5', cat_id: 10, unread: 2 },
+    { id: 6, title: 'Feed 6', cat_id: 11, unread: 3 },
+  ];
+  store.categories.value = [
+    { id: 10, title: 'Child', unread: 2, parent_id: 20 },
+    { id: 11, title: 'Grandchild', unread: 3, parent_id: 10 },
+    { id: 20, title: 'Parent', unread: 5, parent_id: null },
+  ];
+
+  const ok = await store.catchupFeed(10, true, '1day');
+
+  assert.equal(ok, true);
+  assert.deepEqual(store.feeds.value.map(feed => [feed.id, feed.unread]), [[5, 2], [6, 3]]);
+  assert.deepEqual(store.categories.value.map(cat => [cat.id, cat.unread]), [[10, 2], [11, 3], [20, 5]]);
+});

@@ -499,11 +499,13 @@ export const useFeedsStore = defineStore('feeds', () => {
     try {
       const response = await api.catchupFeed(feedId, isCat, mode);
       if (response.status === 0) {
-        // Optimistically clear unread counters. A category also clears every
-        // feed and subcategory it contains.
+        // Optimistically clear unread counters only for a full catchup. A time
+        // window leaves newer articles unread, so wait for the server counters.
+        const clearAll = mode === 'all';
+
         if (isCat) {
           const catId = Number(feedId);
-          if (Number.isFinite(catId)) {
+          if (clearAll && Number.isFinite(catId)) {
             const ids = categorySubtreeIds(catId);
             const cleared = feeds.value
               .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
@@ -515,13 +517,15 @@ export const useFeedsStore = defineStore('feeds', () => {
               if (ids.has(category.id)) category.unread = 0;
             }
             if (cleared > 0) adjustCategoryAncestors(catId, -cleared);
-            // The parent counters and per-feed values are authoritative.
-            void refreshCounters();
           }
-        } else {
+        } else if (clearAll) {
           const feed = feeds.value.find(f => f.id === feedId);
           if (feed) updateFeedUnread(feed.id, -feed.unread);
         }
+
+        // The server counters are authoritative for both full and windowed
+        // catchups.
+        void refreshCounters();
         return true;
       }
       return false;
@@ -863,6 +867,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     // Actions
     loadFeeds,
     selectFeed,
+    categorySubtreeIds,
     updateFeedUnread,
     updateCategoryUnread,
     refreshCounters,
