@@ -194,19 +194,66 @@ export const useFeedsStore = defineStore('feeds', () => {
     currentIsCat.value = isCat;
   }
 
-  function updateFeedUnread(feedId: number, delta: number) {
-    const feed = feeds.value.find(f => f.id === feedId);
-    if (feed) {
-      feed.unread = Math.max(0, feed.unread + delta);
+  /** Ids of a category and every category below it. */
+  function categorySubtreeIds(rootId: number): Set<number> {
+    const ids = new Set<number>([rootId]);
+    let changed = true;
+
+    while (changed) {
+      changed = false;
+      for (const category of categories.value) {
+        if (
+          category.parent_id !== null &&
+          ids.has(category.parent_id) &&
+          !ids.has(category.id)
+        ) {
+          ids.add(category.id);
+          changed = true;
+        }
+      }
     }
 
-    // Update category unread (cat_id can be 0 for uncategorized)
-    const catId = feed?.cat_id;
-    if (catId != null) {
-      const cat = categories.value.find(c => c.id === catId);
-      if (cat) {
-        cat.unread = Math.max(0, cat.unread + delta);
-      }
+    return ids;
+  }
+
+  /** Apply a delta to every category above the given one. */
+  function adjustCategoryAncestors(categoryId: number, delta: number) {
+    let parentId = categories.value.find(c => c.id === categoryId)?.parent_id ?? null;
+    const seen = new Set<number>();
+
+    while (parentId !== null && !seen.has(parentId)) {
+      seen.add(parentId);
+      const parent = categories.value.find(c => c.id === parentId);
+      if (!parent) break;
+
+      parent.unread = Math.max(0, parent.unread + delta);
+      parentId = parent.parent_id;
+    }
+  }
+
+  function updateFeedUnread(feedId: number, delta: number) {
+    const feed = feeds.value.find(f => f.id === feedId);
+    if (!feed) return;
+
+    // Propagate the actual clamped change, not the requested delta. A second
+    // decrement at zero must not reduce the category counter again.
+    const previous = feed.unread;
+    feed.unread = Math.max(0, previous + delta);
+    const actualDelta = feed.unread - previous;
+    if (actualDelta === 0) return;
+
+    // Category counters include their subcategories, so propagate the change
+    // up the whole ancestor chain.
+    let categoryId: number | null = feed.cat_id;
+    const seen = new Set<number>();
+
+    while (categoryId !== null && !seen.has(categoryId)) {
+      seen.add(categoryId);
+      const category = categories.value.find(c => c.id === categoryId);
+      if (!category) break;
+
+      category.unread = Math.max(0, category.unread + actualDelta);
+      categoryId = category.parent_id;
     }
   }
 
@@ -457,14 +504,33 @@ export const useFeedsStore = defineStore('feeds', () => {
     try {
       const response = await api.catchupFeed(feedId, isCat, mode);
       if (response.status === 0) {
-        // Optimistically clear unread counters
+        // Optimistically clear unread counters only for a full catchup. A time
+        // window leaves newer articles unread, so wait for the server counters.
+        const clearAll = mode === 'all';
+        const numericFeedId = Number(feedId);
+
         if (isCat) {
-          const cat = categories.value.find(c => c.id === feedId);
-          if (cat) cat.unread = 0;
-        } else {
-          const feed = feeds.value.find(f => f.id === feedId);
-          if (feed) feed.unread = 0;
+          if (clearAll && Number.isFinite(numericFeedId)) {
+            const ids = categorySubtreeIds(numericFeedId);
+            const cleared = feeds.value
+              .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
+              .reduce((sum, feed) => sum + feed.unread, 0);
+            for (const feed of feeds.value) {
+              if (feed.cat_id !== null && ids.has(feed.cat_id)) feed.unread = 0;
+            }
+            for (const category of categories.value) {
+              if (ids.has(category.id)) category.unread = 0;
+            }
+            if (cleared > 0) adjustCategoryAncestors(numericFeedId, -cleared);
+          }
+        } else if (clearAll) {
+          const feed = feeds.value.find(f => f.id === numericFeedId);
+          if (feed) updateFeedUnread(feed.id, -feed.unread);
         }
+
+        // The server counters are authoritative for both full and windowed
+        // catchups.
+        void refreshCounters();
         return true;
       }
       return false;
@@ -806,6 +872,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     // Actions
     loadFeeds,
     selectFeed,
+    categorySubtreeIds,
     updateFeedUnread,
     updateCategoryUnread,
     refreshCounters,
