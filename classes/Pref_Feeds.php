@@ -724,7 +724,7 @@ class Pref_Feeds extends Handler_Protected {
 			->find_one();
 
 		if ($duplicate) {
-			print Errors::to_json(Errors::E_DUPLICATE_FEED, ['feed_url' => $feed_url]);
+			print Errors::to_json(Errors::E_DUPLICATE_FEED);
 			return false;
 		}
 
@@ -733,7 +733,7 @@ class Pref_Feeds extends Handler_Protected {
 			return true;
 		} catch (PDOException $e) {
 			if (($e->errorInfo[0] ?? '') === '23505' || (string)$e->getCode() === '23505') {
-				print Errors::to_json(Errors::E_DUPLICATE_FEED, ['feed_url' => $feed_url]);
+				print Errors::to_json(Errors::E_DUPLICATE_FEED);
 				return false;
 			}
 			throw $e;
