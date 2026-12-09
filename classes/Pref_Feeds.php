@@ -707,6 +707,39 @@ class Pref_Feeds extends Handler_Protected {
 		$this->editsaveops(false);
 	}
 
+	private function encrypt_auth_pass(string $auth_pass): string {
+		$key = Config::get(Config::ENCRYPTION_KEY);
+
+		if ($key && $auth_pass)
+			return base64_encode(serialize(Crypt::encrypt_string($auth_pass)));
+
+		return $auth_pass;
+	}
+
+	private function save_feed_unique(ORM $feed, string $feed_url, int $feed_id): bool {
+		$duplicate = ORM::for_table('ttrss_feeds')
+			->where('owner_uid', $_SESSION['uid'])
+			->where('feed_url', $feed_url)
+			->where_not_equal('id', $feed_id)
+			->find_one();
+
+		if ($duplicate) {
+			print Errors::to_json(Errors::E_DUPLICATE_FEED);
+			return false;
+		}
+
+		try {
+			$feed->save();
+			return true;
+		} catch (PDOException $e) {
+			if (($e->errorInfo[0] ?? '') === '23505' || (string)$e->getCode() === '23505') {
+				print Errors::to_json(Errors::E_DUPLICATE_FEED);
+				return false;
+			}
+			throw $e;
+		}
+	}
+
 	private function editsaveops(bool $batch): void {
 
 		$feed_title = clean($_POST["title"] ?? "");
@@ -728,10 +761,7 @@ class Pref_Feeds extends Handler_Protected {
 
 		$feed_language = clean($_POST["feed_language"] ?? "");
 
-		$key = Config::get(Config::ENCRYPTION_KEY);
-
-		if ($key && $auth_pass)
-			$auth_pass = base64_encode(serialize(Crypt::encrypt_string($auth_pass)));
+		$auth_pass = $this->encrypt_auth_pass($auth_pass);
 
 		if (!$batch) {
 
@@ -763,7 +793,9 @@ class Pref_Feeds extends Handler_Protected {
 				$feed->always_display_enclosures =	(int)$always_display_enclosures;
 				$feed->mark_unread_on_update = 		(int)$mark_unread_on_update;
 
-				$feed->save();
+				if (!$this->save_feed_unique($feed, $feed_url, $feed_id)) {
+					return;
+				}
 
 				PluginHost::getInstance()->run_hooks(PluginHost::HOOK_PREFS_SAVE_FEED, $feed_id);
 			}
