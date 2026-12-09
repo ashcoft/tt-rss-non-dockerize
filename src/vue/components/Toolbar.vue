@@ -13,6 +13,16 @@
         />
         <v-icon v-else icon="mdi-rss" size="18" class="feed-icon" />
         <span class="toolbar-feed-title">{{ feedInfo.title }}</span>
+        <span
+          v-if="feedIsCat && (feedCount ?? 0) > 0"
+          class="toolbar-feed-count"
+          :title="`${feedCount} feeds in this category`"
+        >{{ feedCount }} {{ feedCount === 1 ? 'feed' : 'feeds' }}</span>
+        <span
+          v-if="feedInfo.unread > 0"
+          class="toolbar-counter"
+          :title="`${feedInfo.unread} unread`"
+        >{{ feedInfo.unread }}</span>
       </template>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected
@@ -227,6 +237,10 @@ import PluginSurface from './PluginSurface.vue';
 
 interface Props {
   feedInfo: Feed | null;
+  /** True when the toolbar title is a category rather than a feed. */
+  feedIsCat?: boolean;
+  /** Feeds in the selected category, including subcategories. */
+  feedCount?: number;
   /** The current feed's last update error, shown as an icon when set. */
   feedError?: string | null;
   modelViewMode?: string;
@@ -508,6 +522,28 @@ const handleAction = (command: string, payload?: string | number | object) => {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Counts mirror the feed tree pane: feed total for categories, unread badge. */
+.toolbar-feed-count {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  color: rgba(var(--v-theme-on-background), 0.62);
+  font-size: var(--ttrss-text-xs, 0.75rem);
+  white-space: nowrap;
+}
+
+.toolbar-counter {
+  flex: 0 0 auto;
+  min-width: 20px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: var(--ttrss-radius-pill, 999px);
+  background: rgba(var(--v-theme-on-background), 0.08);
+  color: rgba(var(--v-theme-on-background), 0.8);
+  font-size: var(--ttrss-text-2xs, 0.6875rem);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .view-mode {

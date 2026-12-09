@@ -72,6 +72,8 @@
           <v-btn icon="mdi-menu" class="nav-toggle" variant="text" @click="sidebarOpen = !sidebarOpen" title="Toggle sidebar" />
           <Toolbar
             :feed-info="feedsStore.currentFeed"
+            :feed-is-cat="feedsStore.currentIsCat"
+            :feed-count="currentCategoryFeedCount"
             :feed-error="headlinesStore.feedError"
             :icons-url="feedsStore.iconsUrl"
             :model-view-mode="headlinesStore.viewMode"
@@ -504,6 +506,33 @@ const resetArticleHeight = (): void => {
  * in flow, so it wins when both preferences are on.
  */
 const treeIsDrawer = computed(() => feedsStore.wideScreen && !feedsStore.combinedMode);
+
+/** Feeds in the selected category, including its subcategories. */
+const currentCategoryFeedCount = computed(() => {
+  if (!feedsStore.currentIsCat) return 0;
+  const rootId = Number(feedsStore.currentFeedId);
+  if (!Number.isFinite(rootId)) return 0;
+
+  const ids = new Set<number>([rootId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const category of feedsStore.categories) {
+      if (
+        category.parent_id !== null &&
+        ids.has(category.parent_id) &&
+        !ids.has(category.id)
+      ) {
+        ids.add(category.id);
+        changed = true;
+      }
+    }
+  }
+
+  return feedsStore.feeds.filter(
+    feed => feed.cat_id !== null && ids.has(feed.cat_id)
+  ).length;
+});
 
 const sidebarStyle = computed(() => {
   // A drawer chooses its own width; reusing the in-flow splitter width makes it
