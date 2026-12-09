@@ -208,3 +208,20 @@ test('loadFeedDetails maps a missing feed to a readable message', async () => {
   assert.equal(details, null);
   assert.equal(store.error.value, 'Feed not found. It may have been removed.');
 });
+
+test('loadFeedDetails clears a previous not-found error on success', async () => {
+  let call = 0;
+  const api = {
+    getFeedDetails: async () => (++call === 1
+      ? { status: 1, error: 'E_FEED_NOT_FOUND' }
+      : { status: 0, content: { id: 5 } }),
+  };
+  const store = loadFeedsStore(api);
+
+  assert.equal(await store.loadFeedDetails(5), null);
+  assert.equal(store.error.value, 'Feed not found. It may have been removed.');
+
+  const details = await store.loadFeedDetails(5);
+  assert.deepEqual(details, { id: 5 });
+  assert.equal(store.error.value, null);
+});

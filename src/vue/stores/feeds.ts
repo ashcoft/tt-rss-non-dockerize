@@ -34,6 +34,8 @@ export interface Category {
 
 export type FeedsByCategoryMap = Map<string, Feed[]>;
 
+const FEED_NOT_FOUND_MESSAGE = 'Feed not found. It may have been removed.';
+
 /** Titles of the virtual feeds, matching the legacy sidebar. */
 const SPECIAL_FEED_TITLES: Record<number, string> = {
   [-4]: 'All articles',
@@ -404,11 +406,15 @@ export const useFeedsStore = defineStore('feeds', () => {
   async function loadFeedDetails(feedId: number) {
     try {
       const response = await api.getFeedDetails(feedId);
-      if (response.status === 0) return response.content;
+      if (response.status === 0) {
+        // A previous details failure must not linger after a successful load.
+        if (error.value === FEED_NOT_FOUND_MESSAGE) error.value = null;
+        return response.content;
+      }
 
       const message = response.error ?? '';
       error.value = message.startsWith('E_FEED_NOT_FOUND')
-        ? 'Feed not found. It may have been removed.'
+        ? FEED_NOT_FOUND_MESSAGE
         : (message || 'Failed to load feed');
       return null;
     } catch (err) {
