@@ -649,6 +649,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
+import { catchUpIds } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
@@ -800,6 +801,11 @@ watch(
 // also fires for programmatic scrolling and after new pages are appended.
 let autoCatchupObserver: IntersectionObserver | null = null;
 let observedRows = new WeakSet<Element>();
+// Rows that have been inside the viewport at least once since the list was
+// rendered. Only those can be "scrolled past"; a row that was never visible
+// (a reload keeps the scroll position, and new articles land above it) must
+// not be marked read.
+let visibleRows = new WeakSet<Element>();
 const pendingCatchup = new Set<number>();
 
 const emitAutoCatchup = (ids: number[]) => {
@@ -819,17 +825,23 @@ const observeAutoCatchupRows = () => {
   if (!container) return;
 
   autoCatchupObserver ??= new IntersectionObserver((entries) => {
-    if (!props.autoCatchup || !props.combined) return;
+    if (!props.autoCatchup || !props.combined || props.loading) return;
     const rootTop = entries[0]?.rootBounds?.top ?? container.getBoundingClientRect().top;
-    const ids: number[] = [];
-    for (const entry of entries) {
-      if (entry.isIntersecting) continue;
-      if (entry.boundingClientRect.bottom > rootTop) continue;
-      const row = entry.target as HTMLElement;
-      if (row.classList.contains('headline-read')) continue;
-      const id = Number(row.dataset.headlineId);
-      if (Number.isFinite(id)) ids.push(id);
-    }
+    const ids = catchUpIds(
+      entries.map((entry) => {
+        const row = entry.target as HTMLElement;
+        if (entry.isIntersecting) visibleRows.add(row);
+        return {
+          id: Number(row.dataset.headlineId),
+          isIntersecting: entry.isIntersecting,
+          wasVisible: visibleRows.has(row),
+          height: entry.boundingClientRect.height,
+          bottom: entry.boundingClientRect.bottom,
+          isRead: row.classList.contains('headline-read'),
+        };
+      }),
+      rootTop
+    );
     if (ids.length > 0) emitAutoCatchup(ids);
   }, { root: container, threshold: 0 });
 
@@ -888,11 +900,13 @@ const observeStickyRows = () => {
 };
 
 // Scroll fallback: marks rows whose midpoint is already above the viewport.
-// The observer handles rows that leave the viewport, while this catches rows
-// skipped by a fast jump (e.g. Home/End or a large wheel scroll).
+// The observer handles rows that leave the viewport, while this catches rows a
+// fast jump (Home/End or a large wheel scroll) skips past the observer. Only
+// rows that were visible at least once count, so a reload that leaves the
+// scroll position untouched cannot mark the fresh rows above it read.
 let catchupScheduled = false;
 const autoCatchupOnScroll = () => {
-  if (!props.autoCatchup || !props.combined || catchupScheduled) return;
+  if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
   catchupScheduled = true;
   requestAnimationFrame(() => {
     catchupScheduled = false;
@@ -903,8 +917,9 @@ const autoCatchupOnScroll = () => {
     container
       .querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]:not(.headline-read)')
       .forEach((row) => {
+        if (!visibleRows.has(row)) return;
         const rect = row.getBoundingClientRect();
-        if (rect.top + rect.height / 2 < top) {
+        if (rect.height > 0 && rect.top + rect.height / 2 < top) {
           const id = Number(row.dataset.headlineId);
           if (Number.isFinite(id)) ids.push(id);
         }
@@ -971,6 +986,7 @@ const resetForNewView = async () => {
   pendingCatchup.clear();
   swipedIds.value = new Set();
   observedRows = new WeakSet<Element>();
+  visibleRows = new WeakSet<Element>();
   observedSticky = new WeakSet<Element>();
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;
