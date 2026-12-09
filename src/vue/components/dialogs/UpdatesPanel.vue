@@ -156,6 +156,21 @@
       {{ message }}
     </v-alert>
 
+    <v-alert
+      v-if="recoveryWarning"
+      type="info"
+      variant="tonal"
+      density="compact"
+      class="mt-2"
+      closable
+      @click:close="recoveryWarning = ''"
+    >
+      {{ recoveryWarning }}
+      <template #append>
+        <v-btn size="small" variant="text" @click="reloadPage">Reload</v-btn>
+      </template>
+    </v-alert>
+
     <p class="text-caption text-medium-emphasis mt-4">
       Core updates can run from this panel for published releases. The web-server
       user must own the application files and PHP CLI must be available.
@@ -199,6 +214,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
@@ -207,8 +223,10 @@ const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
 const updatingPlugins = ref(false);
 const checked = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error' | 'info'>('success');
+/** Stays until the page is reloaded or the warning is dismissed. */
+const recoveryWarning = ref('');
 const backup = ref(true);
 const confirmOpen = ref(false);
 const startingUpdate = ref(false);
@@ -406,8 +424,7 @@ const pollUpdate = async () => {
       if (pollFailures >= 15) {
         stopPolling();
         if (updateStatus.value?.state === 'running') {
-          message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
-          messageType.value = 'info';
+          recoveryWarning.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
         }
         return;
       }
@@ -436,8 +453,7 @@ const pollUpdate = async () => {
       scheduleNextPoll();
     } else if (updateStatus.value?.state === 'running') {
       stopPolling();
-      message.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
-      messageType.value = 'info';
+          recoveryWarning.value = 'Lost contact with the updater after the files were replaced. Reload the page to check the result.';
     }
   }
 };

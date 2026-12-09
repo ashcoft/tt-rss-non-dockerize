@@ -7,6 +7,7 @@ class Errors {
 	const E_SCHEMA_MISMATCH = "E_SCHEMA_MISMATCH";
 	const E_URL_SCHEME_MISMATCH = "E_URL_SCHEME_MISMATCH";
 	const E_DUPLICATE_FEED = "E_DUPLICATE_FEED";
+	const E_FEED_NOT_FOUND = "E_FEED_NOT_FOUND";
 
 	/**
 	 * @param Errors::E_* $code

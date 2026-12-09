@@ -203,6 +203,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import DOMPurify from 'dompurify';
 import api from '../../api/client';
 import type { FilterAction, FilterDetails, FilterRule } from '../../api/client';
@@ -228,7 +229,7 @@ const feedStore = useFeedsStore();
 const tab = ref('rules');
 const loading = ref(false);
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 const details = ref<FilterDetails | null>(null);
 

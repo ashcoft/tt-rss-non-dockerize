@@ -2183,3 +2183,35 @@ test('clearCoreUpdateStatus acknowledges the finished update', async () => {
   assert.ok(calls[0].body.includes('clear=1'));
   assert.equal(status.state, 'idle');
 });
+
+test('addUser returns the generated password separately from the message', async () => {
+  installGlobals();
+  stubFetch([{
+    text: JSON.stringify({
+      status: 0,
+      login: 'newuser',
+      password: 's3cret',
+      message: 'Added user newuser with password s3cret',
+    }),
+  }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const result = await endpoints.addUser(backend, 'newuser');
+
+  assert.equal(result.status, 0);
+  assert.equal(result.password, 's3cret');
+  assert.equal(result.message, 'Added user newuser with password s3cret');
+});
+
+test('addUser returns a duplicate-user error', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ status: 1, error: 'User newuser already exists.' }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const result = await endpoints.addUser(backend, 'newuser');
+
+  assert.equal(result.status, 1);
+  assert.equal(result.error, 'User newuser already exists.');
+});

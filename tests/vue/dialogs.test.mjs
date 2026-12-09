@@ -23,6 +23,8 @@ function requireModule(id) {
       return require('vue');
     case 'pinia':
       return require('pinia');
+    case 'vuetify':
+      return { useTheme: () => ({ current: { value: { dark: false } } }) };
     default:
       throw new Error(`Refusing to require unexpected module: ${id}`);
   }
@@ -36,6 +38,8 @@ const LOCAL_SOURCES = {
   '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',
   '../../utils/feedSearch': '../../src/vue/utils/feedSearch.ts',
+  '../../utils/feedStatus': '../../src/vue/utils/feedStatus.ts',
+  '../../composables/useTransientRef': '../../src/vue/composables/useTransientRef.ts',
   '../utils/headlineNavigation': '../../src/vue/utils/headlineNavigation.ts',
 };
 

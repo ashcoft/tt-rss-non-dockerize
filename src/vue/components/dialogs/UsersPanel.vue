@@ -83,6 +83,21 @@
       {{ message }}
     </v-alert>
 
+    <!-- The server stores only the hash, so keep this visible until copied. -->
+    <v-alert
+      v-if="generatedPassword"
+      type="success"
+      variant="tonal"
+      density="compact"
+      class="mt-3"
+      closable
+      @click:close="generatedPassword = ''"
+    >
+      <div class="font-weight-medium">Generated password for the new user:</div>
+      <code class="generated-password">{{ generatedPassword }}</code>
+      <div class="text-caption mt-1">Copy it now; it cannot be shown again.</div>
+    </v-alert>
+
     <v-dialog v-model="editOpen" max-width="520">
       <v-card>
         <v-card-title>{{ editId ? 'Edit user' : 'Create user' }}</v-card-title>
@@ -142,6 +157,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { UserDetails, UserRow } from '../../api/legacyEndpoints';
 
@@ -152,8 +168,10 @@ const sort = ref('login');
 const loading = ref(false);
 const busy = ref(false);
 const selected = ref<number[]>([]);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
+/** Generated user password; stays until the administrator dismisses it. */
+const generatedPassword = ref('');
 
 const sortOptions = [
   { title: 'Login', value: 'login' },
@@ -248,7 +266,18 @@ async function saveUser(): Promise<void> {
   try {
     if (editId.value === null) {
       const response = await api.addUser(editForm.value.login);
-      showMessage(response.content || response.error || 'User created', response.status === 0 ? 'success' : 'error');
+      if (response.status === 0) {
+        const result = response.content;
+        if (result.status === 0 && result.password) {
+          generatedPassword.value = result.password;
+          showMessage(result.message || 'User created');
+        } else {
+          // A failed attempt must not hide a password from an earlier success.
+          showMessage(result.error || result.message || 'Failed to create user', 'error');
+        }
+      } else {
+        showMessage(response.error || 'Failed to create user', 'error');
+      }
     } else {
       const response = await api.saveUser({
         id: editId.value,
@@ -312,5 +341,17 @@ async function openDetails(user: UserRow): Promise<void> {
 .details-feeds {
   max-height: 50vh;
   overflow-y: auto;
+}
+
+.generated-password {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-background), 0.08);
+  font-family: var(--fonts-mono, monospace);
+  font-size: 0.875rem;
+  user-select: all;
+  word-break: break-all;
 }
 </style>

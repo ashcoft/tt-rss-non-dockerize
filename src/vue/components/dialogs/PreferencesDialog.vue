@@ -271,6 +271,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import { runDetached } from '../../utils/runDetached';
 import api from '../../api/client';
 import FilterEditorDialog from './FilterEditorDialog.vue';
@@ -314,7 +315,7 @@ watch(
 const loadingPrefs = ref(false);
 const loadingFilters = ref(false);
 const isAdmin = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 let messageTimer: ReturnType<typeof setTimeout> | null = null;
 

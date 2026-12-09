@@ -192,6 +192,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import DOMPurify from 'dompurify';
 import api from '../../api/client';
 import type { AppPassword } from '../../api/legacyEndpoints';
@@ -216,7 +217,7 @@ const customCss = ref('');
 const digestHtml = ref('');
 const resetDialog = ref(false);
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 
 const sanitizedDigest = computed(() => (digestHtml.value ? DOMPurify.sanitize(digestHtml.value) : ''));

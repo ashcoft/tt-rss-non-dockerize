@@ -134,6 +134,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import DOMPurify from 'dompurify';
 import api from '../../api/client';
 import type { ScheduledTask, SystemLog } from '../../api/legacyEndpoints';
@@ -147,7 +148,7 @@ const emailResult = ref<{ ok: boolean; error: string } | null>(null);
 const tasks = ref<ScheduledTask[]>([]);
 const phpInfo = ref('');
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 
 const severityOptions = [

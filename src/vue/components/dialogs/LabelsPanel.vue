@@ -78,6 +78,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import { runDetached } from '../../utils/runDetached';
 import api from '../../api/client';
 
@@ -91,7 +92,7 @@ interface LabelInfo {
 const labels = ref<LabelInfo[]>([]);
 const newCaption = ref('');
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 
 // Colour editing state: the label being edited, plus the pending fg/bg values.

@@ -34,6 +34,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 
 const props = defineProps<{ modelValue: boolean; articleId: number }>();
@@ -41,7 +42,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>();
 
 const url = ref('');
 const busy = ref(false);
-const message = ref('');
+const message = useTransientRef();
 const messageType = ref<'success' | 'error'>('success');
 
 watch(
