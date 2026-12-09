@@ -233,13 +233,18 @@ export const useFeedsStore = defineStore('feeds', () => {
 
   function updateFeedUnread(feedId: number, delta: number) {
     const feed = feeds.value.find(f => f.id === feedId);
-    if (feed) {
-      feed.unread = Math.max(0, feed.unread + delta);
-    }
+    if (!feed) return;
 
-    // Category counters include their subcategories, so propagate the delta
+    // Propagate the actual clamped change, not the requested delta. A second
+    // decrement at zero must not reduce the category counter again.
+    const previous = feed.unread;
+    feed.unread = Math.max(0, previous + delta);
+    const actualDelta = feed.unread - previous;
+    if (actualDelta === 0) return;
+
+    // Category counters include their subcategories, so propagate the change
     // up the whole ancestor chain.
-    let categoryId: number | null = feed?.cat_id ?? null;
+    let categoryId: number | null = feed.cat_id;
     const seen = new Set<number>();
 
     while (categoryId !== null && !seen.has(categoryId)) {
@@ -247,7 +252,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       const category = categories.value.find(c => c.id === categoryId);
       if (!category) break;
 
-      category.unread = Math.max(0, category.unread + delta);
+      category.unread = Math.max(0, category.unread + actualDelta);
       categoryId = category.parent_id;
     }
   }
@@ -502,11 +507,11 @@ export const useFeedsStore = defineStore('feeds', () => {
         // Optimistically clear unread counters only for a full catchup. A time
         // window leaves newer articles unread, so wait for the server counters.
         const clearAll = mode === 'all';
+        const numericFeedId = Number(feedId);
 
         if (isCat) {
-          const catId = Number(feedId);
-          if (clearAll && Number.isFinite(catId)) {
-            const ids = categorySubtreeIds(catId);
+          if (clearAll && Number.isFinite(numericFeedId)) {
+            const ids = categorySubtreeIds(numericFeedId);
             const cleared = feeds.value
               .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
               .reduce((sum, feed) => sum + feed.unread, 0);
@@ -516,10 +521,10 @@ export const useFeedsStore = defineStore('feeds', () => {
             for (const category of categories.value) {
               if (ids.has(category.id)) category.unread = 0;
             }
-            if (cleared > 0) adjustCategoryAncestors(catId, -cleared);
+            if (cleared > 0) adjustCategoryAncestors(numericFeedId, -cleared);
           }
         } else if (clearAll) {
-          const feed = feeds.value.find(f => f.id === feedId);
+          const feed = feeds.value.find(f => f.id === numericFeedId);
           if (feed) updateFeedUnread(feed.id, -feed.unread);
         }
 

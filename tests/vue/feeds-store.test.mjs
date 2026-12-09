@@ -164,3 +164,37 @@ test('windowed category catchup leaves local counts for the server refresh', asy
   assert.deepEqual(store.feeds.value.map(feed => [feed.id, feed.unread]), [[5, 2], [6, 3]]);
   assert.deepEqual(store.categories.value.map(cat => [cat.id, cat.unread]), [[10, 2], [11, 3], [20, 5]]);
 });
+
+test('a repeated decrement at zero does not reduce category counters twice', () => {
+  const store = loadFeedsStore({});
+  store.feeds.value = [{ id: 5, title: 'Feed', cat_id: 10, unread: 2 }];
+  store.categories.value = [
+    { id: 10, title: 'Child', unread: 2, parent_id: 20 },
+    { id: 20, title: 'Parent', unread: 6, parent_id: null },
+  ];
+
+  store.updateFeedUnread(5, -2);
+  assert.deepEqual(
+    [store.feeds.value[0].unread, store.categories.value[0].unread, store.categories.value[1].unread],
+    [0, 0, 4]
+  );
+
+  store.updateFeedUnread(5, -2);
+  assert.deepEqual(
+    [store.feeds.value[0].unread, store.categories.value[0].unread, store.categories.value[1].unread],
+    [0, 0, 4],
+    'the clamped second decrement must not reduce the ancestor again'
+  );
+});
+
+test('catchupFeed accepts a string feed id', async () => {
+  const store = loadFeedsStore(catchupApi());
+  store.feeds.value = [{ id: 5, title: 'Feed', cat_id: 10, unread: 2 }];
+  store.categories.value = [{ id: 10, title: 'Child', unread: 2, parent_id: null }];
+
+  const ok = await store.catchupFeed('5', false, 'all');
+
+  assert.equal(ok, true);
+  assert.equal(store.feeds.value[0].unread, 0);
+  assert.equal(store.categories.value[0].unread, 0);
+});

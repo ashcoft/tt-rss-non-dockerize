@@ -509,7 +509,7 @@ const treeIsDrawer = computed(() => feedsStore.wideScreen && !feedsStore.combine
 
 /** Feeds in the selected category, including its subcategories. */
 const currentCategoryFeedCount = computed(() => {
-  if (!feedsStore.currentIsCat) return 0;
+  if (!feedsStore.currentIsCat || feedsStore.currentFeedId == null) return 0;
   const rootId = Number(feedsStore.currentFeedId);
   if (!Number.isFinite(rootId)) return 0;
 
