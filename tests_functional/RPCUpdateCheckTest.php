@@ -21,8 +21,12 @@ final class RPCUpdateCheckTest extends TestCase {
 	protected function tearDown(): void {
 		self::call('_clear_release_check_failed');
 
-		foreach (glob($this->cache_dir . '/version/*') ?: [] as $file) {
-			@unlink($file);
+		$files = glob($this->cache_dir . '/version/*');
+
+		if ($files !== false) {
+			foreach ($files as $file) {
+				@unlink($file);
+			}
 		}
 
 		@rmdir($this->cache_dir . '/version');

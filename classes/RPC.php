@@ -612,7 +612,7 @@ class RPC extends Handler_Protected {
                 $cache = new Cache_Local();
                 $cache->set_dir('version');
 
-                if ($cache->exists(self::RELEASE_FAILURE_CACHE))
+                if ($cache->exists(self::RELEASE_FAILURE_CACHE) === true)
                         $cache->remove(self::RELEASE_FAILURE_CACHE);
         }
 
@@ -639,7 +639,7 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($releases) === false) {
-                        if (self::_release_check_recently_failed($force))
+                        if (self::_release_check_recently_failed($force) === true)
                                 return [];
 
                         $fetch_started = time();
