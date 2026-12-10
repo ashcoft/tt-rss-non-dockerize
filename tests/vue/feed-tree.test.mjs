@@ -491,3 +491,27 @@ test('FeedTree hides a nested read category and its parent', async () => {
   assert.ok(!titles.includes('Child Category'), `read child category should be hidden, saw: ${titles}`);
   assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
 });
+
+test('FeedTree emits select-saved-search for a saved search row', async () => {
+  const selected = [];
+  const { items } = mountFeedTree({
+    feeds: [],
+    categories: [],
+    labels: [],
+    savedSearches: [
+      { id: 's1', name: 'CSS grid', query: 'css grid', feedId: null, isCat: false },
+    ],
+    onSelectSavedSearch: (search) => { selected.push(search); },
+  });
+
+  await nextTick();
+
+  const savedItem = items.find((i) => i.title === 'CSS grid');
+  assert.ok(savedItem, `expected a saved search row, saw: ${JSON.stringify(items.map(i => i.title))}`);
+  assert.equal(typeof savedItem.onClick, 'function');
+
+  savedItem.onClick();
+
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].id, 's1');
+});

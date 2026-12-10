@@ -43,11 +43,14 @@
           :sort-by-unread="feedsStore.feedsSortByUnread"
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
           :loading-feeds="feedsStore.loading"
+          :saved-searches="savedSearches"
           @select="handleFeedSelect"
           @feed-action="handleFeedAction"
           @reorder="handleFeedReorder"
           @move-feed="handleFeedMove"
           @category-action="handleCategoryAction"
+          @select-saved-search="runSavedSearch"
+          @delete-saved-search="deleteSavedSearch"
         />
       </aside>
       <div
@@ -273,6 +276,50 @@
             target="_blank"
             rel="noopener noreferrer"
           >Search syntax help</a>
+
+          <div v-if="savedSearches.length > 0" class="saved-searches">
+            <div class="saved-searches-title">Saved searches</div>
+            <v-list density="compact" class="saved-searches-list" max-height="200">
+              <v-list-item
+                v-for="search in savedSearches"
+                :key="search.id"
+                :title="search.name"
+                :subtitle="search.query"
+                @click="runSavedSearchFromDialog(search)"
+              >
+                <template #prepend>
+                  <v-icon size="18">mdi-magnify</v-icon>
+                </template>
+                <template #append>
+                  <v-btn
+                    icon="mdi-delete-outline"
+                    size="x-small"
+                    variant="text"
+                    title="Delete saved search"
+                    @click.stop="deleteSavedSearch(search.id)"
+                  />
+                </template>
+              </v-list-item>
+            </v-list>
+          </div>
+
+          <div class="saved-search-save">
+            <v-text-field
+              v-model="savedSearchName"
+              placeholder="Name (optional)"
+              density="compact"
+              hide-details
+            />
+            <v-btn
+              size="small"
+              variant="tonal"
+              prepend-icon="mdi-content-save-outline"
+              :disabled="!searchDraft.trim()"
+              @click="saveCurrentSearch"
+            >
+              Save this search
+            </v-btn>
+          </div>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -346,6 +393,14 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
+import { formatDocumentTitle } from './utils/documentTitle';
+import {
+  addSavedSearch,
+  readSavedSearches,
+  removeSavedSearch,
+  writeSavedSearches,
+  type SavedSearch,
+} from './utils/savedSearches';
 import { FEED_ALL, FEED_FRESH } from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
@@ -353,6 +408,16 @@ const headlinesStore = useHeadlinesStore();
 const authStore = useAuthStore();
 const labelsStore = useLabelsStore();
 const theme = useTheme();
+
+// Legacy App.updateTitle(): show the global unread count in the tab title.
+watch(
+  () => feedsStore.totalUnread,
+  (unread) => {
+    if (typeof document === 'undefined') return;
+    document.title = formatDocumentTitle(unread);
+  },
+  { immediate: true }
+);
 
 // UI State
 const sessionChecked = ref(false);
@@ -416,6 +481,9 @@ const generatedFeedOpen = ref(false);
 const generatedFeedId = ref(0);
 const generatedFeedIsCat = ref(false);
 const generatedFeedSearch = ref('');
+/** Saved searches (NewsBlur-style recurring queries shown in the feed tree). */
+const savedSearches = ref<SavedSearch[]>(readSavedSearches());
+const savedSearchName = ref('');
 
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
@@ -1032,6 +1100,52 @@ const runSearch = async (
   await headlinesStore.loadHeadlines(feedId ?? FEED_ALL, isCat);
 };
 
+/** Persist the saved-search list after an edit. */
+const persistSavedSearches = () => {
+  writeSavedSearches(savedSearches.value);
+};
+
+/** Save the query currently typed in the search dialog. */
+const saveCurrentSearch = () => {
+  const query = searchDraft.value.trim();
+  if (!query) return;
+
+  savedSearches.value = addSavedSearch(savedSearches.value, {
+    name: savedSearchName.value,
+    query,
+    language: searchLanguageDraft.value,
+    feedId: feedsStore.currentFeedId ?? FEED_ALL,
+    isCat: feedsStore.currentIsCat,
+  });
+  persistSavedSearches();
+  savedSearchName.value = '';
+  showMessage(`Saved search "${query}"`, 'success');
+};
+
+const deleteSavedSearch = (id: string) => {
+  savedSearches.value = removeSavedSearch(savedSearches.value, id);
+  persistSavedSearches();
+};
+
+/** Run a saved search against the feed or category it was saved with. */
+const runSavedSearch = async (search: SavedSearch) => {
+  const feedId = search.feedId ?? FEED_ALL;
+
+  sidebarOpen.value = false;
+  pendingAutoCatchup.clear();
+  feedsStore.selectFeed(feedId, search.isCat);
+  syncFeedHash(feedId, search.isCat);
+  runPluginHook(HOOKS.FEED_SET_ACTIVE, [feedId, search.isCat]);
+  await headlinesStore.search(search.query, feedId, search.isCat, search.language);
+  showMessage(`Searching for "${search.query}"`, 'info');
+};
+
+/** A saved search selected from the dialog closes it before running. */
+const runSavedSearchFromDialog = async (search: SavedSearch) => {
+  searchDialogOpen.value = false;
+  await runSavedSearch(search);
+};
+
 const handleHeadlineSelect = async (headline: Headline) => {
   // Keep the cursor on the clicked row so combined mode expands it.
   headlinesStore.setCursor(headline.id);
@@ -1320,6 +1434,7 @@ const toggleCursorRead = async () => {
 /** Open the legacy Search... dialog. */
 const openArticleSearch = () => {
   searchDraft.value = '';
+  savedSearchName.value = '';
   searchLanguageDraft.value = headlinesStore.searchLanguage;
   searchDialogOpen.value = true;
 };
@@ -2227,6 +2342,32 @@ body.flat.ttrss_index #main {
 
 .search-syntax-link:hover {
   text-decoration: underline;
+}
+
+.saved-searches {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
+}
+
+.saved-searches-title {
+  margin-bottom: 4px;
+  color: rgba(var(--v-theme-on-background), 0.7);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.saved-searches-list {
+  overflow-y: auto;
+}
+
+.saved-search-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .feed-search-counter {
