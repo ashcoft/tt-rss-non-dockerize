@@ -166,6 +166,8 @@ interface LegacyCounters {
   /** Total counters for starred/published/archived, before unread filtering. */
   feedsAux: Map<number, number>;
   categories: Map<number, number>;
+  /** Server-wide unread count, including archived articles. */
+  global: number;
   runtime: AdaptedRuntimeInfo | null;
 }
 
@@ -210,9 +212,14 @@ async function loadCounters(backend: LegacyBackend): Promise<LegacyCounters> {
   const feeds = new Map<number, number>();
   const feedsAux = new Map<number, number>();
   const categories = new Map<number, number>();
+  let global = 0;
 
   for (const entry of counters) {
     const record = expectObject(entry, 'RPC/getAllCounters.counter');
+    if (record.id === 'global-unread') {
+      global = asNumber(record.counter, 0);
+      continue;
+    }
     const id = asNumber(record.id, Number.NaN);
     if (!Number.isFinite(id)) continue;
     const unread = asNumber(record.counter, 0);
@@ -224,7 +231,7 @@ async function loadCounters(backend: LegacyBackend): Promise<LegacyCounters> {
     }
   }
 
-  return { feeds, feedsAux, categories, runtime: adaptRuntimeInfo(body['runtime-info']) };
+  return { feeds, feedsAux, categories, global, runtime: adaptRuntimeInfo(body['runtime-info']) };
 }
 
 export interface AdaptedRuntimeInfo {
@@ -280,6 +287,8 @@ export interface AdaptedCounters {
   specialAux: Record<number, number>;
   feeds: Record<number, number>;
   categories: Record<number, number>;
+  /** Server-wide unread count, including archived articles. */
+  global: number;
   /** Daemon/log health piggybacked on the counters poll. */
   runtime: AdaptedRuntimeInfo | null;
 }
@@ -293,6 +302,7 @@ export async function getCounters(backend: LegacyBackend): Promise<AdaptedCounte
     specialAux: specialAuxCounters(counters),
     feeds: Object.fromEntries(counters.feeds),
     categories: Object.fromEntries(counters.categories),
+    global: counters.global,
     runtime: counters.runtime,
   };
 }

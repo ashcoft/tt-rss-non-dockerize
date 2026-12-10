@@ -509,27 +509,30 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   /** Toggle af_readability full text for an article, caching the original. */
   async function toggleFullText(articleId: number): Promise<void> {
     const headline = headlines.value.find(h => h.id === articleId);
-    if (!headline) return;
+    // A refresh can drop the row while its article stays open in the pane.
+    const article = headline ?? (selectedArticle.value?.id === articleId ? selectedArticle.value : null);
+    if (!article) throw new Error('This article is no longer loaded; reload the feed and try again.');
 
-    if (isVideoOnlyArticle(headline)) {
+    if (isVideoOnlyArticle(article)) {
       throw new Error('This article is a video, so there is no readable text to fetch.');
     }
 
     const original = fullTextOriginal.get(articleId);
     if (original !== undefined) {
-      headline.content = original;
+      article.content = original;
       fullTextOriginal.delete(articleId);
     } else {
       const response = await api.getFullText(articleId);
       if (response.status !== 0 || !response.content) {
         throw new Error(response.error ?? 'af_readability did not return any content.');
       }
-      fullTextOriginal.set(articleId, headline.content);
-      headline.content = response.content;
+      fullTextOriginal.set(articleId, article.content);
+      article.content = response.content;
     }
 
+    if (headline) headline.content = article.content;
     if (selectedArticle.value?.id === articleId) {
-      selectedArticle.value.content = headline.content;
+      selectedArticle.value.content = article.content;
     }
   }
 

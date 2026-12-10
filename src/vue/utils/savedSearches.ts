@@ -27,6 +27,11 @@ export interface SavedSearchInput {
 
 export const SAVED_SEARCHES_STORAGE_KEY = 'ttrss.savedSearches';
 
+/** Namespace saved searches so accounts sharing a browser cannot see each other's. */
+export function savedSearchesStorageKey(userId: number | string): string {
+  return `${SAVED_SEARCHES_STORAGE_KEY}:${userId}`;
+}
+
 type ReadStorage = Pick<Storage, 'getItem'>;
 type WriteStorage = Pick<Storage, 'setItem'>;
 
@@ -55,11 +60,18 @@ function feedIdFrom(value: unknown): number | string | null {
 
 export function makeSavedSearchId(): string {
   const cryptoObject = (globalThis as { crypto?: Crypto }).crypto;
-  if (typeof cryptoObject?.randomUUID === 'function') {
-    return cryptoObject.randomUUID();
+
+  if (cryptoObject) {
+    if (typeof cryptoObject.randomUUID === 'function') {
+      return cryptoObject.randomUUID();
+    }
+
+    const bytes = new Uint32Array(1);
+    cryptoObject.getRandomValues(bytes);
+    return `search-${Date.now()}-${bytes[0].toString(36)}`;
   }
 
-  // Old browsers without crypto.randomUUID only need a unique, non-secret id.
+  // Only very old environments without Web Crypto reach the counter fallback.
   fallbackId += 1;
   return `search-${Date.now()}-${fallbackId}`;
 }
@@ -115,7 +127,11 @@ export function addSavedSearch(list: SavedSearch[], input: SavedSearchInput): Sa
   const language = input.language?.trim() || undefined;
 
   const existing = list.findIndex(
-    item => item.query === query && item.feedId === feedId && item.isCat === isCat
+    item =>
+      item.query === query &&
+      item.feedId === feedId &&
+      item.isCat === isCat &&
+      item.language === language
   );
 
   if (existing >= 0) {
@@ -141,22 +157,32 @@ export function removeSavedSearch(list: SavedSearch[], id: string): SavedSearch[
   return list.filter(item => item.id !== id);
 }
 
-export function readSavedSearches(storage: ReadStorage | null = browserStorage()): SavedSearch[] {
+export function readSavedSearches(
+  storage: ReadStorage | null = browserStorage(),
+  key: string = SAVED_SEARCHES_STORAGE_KEY
+): SavedSearch[] {
   if (!storage) return [];
 
   try {
-    return normalizeSavedSearches(JSON.parse(storage.getItem(SAVED_SEARCHES_STORAGE_KEY) ?? '[]'));
+    return normalizeSavedSearches(JSON.parse(storage.getItem(key) ?? '[]'));
   } catch {
     return [];
   }
 }
 
-export function writeSavedSearches(list: SavedSearch[], storage: WriteStorage | null = browserStorage()): void {
-  if (!storage) return;
+/** Persist the list; false means the browser refused the write. */
+export function writeSavedSearches(
+  list: SavedSearch[],
+  storage: WriteStorage | null = browserStorage(),
+  key: string = SAVED_SEARCHES_STORAGE_KEY
+): boolean {
+  if (!storage) return false;
 
   try {
-    storage.setItem(SAVED_SEARCHES_STORAGE_KEY, JSON.stringify(list));
+    storage.setItem(key, JSON.stringify(list));
+    return true;
   } catch {
     // A full or read-only storage should not break the search itself.
+    return false;
   }
 }

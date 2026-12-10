@@ -85,6 +85,10 @@ export const useFeedsStore = defineStore('feeds', () => {
   const availableThemes = ref<string[]>([]);
   /** Base URL of public.php, from init-params; used for feed icons. */
   const iconsUrl = ref('/public.php');
+  /** Signed-in account id, used to namespace per-user local data. */
+  const userId = ref(0);
+  /** Server's global unread count, including archived articles. */
+  const globalUnread = ref(0);
   /** Unread counters for the virtual ("special") feeds, keyed by feed id. */
   const specialCounters = ref<Record<number, number>>({});
   /** Total counts for starred/published/archived when nothing is unread. */
@@ -268,9 +272,9 @@ export const useFeedsStore = defineStore('feeds', () => {
 
       // The Dojo client fed plugin JS a flat list of counters before and after
       // applying them; plugins (favicon badges, for one) still expect that.
-      const globalUnread = feeds.value.reduce((total, feed) => total + (feed.unread ?? 0), 0);
+      globalUnread.value = response.content.global;
       const legacyCounters = [
-        { id: 'global-unread', kind: '', counter: globalUnread },
+        { id: 'global-unread', kind: '', counter: globalUnread.value },
         ...feeds.value.map((feed) => ({
           id: feed.id,
           kind: 'feed',
@@ -312,7 +316,7 @@ export const useFeedsStore = defineStore('feeds', () => {
 
       syncLegacyCounters(
         Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-        globalUnread,
+        globalUnread.value,
         specialCounters.value
       );
       runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
@@ -335,6 +339,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     currentIsCat.value = false;
     specialCounters.value = {};
     specialAuxCounters.value = {};
+    userId.value = 0;
+    globalUnread.value = 0;
     error.value = null;
   }
 
@@ -601,6 +607,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       if (response.status !== 0) return;
       const params = response.content;
 
+      userId.value = Number(params.user_id) || 0;
       // Plugins read the same init-params through App.getInitParam() and the
       // HOOK_PARAMS_LOADED hook.
       syncLegacyInitParams(params as Record<string, unknown>);
@@ -869,6 +876,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     currentTheme,
     availableThemes,
     iconsUrl,
+    userId,
+    globalUnread,
     specialCounters,
     specialAuxCounters,
     specialMeta,

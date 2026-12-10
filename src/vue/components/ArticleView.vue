@@ -48,19 +48,24 @@ const articlePluginButtons = computed(() =>
 // The reading pane owns the readability toggle (the plugin's own button is
 // filtered above so there is only one).
 const readabilityBusy = ref(false);
+/** Invalidates in-flight readability work when the article changes. */
+const readabilityRequest = ref(0);
+
 const toggleReadability = async () => {
+  const articleId = props.article.id;
+  const request = ++readabilityRequest.value;
   readabilityBusy.value = true;
+
   try {
-    await headlinesStore.toggleFullText(props.article.id);
+    await headlinesStore.toggleFullText(articleId);
   } catch (err) {
+    if (request !== readabilityRequest.value) return;
     pluginDialog.value = {
       title: 'Readability',
-      html:
-        `<p>${err instanceof Error ? err.message : 'Could not fetch the full article text.'}</p>` +
-        '<p>Enable the <code>af_readability</code> plugin to use this feature.</p>',
+      html: `<p>${err instanceof Error ? err.message : 'Could not fetch the full article text.'}</p>`,
     };
   } finally {
-    readabilityBusy.value = false;
+    if (request === readabilityRequest.value) readabilityBusy.value = false;
   }
 };
 
@@ -230,6 +235,8 @@ watch(
     noteDraft.value = props.article.note ?? '';
     tagDraft.value = [...(props.article.tags ?? [])];
     tagSuggestions.value = [];
+    readabilityRequest.value += 1;
+    readabilityBusy.value = false;
   }
 );
 

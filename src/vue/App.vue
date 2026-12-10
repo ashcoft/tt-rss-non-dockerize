@@ -398,6 +398,7 @@ import {
   addSavedSearch,
   readSavedSearches,
   removeSavedSearch,
+  savedSearchesStorageKey,
   writeSavedSearches,
   type SavedSearch,
 } from './utils/savedSearches';
@@ -411,7 +412,7 @@ const theme = useTheme();
 
 // Legacy App.updateTitle(): show the global unread count in the tab title.
 watch(
-  () => feedsStore.totalUnread,
+  () => feedsStore.globalUnread,
   (unread) => {
     if (typeof document === 'undefined') return;
     document.title = formatDocumentTitle(unread);
@@ -482,8 +483,27 @@ const generatedFeedId = ref(0);
 const generatedFeedIsCat = ref(false);
 const generatedFeedSearch = ref('');
 /** Saved searches (NewsBlur-style recurring queries shown in the feed tree). */
-const savedSearches = ref<SavedSearch[]>(readSavedSearches());
+const savedSearches = ref<SavedSearch[]>([]);
 const savedSearchName = ref('');
+/** Per-account storage key; empty until init-params report the account id. */
+const savedSearchKey = computed(() =>
+  feedsStore.userId > 0 ? savedSearchesStorageKey(feedsStore.userId) : ''
+);
+
+const loadSavedSearches = () => {
+  savedSearches.value = savedSearchKey.value
+    ? readSavedSearches(undefined, savedSearchKey.value)
+    : [];
+};
+
+watch(() => feedsStore.userId, loadSavedSearches, { immediate: true });
+
+/** Keep other tabs in step with saved-search edits. */
+const onSavedSearchStorage = (event: StorageEvent) => {
+  if (event.key && event.key === savedSearchKey.value) loadSavedSearches();
+};
+onMounted(() => window.addEventListener('storage', onSavedSearchStorage));
+onUnmounted(() => window.removeEventListener('storage', onSavedSearchStorage));
 
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
@@ -1100,9 +1120,17 @@ const runSearch = async (
   await headlinesStore.loadHeadlines(feedId ?? FEED_ALL, isCat);
 };
 
-/** Persist the saved-search list after an edit. */
-const persistSavedSearches = () => {
-  writeSavedSearches(savedSearches.value);
+/** Read the latest list so another tab's edits are not overwritten. */
+const latestSavedSearches = (): SavedSearch[] =>
+  savedSearchKey.value ? readSavedSearches(undefined, savedSearchKey.value) : [];
+
+/** Persist the merged list; false when the browser refused the write. */
+const persistSavedSearches = (next: SavedSearch[]): boolean => {
+  if (!savedSearchKey.value) return false;
+
+  const ok = writeSavedSearches(next, undefined, savedSearchKey.value);
+  if (ok) savedSearches.value = next;
+  return ok;
 };
 
 /** Save the query currently typed in the search dialog. */
@@ -1110,33 +1138,82 @@ const saveCurrentSearch = () => {
   const query = searchDraft.value.trim();
   if (!query) return;
 
-  savedSearches.value = addSavedSearch(savedSearches.value, {
+  const next = addSavedSearch(latestSavedSearches(), {
     name: savedSearchName.value,
     query,
     language: searchLanguageDraft.value,
     feedId: feedsStore.currentFeedId ?? FEED_ALL,
     isCat: feedsStore.currentIsCat,
   });
-  persistSavedSearches();
+
+  if (!persistSavedSearches(next)) {
+    showMessage('Could not save the search in this browser.', 'warning');
+    return;
+  }
+
   savedSearchName.value = '';
   showMessage(`Saved search "${query}"`, 'success');
 };
 
 const deleteSavedSearch = (id: string) => {
-  savedSearches.value = removeSavedSearch(savedSearches.value, id);
-  persistSavedSearches();
+  if (!persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+    showMessage('Could not update saved searches.', 'warning');
+  }
+};
+
+/** Fall back to All Articles when a saved feed/category/label no longer exists. */
+const resolveSavedSearchScope = (
+  search: SavedSearch
+): { feedId: number | string; isCat: boolean; changed: boolean } => {
+  const feedId = search.feedId ?? FEED_ALL;
+
+  if (typeof feedId === 'string') {
+    const labelId = feedId.startsWith('label-') ? Number(feedId.slice(6)) : Number.NaN;
+    const exists = Number.isFinite(labelId) && labelsStore.labels.some(label => label.id === labelId);
+    return exists
+      ? { feedId, isCat: false, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  if (search.isCat) {
+    const exists = feedsStore.categories.some(category => category.id === feedId);
+    return exists
+      ? { feedId, isCat: true, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  // Special feeds (negative ids and Archived's 0) always exist.
+  if (feedId <= 0) return { feedId, isCat: false, changed: false };
+
+  const exists = feedsStore.feeds.some(feed => feed.id === feedId);
+  return exists
+    ? { feedId, isCat: false, changed: false }
+    : { feedId: FEED_ALL, isCat: false, changed: true };
 };
 
 /** Run a saved search against the feed or category it was saved with. */
 const runSavedSearch = async (search: SavedSearch) => {
-  const feedId = search.feedId ?? FEED_ALL;
+  const scope = resolveSavedSearchScope(search);
+
+  if (scope.changed) {
+    const next = latestSavedSearches().map(item =>
+      item.id === search.id ? { ...item, feedId: scope.feedId, isCat: scope.isCat } : item
+    );
+    persistSavedSearches(next);
+    showMessage('The saved search scope no longer exists; searching all articles.', 'warning');
+  }
 
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
-  feedsStore.selectFeed(feedId, search.isCat);
-  syncFeedHash(feedId, search.isCat);
-  runPluginHook(HOOKS.FEED_SET_ACTIVE, [feedId, search.isCat]);
-  await headlinesStore.search(search.query, feedId, search.isCat, search.language);
+  feedsStore.selectFeed(scope.feedId, scope.isCat);
+  syncFeedHash(scope.feedId, scope.isCat);
+  runPluginHook(HOOKS.FEED_SET_ACTIVE, [scope.feedId, scope.isCat]);
+  await headlinesStore.search(search.query, scope.feedId, scope.isCat, search.language);
+  runPluginHook(HOOKS.FEED_LOADED, [feedsStore.currentFeed ?? { id: scope.feedId }, scope.isCat]);
+  await loadPluginButtons(
+    typeof scope.feedId === 'number' ? scope.feedId : Number(scope.feedId),
+    scope.isCat
+  );
   showMessage(`Searching for "${search.query}"`, 'info');
 };
 
