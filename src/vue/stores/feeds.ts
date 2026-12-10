@@ -87,6 +87,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   const iconsUrl = ref('/public.php');
   /** Signed-in account id, used to namespace per-user local data. */
   const userId = ref(0);
+  /** True after a successful feed-tree load, so callers can trust empty lists. */
+  const feedsLoaded = ref(false);
   /** Server's global unread count, including archived articles. */
   const globalUnread = ref(0);
   /** Unread counters for the virtual ("special") feeds, keyed by feed id. */
@@ -174,6 +176,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       if (response.status === 0) {
         feeds.value = response.content.feeds;
         categories.value = response.content.categories;
+        feedsLoaded.value = true;
         specialCounters.value = response.content.special ?? {};
         specialAuxCounters.value = response.content.specialAux ?? {};
         specialMeta.value = response.content.specialMeta;
@@ -340,6 +343,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     specialCounters.value = {};
     specialAuxCounters.value = {};
     userId.value = 0;
+    feedsLoaded.value = false;
     globalUnread.value = 0;
     error.value = null;
   }
@@ -877,6 +881,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     availableThemes,
     iconsUrl,
     userId,
+    feedsLoaded,
     globalUnread,
     specialCounters,
     specialAuxCounters,

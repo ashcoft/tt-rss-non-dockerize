@@ -1017,6 +1017,7 @@ const handleFeedAction = async (action: string, feedId: number) => {
     const ok = await feedsStore.removeFeed(feedId);
     if (ok) {
       await feedsStore.loadFeeds();
+      await feedsStore.refreshCounters();
       await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
     } else {
       showMessage(feedsStore.error ?? 'Failed to unsubscribe', 'error');
@@ -1172,11 +1173,19 @@ const resolveSavedSearchScope = (
   const feedId = search.feedId ?? FEED_ALL;
 
   if (typeof feedId === 'string') {
+    // An empty label list means "not loaded yet" just as often as "deleted".
+    if (!labelsStore.loaded) return { feedId, isCat: false, changed: false };
+
     const labelId = feedId.startsWith('label-') ? Number(feedId.slice(6)) : Number.NaN;
     const exists = Number.isFinite(labelId) && labelsStore.labels.some(label => label.id === labelId);
     return exists
       ? { feedId, isCat: false, changed: false }
       : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  // Do not rewrite a scope when the feed tree failed to load.
+  if (!feedsStore.feedsLoaded) {
+    return { feedId, isCat: search.isCat, changed: false };
   }
 
   if (search.isCat) {
