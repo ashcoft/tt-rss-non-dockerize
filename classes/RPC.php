@@ -608,9 +608,11 @@ class RPC extends Handler_Protected {
                         return false;
 
                 $marker = json_decode($raw, true);
-                $failed_at = is_array($marker) ? (int) ($marker['failed_at'] ?? 0) : 0;
 
-                return $failed_at > time() - self::RELEASE_RETRY_TTL;
+                if (is_array($marker) === false)
+                        return false;
+
+                return (int) ($marker['failed_at'] ?? 0) > time() - self::RELEASE_RETRY_TTL;
         }
 
         private static function _mark_release_check_failed(string $cache_file): void {
