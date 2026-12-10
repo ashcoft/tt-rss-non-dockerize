@@ -918,13 +918,31 @@ const loadUpdates = async (notify = false, force = false) => {
     updateNoticeDismissed.value = false;
 
     if (notify) {
-      if (info.changeset) {
-        showMessage(`New release ${info.changeset.id} is available`, 'info');
-      } else if (info.plugins.length > 0) {
-        showMessage(`${info.plugins.length} local plugin update(s) available`, 'info');
-      } else {
-        showMessage('You are running the latest release', 'success');
+      const messages: string[] = [];
+
+      // Cause-neutral: the flag is also set when GitHub answers with something
+      // unusable, not only when it cannot be reached.
+      if (info.check_failed) {
+        messages.push('Could not check for updates; the latest release could not be retrieved.');
       }
+
+      // Local plugin updates do not depend on GitHub, so they are still reported
+      // when the release check failed.
+      if (info.changeset) {
+        messages.push(`New release ${info.changeset.id} is available`);
+      } else if (info.plugins.length > 0) {
+        messages.push(`${info.plugins.length} local plugin update(s) available`);
+      }
+
+      if (messages.length === 0) {
+        messages.push('You are running the latest release');
+      }
+
+      let color: 'success' | 'error' | 'info' | 'warning' = 'success';
+      if (info.check_failed) color = 'warning';
+      else if (info.changeset || info.plugins.length > 0) color = 'info';
+
+      showMessage(messages.join(' '), color);
     }
   } else if (notify) {
     showMessage(response.error ?? 'Could not check for updates', 'error');

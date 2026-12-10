@@ -971,6 +971,7 @@ class ApiClient {
       changeset: null,
       plugins: [],
       checked_at: 0,
+      check_failed: false,
     });
   }
 

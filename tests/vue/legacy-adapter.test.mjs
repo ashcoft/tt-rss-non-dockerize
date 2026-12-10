@@ -1962,8 +1962,29 @@ test('checkForUpdates maps the current version, release and plugin names', async
   assert.equal(info.changeset?.id, '1.6.6');
   assert.deepEqual(info.plugins, ['af_readability']);
   assert.equal(info.checked_at, 1795517700);
+  assert.equal(info.check_failed, false);
   assert.ok(calls[0].body.includes('method=checkforupdates'));
   assert.ok(!calls[0].body.includes('force=1'));
+});
+
+test('checkForUpdates reports a failed GitHub check', async () => {
+  installGlobals();
+  const payload = {
+    current_version: '1.6.5',
+    latest_release: null,
+    releases: [],
+    plugins: [],
+    checked_at: 1795517700,
+    check_failed: true,
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const info = await endpoints.checkForUpdates(backend);
+
+  assert.equal(info.check_failed, true);
+  assert.equal(info.latest_release, null);
 });
 
 test('checkForUpdates falls back to the latest release when the release list is empty', async () => {
