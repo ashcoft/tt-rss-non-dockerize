@@ -13,6 +13,7 @@ class RPC extends Handler_Protected {
 	 */
 	private const RELEASE_FAILURE_LATEST = 'release_check_failed_latest.json';
 	private const RELEASE_FAILURE_RELEASES = 'release_check_failed_releases.json';
+	private const LATEST_RELEASE_CACHE = 'latest_release_stable.json';
 
 	/*function csrf_ignore(string $method): bool {
 		$csrf_ignored = array("completelabels");
@@ -344,12 +345,20 @@ class RPC extends Handler_Protected {
                         // invisible until the TTL expires.
                         $force = !empty($_REQUEST['force']);
 
-                        $release = self::_get_latest_release($force);
+                        $fetched_release = self::_get_latest_release($force);
                         $releases = self::_get_stable_releases($force);
 
                         // A null latest release means GitHub was unreachable or
                         // answered with an error, not that the install is current.
-                        $rv['check_failed'] = $release === null;
+                        $rv['check_failed'] = $fetched_release === null;
+
+                        // "Check again" bypasses the cache, so a failure there would
+                        // otherwise blank the panel. Keep showing the last release we
+                        // stored; check_failed still reports that the check failed.
+                        $release = $fetched_release;
+
+                        if ($release === null && $force === true)
+                                $release = self::_cached_latest_release();
 
                         if ($release !== null) {
                                 $rv['latest_release'] = $release;
@@ -694,7 +703,7 @@ class RPC extends Handler_Protected {
          * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
          */
         private static function _get_latest_release(bool $force = false): ?array {
-                $cache_file = 'latest_release_stable.json';
+                $cache_file = self::LATEST_RELEASE_CACHE;
 
                 $cache = new Cache_Local();
                 $cache->set_dir('version');
@@ -722,6 +731,29 @@ class RPC extends Handler_Protected {
                 }
 
                 return is_array($release) ? $release : null;
+        }
+
+        /**
+         * The last stored latest-release payload, whatever its age. Used to keep
+         * the version panel populated when a forced re-check fails.
+         *
+         * @return array{tag_name: string, html_url: string, published_at: string, body: string}|null
+         */
+        private static function _cached_latest_release(): ?array {
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                $cached = $cache->get(self::LATEST_RELEASE_CACHE);
+
+                if ($cached === null)
+                        return null;
+
+                $release = json_decode($cached, true);
+
+                if (is_array($release) === false)
+                        return null;
+
+                return $release;
         }
 
         /**
@@ -790,28 +822,36 @@ class RPC extends Handler_Protected {
                         ]);
 
                         if ($content === false) {
-                                self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
-
                                 Logger::log_error(E_USER_NOTICE,
                                         'Failed to fetch stable releases (page ' . $page . '): ' . UrlHelper::$fetch_last_error,
                                         __FILE__, __LINE__, 'RPC');
 
-                                return $normalized === []
-                                        ? null
-                                        : ['releases' => $normalized, 'complete' => false];
+                                if ($normalized === []) {
+                                        self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
+
+                                        return null;
+                                }
+
+                                // GitHub answered for the earlier pages, so this is
+                                // not an unreachable host: let the next check retry
+                                // instead of leaving the changelog empty for the
+                                // whole cooldown.
+                                return ['releases' => $normalized, 'complete' => false];
                         }
 
                         $releases = json_decode($content, true);
 
                         if (is_array($releases) === false) {
-                                self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
-
                                 Logger::log_error(E_USER_NOTICE,
                                         'Invalid stable release response (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
 
-                                return $normalized === []
-                                        ? null
-                                        : ['releases' => $normalized, 'complete' => false];
+                                if ($normalized === []) {
+                                        self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
+
+                                        return null;
+                                }
+
+                                return ['releases' => $normalized, 'complete' => false];
                         }
 
                         foreach ($releases as $release) {
