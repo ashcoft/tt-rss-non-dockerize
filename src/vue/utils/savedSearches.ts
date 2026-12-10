@@ -30,6 +30,8 @@ export const SAVED_SEARCHES_STORAGE_KEY = 'ttrss.savedSearches';
 type ReadStorage = Pick<Storage, 'getItem'>;
 type WriteStorage = Pick<Storage, 'setItem'>;
 
+let fallbackId = 0;
+
 function browserStorage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
@@ -39,12 +41,46 @@ function browserStorage(): Storage | null {
   }
 }
 
+/** Trimmed string, or undefined for empty/non-string values. */
+function text(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
+function feedIdFrom(value: unknown): number | string | null {
+  return typeof value === 'number' || typeof value === 'string' ? value : null;
+}
+
 export function makeSavedSearchId(): string {
-  const cryptoObject = globalThis.crypto;
-  if (cryptoObject && typeof cryptoObject.randomUUID === 'function') {
+  const cryptoObject = (globalThis as { crypto?: Crypto }).crypto;
+  if (typeof cryptoObject?.randomUUID === 'function') {
     return cryptoObject.randomUUID();
   }
-  return `search-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  // Old browsers without crypto.randomUUID only need a unique, non-secret id.
+  fallbackId += 1;
+  return `search-${Date.now()}-${fallbackId}`;
+}
+
+function normalizeSavedSearch(item: unknown): SavedSearch | null {
+  if (typeof item !== 'object' || item === null) return null;
+
+  const record = item as Record<string, unknown>;
+  const query = text(record.query);
+  if (!query) return null;
+
+  const language = text(record.language);
+
+  return {
+    id: text(record.id) ?? makeSavedSearchId(),
+    name: text(record.name) ?? query,
+    query,
+    ...(language ? { language } : {}),
+    feedId: feedIdFrom(record.feedId),
+    isCat: record.isCat === true,
+  };
 }
 
 /** Drop malformed entries and duplicate ids from parsed storage. */
@@ -55,32 +91,11 @@ export function normalizeSavedSearches(raw: unknown): SavedSearch[] {
   const result: SavedSearch[] = [];
 
   for (const item of raw) {
-    if (typeof item !== 'object' || item === null) continue;
+    const search = normalizeSavedSearch(item);
+    if (!search || seen.has(search.id)) continue;
 
-    const record = item as Record<string, unknown>;
-    const query = typeof record.query === 'string' ? record.query.trim() : '';
-    if (!query) continue;
-
-    const id = typeof record.id === 'string' && record.id.trim() ? record.id.trim() : makeSavedSearchId();
-    if (seen.has(id)) continue;
-    seen.add(id);
-
-    const name = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : query;
-    const language = typeof record.language === 'string' && record.language.trim()
-      ? record.language.trim()
-      : undefined;
-    const rawFeedId = record.feedId;
-    const feedId =
-      typeof rawFeedId === 'number' || typeof rawFeedId === 'string' ? rawFeedId : null;
-
-    result.push({
-      id,
-      name,
-      query,
-      ...(language ? { language } : {}),
-      feedId,
-      isCat: record.isCat === true,
-    });
+    seen.add(search.id);
+    result.push(search);
   }
 
   return result;
@@ -104,9 +119,9 @@ export function addSavedSearch(list: SavedSearch[], input: SavedSearchInput): Sa
   );
 
   if (existing >= 0) {
-    const updated = [...list];
-    updated[existing] = { ...updated[existing], name, language };
-    return updated;
+    return list.map((item, index) =>
+      index === existing ? { ...item, name, language } : item
+    );
   }
 
   return [
