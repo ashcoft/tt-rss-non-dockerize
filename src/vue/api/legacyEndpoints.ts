@@ -2517,6 +2517,8 @@ export interface UpdateInfo {
   plugins: string[];
   /** Unix time of this check. */
   checked_at: number;
+  /** True when GitHub could not be reached, so the result is unknown. */
+  check_failed: boolean;
 }
 
 /** Check for a newer core release and updated local plugins (admins only). */
@@ -2579,6 +2581,7 @@ export async function checkForUpdates(backend: LegacyBackend, force = false): Pr
     changeset,
     plugins,
     checked_at: asNumber(body.checked_at),
+    check_failed: asBoolean(body.check_failed),
   };
 }
 

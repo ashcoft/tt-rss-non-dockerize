@@ -115,6 +115,17 @@
     </v-alert>
 
     <v-alert
+      v-else-if="checked && info?.check_failed"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      Could not check for updates. The release shown above is the last one retrieved, so a newer
+      release may have appeared since.
+    </v-alert>
+
+    <v-alert
       v-else-if="checked && info?.latest_release"
       type="success"
       variant="tonal"
