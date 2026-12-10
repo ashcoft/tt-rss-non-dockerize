@@ -6,7 +6,13 @@ class RPC extends Handler_Protected {
 	private const RELEASE_CHECK_TTL = 3600;
 	/** Retry a failed GitHub check after 15 minutes instead of every poll. */
 	private const RELEASE_RETRY_TTL = 900;
-	private const RELEASE_FAILURE_CACHE = 'release_check_failed.json';
+	/**
+	 * One cooldown marker per endpoint. A failing list endpoint must not suppress
+	 * the latest-release fetch, and a success on one endpoint must not clear the
+	 * other's cooldown.
+	 */
+	private const RELEASE_FAILURE_LATEST = 'release_check_failed_latest.json';
+	private const RELEASE_FAILURE_RELEASES = 'release_check_failed_releases.json';
 
 	/*function csrf_ignore(string $method): bool {
 		$csrf_ignored = array("completelabels");
@@ -588,32 +594,43 @@ class RPC extends Handler_Protected {
 		return null;
 	}
 
-        /** Whether a recent GitHub failure should skip this non-forced check. */
-        private static function _release_check_recently_failed(bool $force): bool {
+        /** Whether a recent GitHub failure for this endpoint should skip a non-forced check. */
+        private static function _release_check_recently_failed(bool $force, string $cache_file): bool {
                 if ($force === true)
                         return false;
 
                 $cache = new Cache_Local();
                 $cache->set_dir('version');
 
-                $mtime = $cache->get_mtime(self::RELEASE_FAILURE_CACHE);
+                $raw = $cache->get($cache_file);
 
-                return $mtime !== false && $mtime > time() - self::RELEASE_RETRY_TTL;
+                if ($raw === null)
+                        return false;
+
+                $marker = json_decode($raw, true);
+                $failed_at = is_array($marker) ? (int) ($marker['failed_at'] ?? 0) : 0;
+
+                return $failed_at > time() - self::RELEASE_RETRY_TTL;
         }
 
-        private static function _mark_release_check_failed(): void {
+        private static function _mark_release_check_failed(string $cache_file): void {
                 $cache = new Cache_Local();
                 $cache->set_dir('version');
 
-                $cache->put(self::RELEASE_FAILURE_CACHE, json_encode(['failed_at' => time()]));
+                $cache->put($cache_file, json_encode(['failed_at' => time()]));
         }
 
-        private static function _clear_release_check_failed(): void {
+        /**
+         * End the cooldown by writing a zero timestamp. Removing the file instead
+         * would race with a concurrent request and make unlink() emit a warning,
+         * which is the noise this change exists to avoid.
+         */
+        private static function _clear_release_check_failed(string $cache_file): void {
                 $cache = new Cache_Local();
                 $cache->set_dir('version');
 
-                if ($cache->exists(self::RELEASE_FAILURE_CACHE) === true)
-                        $cache->remove(self::RELEASE_FAILURE_CACHE);
+                if ($cache->exists($cache_file) === true)
+                        $cache->put($cache_file, json_encode(['failed_at' => 0]));
         }
 
 	/**
@@ -639,7 +656,7 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($releases) === false) {
-                        if (self::_release_check_recently_failed($force) === true)
+                        if (self::_release_check_recently_failed($force, self::RELEASE_FAILURE_RELEASES) === true)
                                 return [];
 
                         $fetch_started = time();
@@ -651,7 +668,7 @@ class RPC extends Handler_Protected {
                         $releases = $fetched['releases'];
 
                         if ($fetched['complete'] === true) {
-                                self::_clear_release_check_failed();
+                                self::_clear_release_check_failed(self::RELEASE_FAILURE_RELEASES);
 
                                 // Cache only complete snapshots, and never let a slower
                                 // request overwrite a newer entry written while it ran.
@@ -691,14 +708,14 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($release) === false) {
-                        if (self::_release_check_recently_failed($force) === true)
+                        if (self::_release_check_recently_failed($force, self::RELEASE_FAILURE_LATEST) === true)
                                 return null;
 
                         $release = self::_fetch_latest_stable_release();
 
                         if (is_array($release) === true) {
                                 $cache->put($cache_file, json_encode($release));
-                                self::_clear_release_check_failed();
+                                self::_clear_release_check_failed(self::RELEASE_FAILURE_LATEST);
                         }
                 }
 
@@ -717,7 +734,7 @@ class RPC extends Handler_Protected {
                 ]);
 
                 if ($content === false) {
-                        self::_mark_release_check_failed();
+                        self::_mark_release_check_failed(self::RELEASE_FAILURE_LATEST);
 
                         // A blocked or offline GitHub is routine for self-hosted
                         // installs; a notice is enough and the retry cache keeps
@@ -731,7 +748,7 @@ class RPC extends Handler_Protected {
                 $release = json_decode($content, true);
 
                 if (is_array($release) === false) {
-                        self::_mark_release_check_failed();
+                        self::_mark_release_check_failed(self::RELEASE_FAILURE_LATEST);
 
                         Logger::log_error(E_USER_NOTICE,
                                 'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
@@ -741,7 +758,7 @@ class RPC extends Handler_Protected {
                 $normalized = self::_normalize_release($release);
 
                 if ($normalized === null) {
-                        self::_mark_release_check_failed();
+                        self::_mark_release_check_failed(self::RELEASE_FAILURE_LATEST);
 
                         Logger::log_error(E_USER_NOTICE,
                                 'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
@@ -771,7 +788,7 @@ class RPC extends Handler_Protected {
                         ]);
 
                         if ($content === false) {
-                                self::_mark_release_check_failed();
+                                self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
 
                                 Logger::log_error(E_USER_NOTICE,
                                         'Failed to fetch stable releases (page ' . $page . '): ' . UrlHelper::$fetch_last_error,
@@ -785,7 +802,7 @@ class RPC extends Handler_Protected {
                         $releases = json_decode($content, true);
 
                         if (is_array($releases) === false) {
-                                self::_mark_release_check_failed();
+                                self::_mark_release_check_failed(self::RELEASE_FAILURE_RELEASES);
 
                                 Logger::log_error(E_USER_NOTICE,
                                         'Invalid stable release response (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
