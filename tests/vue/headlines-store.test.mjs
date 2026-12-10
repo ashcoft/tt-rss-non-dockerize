@@ -374,3 +374,14 @@ test('toggleFullText reports an article that is no longer loaded', async () => {
 
   await assert.rejects(store.toggleFullText(99), /no longer loaded/);
 });
+
+test('toggleFullText ignores a second request while the first is in flight', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [{ ...headline(5), content: 'readable text' }];
+
+  const first = store.toggleFullText(5);
+  const second = store.toggleFullText(5);
+
+  await assert.rejects(first, /network down/);
+  await second;
+});

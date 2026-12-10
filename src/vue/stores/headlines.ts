@@ -159,6 +159,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const selectedHeadlineIds = ref<Set<number>>(new Set());
   /** Original content saved while af_readability full text is shown. */
   const fullTextOriginal = new Map<number, string>();
+  /** Articles with a readability request in flight, to avoid double fetches. */
+  const fullTextPending = new Set<number>();
 
   // Getters
   const unreadCount = computed(() => {
@@ -508,6 +510,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   /** Toggle af_readability full text for an article, caching the original. */
   async function toggleFullText(articleId: number): Promise<void> {
+    if (fullTextPending.has(articleId)) return;
+
     const headline = headlines.value.find(h => h.id === articleId);
     // A refresh can drop the row while its article stays open in the pane.
     const article = headline ?? (selectedArticle.value?.id === articleId ? selectedArticle.value : null);
@@ -522,12 +526,17 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       article.content = original;
       fullTextOriginal.delete(articleId);
     } else {
-      const response = await api.getFullText(articleId);
-      if (response.status !== 0 || !response.content) {
-        throw new Error(response.error ?? 'af_readability did not return any content.');
+      fullTextPending.add(articleId);
+      try {
+        const response = await api.getFullText(articleId);
+        if (response.status !== 0 || !response.content) {
+          throw new Error(response.error ?? 'af_readability did not return any content.');
+        }
+        fullTextOriginal.set(articleId, article.content);
+        article.content = response.content;
+      } finally {
+        fullTextPending.delete(articleId);
       }
-      fullTextOriginal.set(articleId, article.content);
-      article.content = response.content;
     }
 
     if (headline) headline.content = article.content;

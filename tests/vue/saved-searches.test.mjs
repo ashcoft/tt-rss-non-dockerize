@@ -5,6 +5,8 @@ import { loadTsModule } from './helpers/load-ts-module.mjs';
 
 const {
   SAVED_SEARCHES_STORAGE_KEY,
+  LABEL_BASE_INDEX,
+  labelIdFromFeedId,
   savedSearchesStorageKey,
   normalizeSavedSearches,
   addSavedSearch,
@@ -56,6 +58,13 @@ test('savedSearchesStorageKey namespaces the list by account', () => {
     `${SAVED_SEARCHES_STORAGE_KEY}:42`
   );
   assert.notEqual(savedSearchesStorageKey(42), savedSearchesStorageKey(43));
+});
+
+test('labelIdFromFeedId reverses the synthetic label feed id', () => {
+  assert.equal(labelIdFromFeedId(LABEL_BASE_INDEX - 1 - 12), 12);
+  assert.equal(labelIdFromFeedId(LABEL_BASE_INDEX - 1 - 0), 0);
+  assert.equal(labelIdFromFeedId(-4), null, 'special feeds are not labels');
+  assert.equal(labelIdFromFeedId(7), null, 'regular feeds are not labels');
 });
 
 test('addSavedSearch defaults the name to the query and prepends', () => {

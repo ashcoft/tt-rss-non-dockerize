@@ -396,13 +396,22 @@ import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavi
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
+  LABEL_BASE_INDEX,
+  labelIdFromFeedId,
   readSavedSearches,
   removeSavedSearch,
   savedSearchesStorageKey,
   writeSavedSearches,
   type SavedSearch,
 } from './utils/savedSearches';
-import { FEED_ALL, FEED_FRESH } from './api/legacyEndpoints';
+import {
+  FEED_ALL,
+  FEED_ARCHIVED,
+  FEED_FRESH,
+  FEED_PUBLISHED,
+  FEED_RECENTLY_READ,
+  FEED_STARRED,
+} from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
 const headlinesStore = useHeadlinesStore();
@@ -1166,22 +1175,46 @@ const deleteSavedSearch = (id: string) => {
   }
 };
 
+const SPECIAL_FEED_IDS = new Set([
+  FEED_ALL,
+  FEED_FRESH,
+  FEED_STARRED,
+  FEED_PUBLISHED,
+  FEED_ARCHIVED,
+  FEED_RECENTLY_READ,
+]);
+
+const labelExists = (labelId: number): boolean =>
+  Number.isFinite(labelId) && labelsStore.labels.some(label => label.id === labelId);
+
 /** Fall back to All Articles when a saved feed/category/label no longer exists. */
 const resolveSavedSearchScope = (
   search: SavedSearch
 ): { feedId: number | string; isCat: boolean; changed: boolean } => {
   const feedId = search.feedId ?? FEED_ALL;
 
+  // Older callers may keep the string form; the tree stores labels as the
+  // synthetic id LABEL_BASE_INDEX - 1 - labelId.
   if (typeof feedId === 'string') {
-    // An empty label list means "not loaded yet" just as often as "deleted".
     if (!labelsStore.loaded) return { feedId, isCat: false, changed: false };
 
     const labelId = feedId.startsWith('label-') ? Number(feedId.slice(6)) : Number.NaN;
-    const exists = Number.isFinite(labelId) && labelsStore.labels.some(label => label.id === labelId);
-    return exists
+    return labelExists(labelId)
       ? { feedId, isCat: false, changed: false }
       : { feedId: FEED_ALL, isCat: false, changed: true };
   }
+
+  if (feedId < LABEL_BASE_INDEX) {
+    if (!labelsStore.loaded) return { feedId, isCat: false, changed: false };
+
+    const labelId = labelIdFromFeedId(feedId);
+    return labelId !== null && labelExists(labelId)
+      ? { feedId, isCat: false, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  // Special feeds always exist; they do not depend on the feed tree.
+  if (SPECIAL_FEED_IDS.has(feedId)) return { feedId, isCat: false, changed: false };
 
   // Do not rewrite a scope when the feed tree failed to load.
   if (!feedsStore.feedsLoaded) {
@@ -1194,9 +1227,6 @@ const resolveSavedSearchScope = (
       ? { feedId, isCat: true, changed: false }
       : { feedId: FEED_ALL, isCat: false, changed: true };
   }
-
-  // Special feeds (negative ids and Archived's 0) always exist.
-  if (feedId <= 0) return { feedId, isCat: false, changed: false };
 
   const exists = feedsStore.feeds.some(feed => feed.id === feedId);
   return exists

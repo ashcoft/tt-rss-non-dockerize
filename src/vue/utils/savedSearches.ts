@@ -27,6 +27,14 @@ export interface SavedSearchInput {
 
 export const SAVED_SEARCHES_STORAGE_KEY = 'ttrss.savedSearches';
 
+/** Matches LABEL_BASE_INDEX in include/functions.php. */
+export const LABEL_BASE_INDEX = -1024;
+
+/** Reverse the synthetic feed id the feed tree uses for a label. */
+export function labelIdFromFeedId(feedId: number): number | null {
+  return feedId < LABEL_BASE_INDEX ? LABEL_BASE_INDEX - 1 - feedId : null;
+}
+
 /** Namespace saved searches so accounts sharing a browser cannot see each other's. */
 export function savedSearchesStorageKey(userId: number | string): string {
   return `${SAVED_SEARCHES_STORAGE_KEY}:${userId}`;
