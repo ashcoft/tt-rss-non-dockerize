@@ -691,7 +691,7 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($release) === false) {
-                        if (self::_release_check_recently_failed($force))
+                        if (self::_release_check_recently_failed($force) === true)
                                 return null;
 
                         $release = self::_fetch_latest_stable_release();
