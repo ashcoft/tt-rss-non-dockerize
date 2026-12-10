@@ -502,8 +502,12 @@ watch(() => feedsStore.userId, loadSavedSearches, { immediate: true });
 const onSavedSearchStorage = (event: StorageEvent) => {
   if (event.key && event.key === savedSearchKey.value) loadSavedSearches();
 };
-onMounted(() => window.addEventListener('storage', onSavedSearchStorage));
-onUnmounted(() => window.removeEventListener('storage', onSavedSearchStorage));
+onMounted(() => {
+  window.addEventListener('storage', onSavedSearchStorage);
+});
+onUnmounted(() => {
+  window.removeEventListener('storage', onSavedSearchStorage);
+});
 
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
