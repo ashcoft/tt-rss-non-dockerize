@@ -1,6 +1,6 @@
 {
   "name": "tt-rss-feedly-theme",
-  "version": "4.1.0",
+  "version": "4.7.9",
   "description": "Feedly theme for Tiny Tiny RSS",
   "main": "feedly.css",
   "repository": {
