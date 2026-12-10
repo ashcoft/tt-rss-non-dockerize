@@ -2379,6 +2379,29 @@ body.flat.ttrss_index #main {
   padding-left: 0;
 }
 
+/* Between 768px and 992px the Feedly theme turns #main into a scroll-snap
+   carousel and pins #content-wrap to the viewport width. That layout belongs to
+   the legacy shell, where #feeds-holder and #content-wrap are absolutely
+   positioned siblings; in the Vue shell they are flex items, so the pinned width
+   only makes #main scroll sideways and re-snap whenever the drawer opens.
+
+   The shell owns its responsive layout at every width, so these are dropped
+   unconditionally rather than in a matching media query: nothing outside that
+   band depends on the theme's overflow, snap or width rules.
+
+   The 4.7.9 theme also narrowed the carousel to that band, which took the
+   phone-width `margin-left: 0` reset with it; without it the theme's own -5px
+   margin shifts the flex column left of the viewport. */
+body.ttrss_index #main {
+  overflow-x: visible;
+  scroll-snap-type: none;
+}
+
+#main #content-wrap {
+  width: auto !important;
+  margin-left: 0 !important;
+}
+
 .article-panel:focus {
   outline: none;
 }

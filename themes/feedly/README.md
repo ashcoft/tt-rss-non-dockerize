@@ -1,7 +1,8 @@
 # Feedly theme for Tiny Tiny RSS
 
-[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-blue)](https://github.com/ashcoft/tt-rss-feedly-theme/releases)
-[![Download](https://img.shields.io/badge/Download-ZIP-orange)](https://github.com/ashcoft/tt-rss-feedly-theme/archive/refs/heads/dist.zip)
+[![Release v4.7.9](https://img.shields.io/badge/Release-v4.7.9-blue)](https://github.com/ashcoft/tt-rss-feedly-theme/releases)
+[![Download ZIP](https://img.shields.io/badge/Download-ZIP-orange)](https://github.com/ashcoft/tt-rss-feedly-theme/releases/download/v4.7.9/feedly-theme-4.7.9.zip)
+[![Download TAR.GZ](https://img.shields.io/badge/Download-TAR.GZ-green)](https://github.com/ashcoft/tt-rss-feedly-theme/releases/download/v4.7.9/feedly-theme-4.7.9.tar.gz)
 
 This is a theme for the popular self-hosted RSS reader [Tiny Tiny RSS](https://tt-rss.org) that provides a Feedly-inspired interface. Enjoy a clean, minimalist design that makes it easy to quickly scan and read your feeds.
 
@@ -9,7 +10,7 @@ For the best experience, please use a current browser.
 
 ## Quick Start
 
-1. [Download the theme](https://github.com/ashcoft/tt-rss-feedly-theme/archive/refs/heads/dist.zip) or clone the [_dist_ branch](https://github.com/ashcoft/tt-rss-feedly-theme/tree/dist)
+1. [Download the latest release](https://github.com/ashcoft/tt-rss-feedly-theme/releases/latest) (ZIP or TAR.GZ)
 2. Unzip and copy the extracted files to `[tt-rss-root]/themes.local`
    - `feedly*.css` and the `feedly` directory are needed to get all theme variants
    - `local-overrides.js` is optional, it provides polyfills for Safari and prepares utility views for mobile-friendly styling
