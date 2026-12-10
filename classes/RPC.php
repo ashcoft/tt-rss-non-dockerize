@@ -913,6 +913,7 @@ class RPC extends Handler_Protected {
 		$user = ORM::for_table('ttrss_users')->find_one($_SESSION['uid']);
 
 		$params["access_level"] = (int) ($_SESSION['access_level'] ?? 0);
+		$params["user_id"] = (int) $_SESSION['uid'];
 		$params["is_admin"] = $params["access_level"] >= UserHelper::ACCESS_LEVEL_ADMIN;
 		$params["email"] = $user ? (string) $user->email : '';
 		$params["full_name"] = $user ? (string) $user->full_name : '';

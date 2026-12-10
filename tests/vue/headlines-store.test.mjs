@@ -341,3 +341,47 @@ test('loadMore stops paging after a request failure', async () => {
   assert.equal(store.hasMore.value, false);
 });
 
+
+test('toggleFullText still sees an article retained after its row was refreshed away', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [];
+  store.selectedArticle.value = {
+    id: 5,
+    content: '',
+    link: 'https://www.youtube.com/watch?v=abcdefghijk',
+    enclosures: [{
+      content_url: 'https://www.youtube.com/watch?v=abcdefghijk',
+      content_type: 'video/youtube',
+      title: '',
+      duration: '',
+      width: 0,
+      height: 0,
+      youtube_id: 'abcdefghijk',
+    }],
+  };
+
+  await assert.rejects(
+    store.toggleFullText(5),
+    /video/,
+    'the retained article must reach the video check instead of returning silently'
+  );
+});
+
+test('toggleFullText reports an article that is no longer loaded', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [];
+  store.selectedArticle.value = null;
+
+  await assert.rejects(store.toggleFullText(99), /no longer loaded/);
+});
+
+test('toggleFullText ignores a second request while the first is in flight', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [{ ...headline(5), content: 'readable text' }];
+
+  const first = store.toggleFullText(5);
+  const second = store.toggleFullText(5);
+
+  await assert.rejects(first, /network down/);
+  await second;
+});

@@ -43,11 +43,14 @@
           :sort-by-unread="feedsStore.feedsSortByUnread"
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
           :loading-feeds="feedsStore.loading"
+          :saved-searches="savedSearches"
           @select="handleFeedSelect"
           @feed-action="handleFeedAction"
           @reorder="handleFeedReorder"
           @move-feed="handleFeedMove"
           @category-action="handleCategoryAction"
+          @select-saved-search="runSavedSearch"
+          @delete-saved-search="deleteSavedSearch"
         />
       </aside>
       <div
@@ -273,6 +276,50 @@
             target="_blank"
             rel="noopener noreferrer"
           >Search syntax help</a>
+
+          <div v-if="savedSearches.length > 0" class="saved-searches">
+            <div class="saved-searches-title">Saved searches</div>
+            <v-list density="compact" class="saved-searches-list" max-height="200">
+              <v-list-item
+                v-for="search in savedSearches"
+                :key="search.id"
+                :title="search.name"
+                :subtitle="search.query"
+                @click="runSavedSearchFromDialog(search)"
+              >
+                <template #prepend>
+                  <v-icon size="18">mdi-magnify</v-icon>
+                </template>
+                <template #append>
+                  <v-btn
+                    icon="mdi-delete-outline"
+                    size="x-small"
+                    variant="text"
+                    title="Delete saved search"
+                    @click.stop="deleteSavedSearch(search.id)"
+                  />
+                </template>
+              </v-list-item>
+            </v-list>
+          </div>
+
+          <div class="saved-search-save">
+            <v-text-field
+              v-model="savedSearchName"
+              placeholder="Name (optional)"
+              density="compact"
+              hide-details
+            />
+            <v-btn
+              size="small"
+              variant="tonal"
+              prepend-icon="mdi-content-save-outline"
+              :disabled="!searchDraft.trim()"
+              @click="saveCurrentSearch"
+            >
+              Save this search
+            </v-btn>
+          </div>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -346,13 +393,41 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
-import { FEED_ALL, FEED_FRESH } from './api/legacyEndpoints';
+import { formatDocumentTitle } from './utils/documentTitle';
+import {
+  addSavedSearch,
+  LABEL_BASE_INDEX,
+  labelIdFromFeedId,
+  readSavedSearches,
+  removeSavedSearch,
+  savedSearchesStorageKey,
+  writeSavedSearches,
+  type SavedSearch,
+} from './utils/savedSearches';
+import {
+  FEED_ALL,
+  FEED_ARCHIVED,
+  FEED_FRESH,
+  FEED_PUBLISHED,
+  FEED_RECENTLY_READ,
+  FEED_STARRED,
+} from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
 const headlinesStore = useHeadlinesStore();
 const authStore = useAuthStore();
 const labelsStore = useLabelsStore();
 const theme = useTheme();
+
+// Legacy App.updateTitle(): show the global unread count in the tab title.
+watch(
+  () => feedsStore.globalUnread,
+  (unread) => {
+    if (typeof document === 'undefined') return;
+    document.title = formatDocumentTitle(unread);
+  },
+  { immediate: true }
+);
 
 // UI State
 const sessionChecked = ref(false);
@@ -416,6 +491,32 @@ const generatedFeedOpen = ref(false);
 const generatedFeedId = ref(0);
 const generatedFeedIsCat = ref(false);
 const generatedFeedSearch = ref('');
+/** Saved searches (NewsBlur-style recurring queries shown in the feed tree). */
+const savedSearches = ref<SavedSearch[]>([]);
+const savedSearchName = ref('');
+/** Per-account storage key; empty until init-params report the account id. */
+const savedSearchKey = computed(() =>
+  feedsStore.userId > 0 ? savedSearchesStorageKey(feedsStore.userId) : ''
+);
+
+const loadSavedSearches = () => {
+  savedSearches.value = savedSearchKey.value
+    ? readSavedSearches(undefined, savedSearchKey.value)
+    : [];
+};
+
+watch(() => feedsStore.userId, loadSavedSearches, { immediate: true });
+
+/** Keep other tabs in step with saved-search edits. */
+const onSavedSearchStorage = (event: StorageEvent) => {
+  if (event.key && event.key === savedSearchKey.value) loadSavedSearches();
+};
+onMounted(() => {
+  window.addEventListener('storage', onSavedSearchStorage);
+});
+onUnmounted(() => {
+  window.removeEventListener('storage', onSavedSearchStorage);
+});
 
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
@@ -925,6 +1026,7 @@ const handleFeedAction = async (action: string, feedId: number) => {
     const ok = await feedsStore.removeFeed(feedId);
     if (ok) {
       await feedsStore.loadFeeds();
+      await feedsStore.refreshCounters();
       await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
     } else {
       showMessage(feedsStore.error ?? 'Failed to unsubscribe', 'error');
@@ -1030,6 +1132,138 @@ const runSearch = async (
 
   headlinesStore.setSearchQuery('');
   await headlinesStore.loadHeadlines(feedId ?? FEED_ALL, isCat);
+};
+
+/** Read the latest list so another tab's edits are not overwritten. */
+const latestSavedSearches = (): SavedSearch[] =>
+  savedSearchKey.value ? readSavedSearches(undefined, savedSearchKey.value) : [];
+
+/** Persist the merged list; false when the browser refused the write. */
+const persistSavedSearches = (next: SavedSearch[]): boolean => {
+  if (!savedSearchKey.value) return false;
+
+  const ok = writeSavedSearches(next, undefined, savedSearchKey.value);
+  if (ok) savedSearches.value = next;
+  return ok;
+};
+
+/** Save the query currently typed in the search dialog. */
+const saveCurrentSearch = () => {
+  const query = searchDraft.value.trim();
+  if (!query) return;
+
+  const next = addSavedSearch(latestSavedSearches(), {
+    name: savedSearchName.value,
+    query,
+    language: searchLanguageDraft.value,
+    feedId: feedsStore.currentFeedId ?? FEED_ALL,
+    isCat: feedsStore.currentIsCat,
+  });
+
+  if (!persistSavedSearches(next)) {
+    showMessage('Could not save the search in this browser.', 'warning');
+    return;
+  }
+
+  savedSearchName.value = '';
+  showMessage(`Saved search "${query}"`, 'success');
+};
+
+const deleteSavedSearch = (id: string) => {
+  if (!persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+    showMessage('Could not update saved searches.', 'warning');
+  }
+};
+
+const SPECIAL_FEED_IDS = new Set([
+  FEED_ALL,
+  FEED_FRESH,
+  FEED_STARRED,
+  FEED_PUBLISHED,
+  FEED_ARCHIVED,
+  FEED_RECENTLY_READ,
+]);
+
+const labelExists = (labelId: number): boolean =>
+  Number.isFinite(labelId) && labelsStore.labels.some(label => label.id === labelId);
+
+/** Fall back to All Articles when a saved feed/category/label no longer exists. */
+const resolveSavedSearchScope = (
+  search: SavedSearch
+): { feedId: number | string; isCat: boolean; changed: boolean } => {
+  const feedId = search.feedId ?? FEED_ALL;
+
+  // Older callers may keep the string form; the tree stores labels as the
+  // synthetic id LABEL_BASE_INDEX - 1 - labelId.
+  if (typeof feedId === 'string') {
+    if (!labelsStore.loaded) return { feedId, isCat: false, changed: false };
+
+    const labelId = feedId.startsWith('label-') ? Number(feedId.slice(6)) : Number.NaN;
+    return labelExists(labelId)
+      ? { feedId, isCat: false, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  if (feedId < LABEL_BASE_INDEX) {
+    if (!labelsStore.loaded) return { feedId, isCat: false, changed: false };
+
+    const labelId = labelIdFromFeedId(feedId);
+    return labelId !== null && labelExists(labelId)
+      ? { feedId, isCat: false, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  // Special feeds always exist; they do not depend on the feed tree.
+  if (SPECIAL_FEED_IDS.has(feedId)) return { feedId, isCat: false, changed: false };
+
+  // Do not rewrite a scope when the feed tree failed to load.
+  if (!feedsStore.feedsLoaded) {
+    return { feedId, isCat: search.isCat, changed: false };
+  }
+
+  if (search.isCat) {
+    const exists = feedsStore.categories.some(category => category.id === feedId);
+    return exists
+      ? { feedId, isCat: true, changed: false }
+      : { feedId: FEED_ALL, isCat: false, changed: true };
+  }
+
+  const exists = feedsStore.feeds.some(feed => feed.id === feedId);
+  return exists
+    ? { feedId, isCat: false, changed: false }
+    : { feedId: FEED_ALL, isCat: false, changed: true };
+};
+
+/** Run a saved search against the feed or category it was saved with. */
+const runSavedSearch = async (search: SavedSearch) => {
+  const scope = resolveSavedSearchScope(search);
+
+  if (scope.changed) {
+    const next = latestSavedSearches().map(item =>
+      item.id === search.id ? { ...item, feedId: scope.feedId, isCat: scope.isCat } : item
+    );
+    persistSavedSearches(next);
+    showMessage('The saved search scope no longer exists; searching all articles.', 'warning');
+  }
+
+  sidebarOpen.value = false;
+  pendingAutoCatchup.clear();
+  feedsStore.selectFeed(scope.feedId, scope.isCat);
+  syncFeedHash(scope.feedId, scope.isCat);
+  runPluginHook(HOOKS.FEED_SET_ACTIVE, [scope.feedId, scope.isCat]);
+  await headlinesStore.search(search.query, scope.feedId, scope.isCat, search.language);
+  runPluginHook(HOOKS.FEED_LOADED, [feedsStore.currentFeed ?? { id: scope.feedId }, scope.isCat]);
+  await loadPluginButtons(
+    typeof scope.feedId === 'number' ? scope.feedId : Number(scope.feedId),
+    scope.isCat
+  );
+  showMessage(`Searching for "${search.query}"`, 'info');
+};
+
+/** A saved search selected from the dialog closes it before running. */
+const runSavedSearchFromDialog = async (search: SavedSearch) => {
+  searchDialogOpen.value = false;
+  await runSavedSearch(search);
 };
 
 const handleHeadlineSelect = async (headline: Headline) => {
@@ -1320,6 +1554,7 @@ const toggleCursorRead = async () => {
 /** Open the legacy Search... dialog. */
 const openArticleSearch = () => {
   searchDraft.value = '';
+  savedSearchName.value = '';
   searchLanguageDraft.value = headlinesStore.searchLanguage;
   searchDialogOpen.value = true;
 };
@@ -2227,6 +2462,32 @@ body.flat.ttrss_index #main {
 
 .search-syntax-link:hover {
   text-decoration: underline;
+}
+
+.saved-searches {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
+}
+
+.saved-searches-title {
+  margin-bottom: 4px;
+  color: rgba(var(--v-theme-on-background), 0.7);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.saved-searches-list {
+  overflow-y: auto;
+}
+
+.saved-search-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .feed-search-counter {

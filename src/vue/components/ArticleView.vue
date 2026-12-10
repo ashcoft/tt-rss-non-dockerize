@@ -45,6 +45,30 @@ const articlePluginButtons = computed(() =>
   (props.article.pluginButtons ?? []).filter(button => !isReadabilityButton(button))
 );
 
+// The reading pane owns the readability toggle (the plugin's own button is
+// filtered above so there is only one).
+const readabilityBusy = ref(false);
+/** Invalidates in-flight readability work when the article changes. */
+const readabilityRequest = ref(0);
+
+const toggleReadability = async () => {
+  const articleId = props.article.id;
+  const request = ++readabilityRequest.value;
+  readabilityBusy.value = true;
+
+  try {
+    await headlinesStore.toggleFullText(articleId);
+  } catch (err) {
+    if (request !== readabilityRequest.value) return;
+    pluginDialog.value = {
+      title: 'Readability',
+      html: `<p>${err instanceof Error ? err.message : 'Could not fetch the full article text.'}</p>`,
+    };
+  } finally {
+    if (request === readabilityRequest.value) readabilityBusy.value = false;
+  }
+};
+
 // HOOK_ARTICLE_RENDERED receives the rendered `.post` node, as in the Dojo client.
 onMounted(() => runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value));
 watch(
@@ -211,6 +235,8 @@ watch(
     noteDraft.value = props.article.note ?? '';
     tagDraft.value = [...(props.article.tags ?? [])];
     tagSuggestions.value = [];
+    readabilityRequest.value += 1;
+    readabilityBusy.value = false;
   }
 );
 
@@ -324,6 +350,14 @@ const sanitizedContent = computed(() =>
           >
             <v-icon>{{ pluginIcon(button.icon) }}</v-icon>
           </v-btn>
+          <v-btn
+            icon="mdi-text-box-outline"
+            variant="text"
+            size="small"
+            title="Toggle full article text (readability)"
+            :loading="readabilityBusy"
+            @click="toggleReadability"
+          />
           <v-btn icon="mdi-magnify-plus-outline" variant="text" size="small" title="Zoom article" @click="zoomOpen = true" />
           <v-btn icon="mdi-printer-outline" variant="text" size="small" title="Print article" @click="printArticle" />
         </div>

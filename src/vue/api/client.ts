@@ -246,6 +246,7 @@ class ApiClient {
       specialAux: {},
       feeds: {},
       categories: {},
+      global: 0,
       runtime: null,
     });
   }

@@ -39,6 +39,44 @@
         </v-list-item>
       </v-list-group>
 
+      <!-- Saved searches: recurring queries behave like virtual feeds. -->
+      <v-list-group value="saved-searches" v-if="savedSearches.length > 0">
+        <template #activator="{ props }">
+          <v-list-item v-bind="props" title="Saved searches">
+            <template #title>
+              <span class="feed-name group-name" :style="{ backgroundColor: tintForName('Saved searches') }">Saved searches</span>
+            </template>
+            <template #prepend>
+              <v-icon>mdi-content-save-search-outline</v-icon>
+            </template>
+            <template #append>
+              <span class="counter">{{ savedSearches.length }}</span>
+            </template>
+          </v-list-item>
+        </template>
+
+        <v-list-item
+          v-for="search in savedSearches"
+          :key="'saved-' + search.id"
+          :title="search.name"
+          :value="'saved-' + search.id"
+          @click="emit('select-saved-search', search)"
+        >
+          <template #prepend>
+            <v-icon size="16">mdi-magnify</v-icon>
+          </template>
+          <template #append>
+            <v-btn
+              icon="mdi-delete-outline"
+              size="x-small"
+              variant="text"
+              title="Delete saved search"
+              @click.stop="emit('delete-saved-search', search.id)"
+            />
+          </template>
+        </v-list-item>
+      </v-list-group>
+
       <div v-if="loadingFeeds && categories.length === 0" class="feed-tree-loading" role="status">
         <v-progress-linear class="feed-tree-progress" indeterminate color="primary" />
         <span>Loading feeds…</span>
@@ -357,6 +395,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { Feed, Category, Label } from '../types';
+import type { SavedSearch } from '../utils/savedSearches';
 import { useLongPressContextMenu } from '../composables/useLongPressContextMenu';
 import { resolveBgColor, tintForName } from '../utils/feedColors';
 
@@ -386,6 +425,8 @@ interface Props {
   loadingFeedId?: number | null;
   /** The feed tree is still loading; show a hint instead of an empty sidebar. */
   loadingFeeds?: boolean;
+  /** Saved searches rendered as a virtual-feed group. */
+  savedSearches?: SavedSearch[];
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -400,13 +441,16 @@ const props = withDefaults(defineProps<Props>(), {
   hideReadShowsSpecial: true,
   sortByUnread: false,
   loadingFeedId: null,
-  loadingFeeds: false
+  loadingFeeds: false,
+  savedSearches: () => []
 });
 
 const emit = defineEmits<{
   (e: 'select', feedId: number | string, isCat: boolean): void;
   (e: 'feed-action', action: string, feedId: number): void;
   (e: 'reorder', kind: 'feed' | 'category', id: number, delta: -1 | 1): void;
+  (e: 'select-saved-search', search: SavedSearch): void;
+  (e: 'delete-saved-search', id: string): void;
 }>();
 
 // Matches LABEL_BASE_INDEX in include/functions.php. Feed ids below it are

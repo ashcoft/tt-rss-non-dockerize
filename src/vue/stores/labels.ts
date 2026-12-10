@@ -17,6 +17,7 @@ export interface LabelInfo {
 export const useLabelsStore = defineStore('labels', () => {
   const labels = ref<LabelInfo[]>([]);
   const loading = ref(false);
+  const loaded = ref(false);
   const error = ref<string | null>(null);
 
   const unreadCount = computed(() =>
@@ -30,6 +31,7 @@ export const useLabelsStore = defineStore('labels', () => {
       const response = await api.getLabels();
       if (response.status === 0) {
         labels.value = response.content;
+        loaded.value = true;
       } else {
         error.value = response.error ?? 'Failed to load labels';
       }
@@ -42,8 +44,9 @@ export const useLabelsStore = defineStore('labels', () => {
 
   function reset(): void {
     labels.value = [];
+    loaded.value = false;
     error.value = null;
   }
 
-  return { labels, loading, error, unreadCount, loadLabels, reset };
+  return { labels, loading, loaded, error, unreadCount, loadLabels, reset };
 });
