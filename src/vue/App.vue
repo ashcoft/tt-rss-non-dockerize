@@ -817,7 +817,9 @@ const loadUpdates = async (notify = false, force = false) => {
     updateNoticeDismissed.value = false;
 
     if (notify) {
-      if (info.changeset) {
+      if (info.check_failed) {
+        showMessage('Could not check for updates; GitHub is unreachable.', 'warning');
+      } else if (info.changeset) {
         showMessage(`New release ${info.changeset.id} is available`, 'info');
       } else if (info.plugins.length > 0) {
         showMessage(`${info.plugins.length} local plugin update(s) available`, 'info');

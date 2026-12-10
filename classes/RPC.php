@@ -4,6 +4,9 @@ class RPC extends Handler_Protected {
 	private const RELEASES_BASE_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases';
 	private const RELEASES_LATEST_URL = 'https://api.github.com/repos/ashcoft/tt-rss-non-dockerize/releases/latest';
 	private const RELEASE_CHECK_TTL = 3600;
+	/** Retry a failed GitHub check after 15 minutes instead of every poll. */
+	private const RELEASE_RETRY_TTL = 900;
+	private const RELEASE_FAILURE_CACHE = 'release_check_failed.json';
 
 	/*function csrf_ignore(string $method): bool {
 		$csrf_ignored = array("completelabels");
@@ -326,6 +329,7 @@ class RPC extends Handler_Protected {
                         "changeset" => [],
                         "plugins" => [],
                         "checked_at" => time(),
+                        "check_failed" => false,
                 ];
 
                 if (Config::get(Config::CHECK_FOR_UPDATES) === true && $_SESSION["access_level"] >= UserHelper::ACCESS_LEVEL_ADMIN) {
@@ -336,6 +340,10 @@ class RPC extends Handler_Protected {
 
                         $release = self::_get_latest_release($force);
                         $releases = self::_get_stable_releases($force);
+
+                        // A null latest release means GitHub was unreachable or
+                        // answered with an error, not that the install is current.
+                        $rv['check_failed'] = $release === null;
 
                         if ($release !== null) {
                                 $rv['latest_release'] = $release;
@@ -580,6 +588,34 @@ class RPC extends Handler_Protected {
 		return null;
 	}
 
+        /** Whether a recent GitHub failure should skip this non-forced check. */
+        private static function _release_check_recently_failed(bool $force): bool {
+                if ($force === true)
+                        return false;
+
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                $mtime = $cache->get_mtime(self::RELEASE_FAILURE_CACHE);
+
+                return $mtime !== false && $mtime > time() - self::RELEASE_RETRY_TTL;
+        }
+
+        private static function _mark_release_check_failed(): void {
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                $cache->put(self::RELEASE_FAILURE_CACHE, json_encode(['failed_at' => time()]));
+        }
+
+        private static function _clear_release_check_failed(): void {
+                $cache = new Cache_Local();
+                $cache->set_dir('version');
+
+                if ($cache->exists(self::RELEASE_FAILURE_CACHE))
+                        $cache->remove(self::RELEASE_FAILURE_CACHE);
+        }
+
 	/**
          * Stable published releases, newest first, cached for an hour so several
          * admins polling do not hit the unauthenticated GitHub API limit.
@@ -603,6 +639,9 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($releases) === false) {
+                        if (self::_release_check_recently_failed($force))
+                                return [];
+
                         $fetch_started = time();
                         $fetched = self::_fetch_stable_releases();
 
@@ -611,13 +650,17 @@ class RPC extends Handler_Protected {
 
                         $releases = $fetched['releases'];
 
-                        // Cache only complete snapshots, and never let a slower
-                        // request overwrite a newer entry written while it ran.
-                        if ($fetched['complete'] === true && $releases !== []) {
-                                $mtime = $cache->get_mtime($cache_file);
+                        if ($fetched['complete'] === true) {
+                                self::_clear_release_check_failed();
 
-                                if ($mtime === false || $mtime <= $fetch_started)
-                                        $cache->put($cache_file, json_encode($releases));
+                                // Cache only complete snapshots, and never let a slower
+                                // request overwrite a newer entry written while it ran.
+                                if ($releases !== []) {
+                                        $mtime = $cache->get_mtime($cache_file);
+
+                                        if ($mtime === false || $mtime <= $fetch_started)
+                                                $cache->put($cache_file, json_encode($releases));
+                                }
                         }
                 }
 
@@ -648,10 +691,15 @@ class RPC extends Handler_Protected {
                 }
 
                 if (is_array($release) === false) {
+                        if (self::_release_check_recently_failed($force))
+                                return null;
+
                         $release = self::_fetch_latest_stable_release();
 
-                        if (is_array($release) === true)
+                        if (is_array($release) === true) {
                                 $cache->put($cache_file, json_encode($release));
+                                self::_clear_release_check_failed();
+                        }
                 }
 
                 return is_array($release) ? $release : null;
@@ -669,20 +717,37 @@ class RPC extends Handler_Protected {
                 ]);
 
                 if ($content === false) {
-                        Logger::log_error(E_USER_WARNING,
-                                'Failed to fetch the latest stable release.', __FILE__, __LINE__, 'RPC');
+                        self::_mark_release_check_failed();
+
+                        // A blocked or offline GitHub is routine for self-hosted
+                        // installs; a notice is enough and the retry cache keeps
+                        // the event log from filling up.
+                        Logger::log_error(E_USER_NOTICE,
+                                'Failed to fetch the latest stable release: ' . UrlHelper::$fetch_last_error,
+                                __FILE__, __LINE__, 'RPC');
                         return null;
                 }
 
                 $release = json_decode($content, true);
 
                 if (is_array($release) === false) {
-                        Logger::log_error(E_USER_WARNING,
+                        self::_mark_release_check_failed();
+
+                        Logger::log_error(E_USER_NOTICE,
                                 'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
                         return null;
                 }
 
-                return self::_normalize_release($release);
+                $normalized = self::_normalize_release($release);
+
+                if ($normalized === null) {
+                        self::_mark_release_check_failed();
+
+                        Logger::log_error(E_USER_NOTICE,
+                                'Invalid latest stable release response.', __FILE__, __LINE__, 'RPC');
+                }
+
+                return $normalized;
         }
 
         /**
@@ -706,8 +771,11 @@ class RPC extends Handler_Protected {
                         ]);
 
                         if ($content === false) {
-                                Logger::log_error(E_USER_WARNING,
-                                        'Failed to fetch stable releases (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
+                                self::_mark_release_check_failed();
+
+                                Logger::log_error(E_USER_NOTICE,
+                                        'Failed to fetch stable releases (page ' . $page . '): ' . UrlHelper::$fetch_last_error,
+                                        __FILE__, __LINE__, 'RPC');
 
                                 return $normalized === []
                                         ? null
@@ -717,7 +785,9 @@ class RPC extends Handler_Protected {
                         $releases = json_decode($content, true);
 
                         if (is_array($releases) === false) {
-                                Logger::log_error(E_USER_WARNING,
+                                self::_mark_release_check_failed();
+
+                                Logger::log_error(E_USER_NOTICE,
                                         'Invalid stable release response (page ' . $page . ').', __FILE__, __LINE__, 'RPC');
 
                                 return $normalized === []
