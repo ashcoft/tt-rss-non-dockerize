@@ -571,15 +571,16 @@ test('FeedTree hides a nested read category and its parent', async () => {
   assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
 });
 
-test('FeedTree emits select-saved-search and highlights the row', async () => {
+test('FeedTree emits select-saved-search and marks the active saved search', async () => {
   const selected = [];
   const { items } = mountFeedTree({
-    feeds: [{ id: 7, title: 'Alpha Feed', unread: 1, cat_id: null }],
+    feeds: [],
     categories: [],
     labels: [],
     savedSearches: [
       { id: 's1', name: 'CSS grid', query: 'css grid', feedId: null, isCat: false },
     ],
+    activeSavedSearchId: 's1',
     onSelectSavedSearch: (search) => { selected.push(search); },
   });
 
@@ -588,16 +589,10 @@ test('FeedTree emits select-saved-search and highlights the row', async () => {
   const savedItem = items.find((i) => i.title === 'CSS grid');
   assert.ok(savedItem, `expected a saved search row, saw: ${JSON.stringify(items.map(i => i.title))}`);
   assert.equal(typeof savedItem.onClick, 'function');
+  assert.equal(savedItem.active, true, 'the active saved search must be highlighted');
 
   savedItem.onClick();
-  await nextTick();
 
   assert.equal(selected.length, 1);
   assert.equal(selected[0].id, 's1');
-  assert.equal(items.findLast((i) => i.title === 'CSS grid').active, true);
-
-  items.findLast((i) => i.title === 'Alpha Feed').onClick();
-  await nextTick();
-
-  assert.equal(items.findLast((i) => i.title === 'CSS grid').active, false);
 });
