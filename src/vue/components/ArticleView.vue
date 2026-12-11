@@ -843,6 +843,12 @@ const sanitizedContent = computed(() =>
    The Feedly theme styles `.post .header` with id-qualified selectors, so
    these overrides need matching specificity. */
 @media (max-width: 900px) {
+  /* The theme also pads the article wrapper, which left a blank strip above
+     the header. The inner header and body own their spacing on phones. */
+  #content-wrap#content-wrap .article-view > .article-content.content {
+    padding: 0 !important;
+  }
+
   #content-wrap#content-wrap .article-view .article-header.header {
     padding: 4px 8px !important;
   }
