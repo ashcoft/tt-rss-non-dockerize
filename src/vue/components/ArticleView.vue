@@ -839,32 +839,51 @@ const sanitizedContent = computed(() =>
 }
 
 /* Phone: keep the reading-pane header directly under the main toolbar and
-   keep the title and feed metadata close without letting them collide. */
+   keep the title and feed metadata close without letting them collide.
+   The Feedly theme styles `.post .header` with id-qualified selectors, so
+   these overrides need matching specificity. */
 @media (max-width: 900px) {
-  .article-header {
-    padding: 6px 8px;
+  /* The theme also pads the article wrapper, which left a blank strip above
+     the header. The inner header and body own their spacing on phones. */
+  #content-wrap#content-wrap .article-view > .article-content.content {
+    padding: 0 !important;
   }
 
-  .article-header-inner {
+  /* The wrapper reset must not leave the body text against the screen edge. */
+  #content-wrap#content-wrap .article-view .article-body.content {
+    padding: 10px 14px 24px !important;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header.header {
+    padding: 4px 8px !important;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-header-inner {
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
   }
 
-  .article-view .article-header h1 {
-    flex: 1 1 auto;
-    min-width: 0;
+  #content-wrap#content-wrap .article-view .article-header h1.title {
+    flex: 1 1 8rem;
+    min-width: 8rem;
     overflow-wrap: break-word;
-    font-size: 1rem;
+    word-break: normal !important;
+    font-size: 1rem !important;
     line-height: 1.25;
   }
 
-  .article-header-inner :deep(.v-btn) {
+  #content-wrap#content-wrap .article-view .article-header .article-header-inner :deep(.v-btn) {
     flex: 0 0 auto;
   }
 
-  .article-meta {
+  #content-wrap#content-wrap .article-view .article-header .article-meta.row {
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    align-items: baseline !important;
     gap: 4px;
-    margin-top: 2px;
+    margin-top: 2px !important;
+    margin-bottom: 0 !important;
   }
 }
 </style>
