@@ -23,6 +23,13 @@
           class="toolbar-counter"
           :title="`${feedInfo.unread} unread`"
         >{{ feedInfo.unread }}</span>
+        <!-- Starred/published/archived have no unread counter once read; show
+             their total so the count above the articles is not blank. -->
+        <span
+          v-else-if="(feedInfo.aux ?? 0) > 0"
+          class="toolbar-counter"
+          :title="`${feedInfo.aux} articles`"
+        >{{ feedInfo.aux }}</span>
       </template>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected

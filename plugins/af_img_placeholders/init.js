@@ -1,6 +1,16 @@
 /* global PluginHost */
 (function () {
   const PLACEHOLDER = 'url(plugins/af_img_placeholders/loading.png)';
+
+  const clearPlaceholder = (img) => {
+    img.style.minWidth = '';
+    img.style.minHeight = '';
+    img.style.backgroundColor = '';
+    img.style.backgroundImage = '';
+    img.style.backgroundPosition = '';
+    img.style.backgroundRepeat = '';
+  };
+
   const setPlaceholder = (img) => {
     img.style.backgroundColor = '#bbb';
     img.style.backgroundImage = PLACEHOLDER;
@@ -8,8 +18,15 @@
     img.style.backgroundRepeat = 'no-repeat';
     img.style.minWidth = '300px';
     img.style.minHeight = '300px';
-    img.addEventListener('load', () => { img.style.minWidth = ''; img.style.minHeight = ''; }, { once: true });
-    img.addEventListener('error', () => { img.style.backgroundColor = ''; img.style.backgroundImage = ''; img.style.minWidth = ''; img.style.minHeight = ''; }, { once: true });
+    // The hook runs after Vue has committed the row, so a cached image can be
+    // complete already and never fire load again. Leaving the placeholder
+    // dimensions in place kept every image at least 300px.
+    if (img.complete) {
+      clearPlaceholder(img);
+      return;
+    }
+    img.addEventListener('load', () => clearPlaceholder(img), { once: true });
+    img.addEventListener('error', () => clearPlaceholder(img), { once: true });
   };
   const setPlaceholders = (root) => { if (root) root.querySelectorAll('img').forEach(setPlaceholder); };
   if (!window.PluginHost) return;

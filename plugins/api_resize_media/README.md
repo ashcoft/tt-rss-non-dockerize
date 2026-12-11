@@ -10,12 +10,14 @@ or ``getArticle`` API calls:
 
 * ``resize_width`` (int) - target width (or height, plugin resizes based on a larger dimension)
 
-Images are saved in a WEBP format.
+Images are saved in WebP when GD supports it; otherwise the resizer falls back
+to JPEG.
 
 ## Installation
 
-Plugin assumes your tt-rss image cache (``cache/images``) is writable 
-and GD library is available to PHP.
+Plugin assumes your tt-rss image cache (``cache/images``) is writable
+and GD library is available to PHP. Build GD with WebP support
+(``--with-webp``) to get WebP output; without it, resized images are JPEG.
 
 1. git clone to ``plugins.local/api_resize_media`` and enable the plugin (preferences - plugins)
 2. Enable "downsample images" option in the API client (for example, tt-rss-android)

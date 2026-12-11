@@ -39,11 +39,11 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist \
 FROM php:8.3-fpm-alpine
 
 RUN apk add --no-cache nginx supervisor su-exec tzdata postgresql-client \
-        freetype icu-libs libjpeg-turbo libpng libpq libzip \
+        freetype icu-libs libjpeg-turbo libpng libpq libzip libwebp \
     && apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS freetype-dev icu-dev libjpeg-turbo-dev libpng-dev libzip-dev \
-        postgresql-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+        libwebp-dev postgresql-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" exif gd intl pcntl pdo_pgsql zip \
     && docker-php-ext-enable opcache \
     && apk del .build-deps \

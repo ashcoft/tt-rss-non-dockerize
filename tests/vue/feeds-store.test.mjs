@@ -259,3 +259,16 @@ test('saveFeed keeps an unrelated backend error', async () => {
   assert.equal(store.error.value, 'E_OPERATION_FAILED');
   assert.equal(api.state.reloads, 0);
 });
+
+test('currentFeed carries the archived total when nothing is unread', () => {
+  const store = loadFeedsStore({});
+  store.currentFeedId.value = 0;
+  store.specialCounters.value = { 0: 0 };
+  store.specialAuxCounters.value = { 0: 12 };
+
+  const feed = store.currentFeed.value;
+
+  assert.equal(feed.title, 'Archived articles');
+  assert.equal(feed.unread, 0);
+  assert.equal(feed.aux, 12);
+});

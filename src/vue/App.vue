@@ -1056,6 +1056,9 @@ const handleFeedAction = async (action: string, feedId: number) => {
 const handleCategoryAction = async (action: string, categoryId: number) => {
   if (action === 'mark_read') {
     await catchupCurrentFeed(categoryId, true);
+  } else if (action === 'edit') {
+    // Categories are renamed and removed in the Manage Feeds categories tab.
+    openFeedsDialog('categories');
   }
 };
 

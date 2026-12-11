@@ -153,6 +153,9 @@ export const useFeedsStore = defineStore('feeds', () => {
         id,
         title,
         unread: specialCounters.value[id] ?? 0,
+        // Starred/published/archived show their total when nothing is unread,
+        // matching the counter the feed tree displays.
+        aux: specialAuxCounters.value[id] ?? 0,
         cat_id: null,
         feed_url: '',
         site_url: '',
