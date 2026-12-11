@@ -2189,6 +2189,15 @@ const sanitizePreview = (headline: Headline): string => {
     transform: none !important;
   }
 
+  /* The theme gives every header cell a 43px minimum height, which turned the
+     phone header into several tall rows and pushed the title far below the
+     feed pill. Let the grid rows size to their content. */
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > *,
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > * {
+    min-height: 0 !important;
+    padding-block: 0 !important;
+  }
+
   #content-wrap#content-wrap .headlines-list-content > .v-list-item,
   #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
@@ -2250,6 +2259,14 @@ const sanitizePreview = (headline: Headline): string => {
   #content-wrap#content-wrap .headlines-list-content .hl-feed {
     max-width: 100% !important;
     justify-self: start !important;
+  }
+
+  /* The Feedly theme indents feed pills by 26px for its legacy icon column.
+     The Vue pill already contains the icon, so remove the indent and let it
+     use the full row width instead of truncating at 25%. */
+  #content-wrap#content-wrap .headlines-list-content .hl-feed a {
+    margin-left: 0 !important;
+    max-width: 100% !important;
   }
 
   #content-wrap#content-wrap .headlines-list-content .hl-updated {
