@@ -2181,11 +2181,11 @@ const sanitizePreview = (headline: Headline): string => {
      list starts below the app header, so that shift hid the article controls
      behind the toolbar. Pin the header to the list top and drop the matching
      legacy transform. */
-  #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     top: 0 !important;
   }
 
-  #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-is-stuck] :is(.icon-feed, .feed, .updated, .left, .right > *) {
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-is-stuck] :is(.icon-feed, .feed, .updated, .left, .right > *) {
     transform: none !important;
   }
 

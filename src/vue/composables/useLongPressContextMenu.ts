@@ -1,9 +1,10 @@
 /**
- * Long-press → contextmenu for the phone layout.
+ * Long-press → contextmenu for touch devices.
  *
- * iOS Safari does not fire `contextmenu` on a long press, and the Vue rows
- * only listen for that event. Timing the press here and dispatching a
- * synthetic event keeps the existing row menus reachable on touch devices.
+ * iOS Safari does not fire `contextmenu` on a long press, and wide touch
+ * devices (iPads) have no right-click either. Timing the press here and
+ * dispatching a synthetic event keeps the existing row menus reachable at
+ * every width, not only in the phone drawer.
  */
 
 import { onMounted, onUnmounted, type Ref } from 'vue';
@@ -16,8 +17,6 @@ export function useLongPressContextMenu(container: Ref<HTMLElement | null>): voi
   let pending: { id: number; x: number; y: number; target: HTMLElement } | null = null;
   let swallowUntil = 0;
 
-  const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
-
   const cancel = () => {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -25,7 +24,7 @@ export function useLongPressContextMenu(container: Ref<HTMLElement | null>): voi
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    if (!isNarrow() || event.pointerType !== 'touch' || !event.isPrimary) return;
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
     cancel();
     pending = {
       id: event.pointerId,

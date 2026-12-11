@@ -1,4 +1,5 @@
 /* global PluginHost */
+/* jshint esversion: 6 */
 (function () {
   const PLACEHOLDER = 'url(plugins/af_img_placeholders/loading.png)';
 

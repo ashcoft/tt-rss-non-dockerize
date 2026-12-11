@@ -571,10 +571,10 @@ test('FeedTree hides a nested read category and its parent', async () => {
   assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
 });
 
-test('FeedTree emits select-saved-search for a saved search row', async () => {
+test('FeedTree emits select-saved-search and highlights the row', async () => {
   const selected = [];
   const { items } = mountFeedTree({
-    feeds: [],
+    feeds: [{ id: 7, title: 'Alpha Feed', unread: 1, cat_id: null }],
     categories: [],
     labels: [],
     savedSearches: [
@@ -590,7 +590,14 @@ test('FeedTree emits select-saved-search for a saved search row', async () => {
   assert.equal(typeof savedItem.onClick, 'function');
 
   savedItem.onClick();
+  await nextTick();
 
   assert.equal(selected.length, 1);
   assert.equal(selected[0].id, 's1');
+  assert.equal(items.findLast((i) => i.title === 'CSS grid').active, true);
+
+  items.findLast((i) => i.title === 'Alpha Feed').onClick();
+  await nextTick();
+
+  assert.equal(items.findLast((i) => i.title === 'CSS grid').active, false);
 });

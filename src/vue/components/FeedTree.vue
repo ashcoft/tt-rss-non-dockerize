@@ -61,8 +61,8 @@
           :key="'saved-' + search.id"
           :title="search.name"
           :value="'saved-' + search.id"
-          :active="false"
-          @click="emit('select-saved-search', search)"
+          :active="activeSavedSearchId === search.id"
+          @click="handleSavedSearchClick(search)"
         >
           <template #prepend>
             <v-icon size="16">mdi-magnify</v-icon>
@@ -439,6 +439,8 @@ const searchQuery = ref('');
 const contextMenuKey = ref<string | null>(null);
 const draggedFeedId = ref<number | null>(null);
 const dragOverFeedId = ref<number | null>(null);
+/** A saved search runs against another feed, so track its row separately. */
+const activeSavedSearchId = ref<string | null>(null);
 
 const onDragStart = (feedId: number, event: DragEvent) => {
   draggedFeedId.value = feedId;
@@ -481,6 +483,12 @@ const categoryOpen = (categoryId: number): boolean =>
 /** A category row click selects it, which loads its articles. */
 const handleCategoryClick = (categoryId: number) => {
   handleSelect(`cat-${categoryId}`);
+};
+
+/** Select a saved search and keep its row highlighted until another row runs. */
+const handleSavedSearchClick = (search: SavedSearch) => {
+  activeSavedSearchId.value = search.id;
+  emit('select-saved-search', search);
 };
 
 /**
@@ -662,6 +670,8 @@ const getFeedsByCategory = (categoryId: number) => {
  * @param {string} index - The index string indicating the selected item (label-, cat-, or feed ID).
  */
 const handleSelect = (index: string) => {
+  activeSavedSearchId.value = null;
+
   const isLabel = index.startsWith('label-');
   const isCategory = index.startsWith('cat-');
 
