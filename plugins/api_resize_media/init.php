@@ -45,7 +45,7 @@ class Api_Resize_Media extends Plugin {
 								string $content_type = "", bool $force_stamp = false, int $quality = self::DEFAULT_QUALITY) : void {
 
 		// phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-		if ($content_type == "image/webp") {
+		if ($content_type == "image/webp" && function_exists("imagecreatefromwebp") === true) {
 			// nosemgrep
 			$o_im = @imagecreatefromwebp($input_filename);
 		} else {
@@ -66,10 +66,10 @@ class Api_Resize_Media extends Plugin {
 				$t_width = $o_width;
 			} else {
 				if ($o_height > $o_width) {
-					$t_height = $dim_max_x;
+					$t_height = $dim_max_y;
 					$t_width = round($o_width/$o_height * $t_height);
 				} else {
-					$t_width = $dim_max_y;
+					$t_width = $dim_max_x;
 					$t_height = round($o_height/$o_width * $t_width);
 				}
 			}
@@ -117,7 +117,14 @@ class Api_Resize_Media extends Plugin {
 			else
 				@imagePng($t_im, $output_filename, 5);*/
 
-			imagewebp($t_im, $output_filename, $quality);
+			// WebP is the preferred output, but GD may be built without it.
+			// Fall back to JPEG so resizing does not silently return the
+			// untouched original.
+			if (function_exists("imagewebp") === true) {
+				imagewebp($t_im, $output_filename, $quality);
+			} else {
+				imagejpeg($t_im, $output_filename, $quality);
+			}
 
 			imageDestroy($o_im);
 			imageDestroy($t_im);
@@ -642,7 +649,7 @@ class Api_Resize_Media extends Plugin {
 				</fieldset>
 
 				<fieldset class='prefs'>
-					<label><?= $this->__( "Output WEBP quality:") ?></label>
+					<label><?= $this->__( "Output image quality (WebP/JPEG):") ?></label>
 					<input type="number"
 						title="<?= $this->__("This setting is local to current preference profile.") ?>"
 						required='1' name='quality' value="<?= $quality ?>">

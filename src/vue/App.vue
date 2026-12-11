@@ -44,6 +44,7 @@
           :loading-feed-id="headlinesStore.loading ? (typeof feedsStore.currentFeedId === 'number' ? feedsStore.currentFeedId : null) : null"
           :loading-feeds="feedsStore.loading"
           :saved-searches="savedSearches"
+          :active-saved-search-id="activeSavedSearchId"
           @select="handleFeedSelect"
           @feed-action="handleFeedAction"
           @reorder="handleFeedReorder"
@@ -493,6 +494,8 @@ const generatedFeedIsCat = ref(false);
 const generatedFeedSearch = ref('');
 /** Saved searches (NewsBlur-style recurring queries shown in the feed tree). */
 const savedSearches = ref<SavedSearch[]>([]);
+/** Saved search currently driving the list, so its row can stay highlighted. */
+const activeSavedSearchId = ref<string | null>(null);
 const savedSearchName = ref('');
 /** Per-account storage key; empty until init-params report the account id. */
 const savedSearchKey = computed(() =>
@@ -1056,11 +1059,15 @@ const handleFeedAction = async (action: string, feedId: number) => {
 const handleCategoryAction = async (action: string, categoryId: number) => {
   if (action === 'mark_read') {
     await catchupCurrentFeed(categoryId, true);
+  } else if (action === 'edit') {
+    // Categories are renamed and removed in the Manage Feeds categories tab.
+    openFeedsDialog('categories');
   }
 };
 
 // Handlers
 const handleFeedSelect = async (feedId: number | string, isCat: boolean) => {
+  activeSavedSearchId.value = null;
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
   feedsStore.selectFeed(feedId, isCat);
@@ -1138,6 +1145,8 @@ const runSearch = async (
   isCat: boolean
 ) => {
   const { query, language } = asSearchPayload(payload);
+  // A manual search (or clearing one) is not a saved-search view.
+  activeSavedSearchId.value = null;
 
   if (typeof query === 'string' && query.trim()) {
     // Nothing selected yet: search across all feeds, which is what the legacy
@@ -1188,7 +1197,9 @@ const saveCurrentSearch = () => {
 };
 
 const deleteSavedSearch = (id: string) => {
-  if (!persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+  if (persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+    if (activeSavedSearchId.value === id) activeSavedSearchId.value = null;
+  } else {
     showMessage('Could not update saved searches.', 'warning');
   }
 };
@@ -1254,6 +1265,7 @@ const resolveSavedSearchScope = (
 
 /** Run a saved search against the feed or category it was saved with. */
 const runSavedSearch = async (search: SavedSearch) => {
+  activeSavedSearchId.value = search.id;
   const scope = resolveSavedSearchScope(search);
 
   if (scope.changed) {
@@ -1803,6 +1815,7 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
       openFeedSearch();
       break;
     case 'cancelSearch':
+      activeSavedSearchId.value = null;
       headlinesStore.setSearchQuery('');
       await headlinesStore.loadHeadlines(feedId, isCat);
       break;

@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, reactive } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
 import { createTestRenderer } from './helpers/test-renderer.mjs';
@@ -67,20 +67,39 @@ function mountFeedTree(props) {
     },
   });
 
-  const app = renderer.createApp(FeedTree, props);
+  const propsState = reactive({ ...props });
+  const app = renderer.createApp({
+    setup() { return () => h(FeedTree, propsState); },
+  });
+
+  const textOf = (nodes) => {
+    if (typeof nodes === 'string') return nodes;
+    if (typeof nodes === 'number') return String(nodes);
+    if (Array.isArray(nodes)) return nodes.map(textOf).join('');
+    if (nodes && typeof nodes === 'object') return textOf(nodes.children);
+    return '';
+  };
 
   // VListItem records its props (including onClick) then renders its slots.
+  // The text is kept so a test can find context-menu entries by their label.
   app.component('VListItem', defineComponent({
     inheritAttrs: false,
     setup(_props, { attrs, slots }) {
       return () => {
-        items.push(attrs);
+        items.push({ ...attrs, text: textOf(slots.default?.()) });
         return h('item', null, [
           slots.prepend?.(),
           slots.default?.(),
           slots.append?.(),
         ]);
       };
+    },
+  }));
+
+  // The context menus are always rendered so their entries are testable.
+  app.component('VMenu', defineComponent({
+    setup(_props, { slots }) {
+      return () => h('menu', null, [slots.default?.()]);
     },
   }));
 
@@ -122,7 +141,13 @@ function mountFeedTree(props) {
   }
 
   app.mount({ children: [] });
-  return { items, buttons, elements, groupToggles };
+  return {
+    items,
+    buttons,
+    elements,
+    groupToggles,
+    setProps: (next) => Object.assign(propsState, next),
+  };
 }
 
 const feeds = [
@@ -231,9 +256,31 @@ test('clicking a category +/- button toggles only that category without selectin
   );
 });
 
-test('FeedTree emits reorder when a feed move button is clicked', async () => {
-  const reorders = [];
+test('FeedTree keeps feed actions in the context menu only', async () => {
   const { buttons } = mountFeedTree({
+    feeds: [{ id: 7, title: 'Alpha Feed', unread: 3, cat_id: 3 }],
+    categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
+    labels: [],
+  });
+
+  await nextTick();
+
+  const titles = buttons.map((button) => button.title).filter(Boolean);
+  for (const title of [
+    'Mark feed as read',
+    'Edit feed',
+    'Move feed up',
+    'Move feed down',
+    'Move category up',
+    'Move category down',
+  ]) {
+    assert.ok(!titles.includes(title), `the inline "${title}" button must be removed`);
+  }
+});
+
+test('FeedTree emits reorder from the feed context menu', async () => {
+  const reorders = [];
+  const { items } = mountFeedTree({
     feeds: [{ id: 7, title: 'Alpha Feed', unread: 3, cat_id: null }],
     categories: [],
     labels: [],
@@ -242,35 +289,90 @@ test('FeedTree emits reorder when a feed move button is clicked', async () => {
 
   await nextTick();
 
-  const up = buttons.find((b) => b.title === 'Move feed up');
-  const down = buttons.find((b) => b.title === 'Move feed down');
-  assert.ok(up, 'expected a move-up button');
-  assert.ok(down, 'expected a move-down button');
+  const up = items.find((item) => item.text === 'Move up');
+  const down = items.find((item) => item.text === 'Move down');
+  assert.ok(up, 'expected a move-up context-menu entry');
+  assert.ok(down, 'expected a move-down context-menu entry');
 
-  // The buttons use @click.stop, so the handler expects an event.
-  const event = { stopPropagation() {} };
-  up.onClick(event);
-  down.onClick(event);
+  up.onClick();
+  down.onClick();
 
   assert.deepEqual(reorders, [['feed', 7, -1], ['feed', 7, 1]]);
 });
 
-test('FeedTree emits reorder for categories', async () => {
+test('FeedTree emits category edit and reorder from the category context menu', async () => {
+  const actions = [];
   const reorders = [];
-  const { buttons } = mountFeedTree({
+  const { items } = mountFeedTree({
     feeds: [],
     categories: [{ id: 3, title: 'News', unread: 0, parent_id: null }],
     labels: [],
+    onCategoryAction: (action, id) => { actions.push([action, id]); },
     onReorder: (kind, id, delta) => { reorders.push([kind, id, delta]); },
   });
 
   await nextTick();
 
-  const up = buttons.find((b) => b.title === 'Move category up');
-  assert.ok(up, 'expected a move-category-up button');
-  up.onClick({ stopPropagation() {} });
+  const edit = items.find((item) => item.text === 'Edit category');
+  assert.ok(edit, 'expected an Edit category context-menu entry');
+  edit.onClick();
 
+  const up = items.find((item) => item.text === 'Move up');
+  assert.ok(up, 'expected a move-up context-menu entry');
+  up.onClick();
+
+  assert.deepEqual(actions, [['edit', 3]]);
   assert.deepEqual(reorders, [['category', 3, -1]]);
+});
+
+test('FeedTree moves the highlight from a special feed to the active category', async () => {
+  const { items, setProps } = mountFeedTree({
+    feeds: [],
+    categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
+    labels: [],
+    activeFeedId: -1,
+    activeIsCat: false,
+  });
+
+  await nextTick();
+
+  assert.equal(
+    items.findLast((item) => item.title === 'Starred articles').active,
+    true,
+    'the special feed must start highlighted',
+  );
+  assert.equal(items.findLast((item) => item.title === 'News').active, false);
+
+  setProps({ activeFeedId: 3, activeIsCat: true });
+  await nextTick();
+
+  assert.equal(
+    items.findLast((item) => item.title === 'Starred articles').active,
+    false,
+    'a previously selected special feed must not stay highlighted',
+  );
+  assert.equal(
+    items.findLast((item) => item.title === 'News').active,
+    true,
+    'the selected category must be highlighted',
+  );
+});
+
+test('FeedTree highlights the active feed', async () => {
+  const { items } = mountFeedTree({
+    feeds: [
+      { id: 7, title: 'Alpha Feed', unread: 3, cat_id: null },
+      { id: 8, title: 'Beta Feed', unread: 1, cat_id: null },
+    ],
+    categories: [],
+    labels: [],
+    activeFeedId: 8,
+  });
+
+  await nextTick();
+
+  assert.equal(items.find((item) => item.title === 'Alpha Feed').active, false);
+  assert.equal(items.find((item) => item.title === 'Beta Feed').active, true);
 });
 
 test('FeedTree hides read feeds when hideRead is set', async () => {
@@ -492,7 +594,7 @@ test('FeedTree hides a nested read category and its parent', async () => {
   assert.ok(!titles.includes('Parent Category'), `read parent category should be hidden, saw: ${titles}`);
 });
 
-test('FeedTree emits select-saved-search for a saved search row', async () => {
+test('FeedTree emits select-saved-search and marks the active saved search', async () => {
   const selected = [];
   const { items } = mountFeedTree({
     feeds: [],
@@ -501,6 +603,7 @@ test('FeedTree emits select-saved-search for a saved search row', async () => {
     savedSearches: [
       { id: 's1', name: 'CSS grid', query: 'css grid', feedId: null, isCat: false },
     ],
+    activeSavedSearchId: 's1',
     onSelectSavedSearch: (search) => { selected.push(search); },
   });
 
@@ -509,6 +612,7 @@ test('FeedTree emits select-saved-search for a saved search row', async () => {
   const savedItem = items.find((i) => i.title === 'CSS grid');
   assert.ok(savedItem, `expected a saved search row, saw: ${JSON.stringify(items.map(i => i.title))}`);
   assert.equal(typeof savedItem.onClick, 'function');
+  assert.equal(savedItem.active, true, 'the active saved search must be highlighted');
 
   savedItem.onClick();
 

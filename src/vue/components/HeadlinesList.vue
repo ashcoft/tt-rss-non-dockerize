@@ -2176,6 +2176,19 @@ const sanitizePreview = (headline: Headline): string => {
    these columns with id-qualified selectors, so the phone overrides need
    matching specificity and `!important`. */
 @media (max-width: 900px) {
+  /* The Feedly theme shifts the sticky CDM header up by a headline height
+     because its legacy scroll container began at the viewport top. The Vue
+     list starts below the app header, so that shift hid the article controls
+     behind the toolbar. Pin the header to the list top and drop the matching
+     legacy transform. */
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
+    top: 0 !important;
+  }
+
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-is-stuck] :is(.icon-feed, .feed, .updated, .left, .right > *) {
+    transform: none !important;
+  }
+
   #content-wrap#content-wrap .headlines-list-content > .v-list-item,
   #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:

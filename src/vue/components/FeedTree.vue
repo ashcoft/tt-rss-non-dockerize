@@ -23,6 +23,7 @@
           :key="special.id"
           :title="special.name"
           :value="String(special.id)"
+          :active="isFeedActive(special.id)"
           @click="handleSelect(String(special.id))"
         >
           <template #title>
@@ -60,6 +61,7 @@
           :key="'saved-' + search.id"
           :title="search.name"
           :value="'saved-' + search.id"
+          :active="activeSavedSearchId === search.id"
           @click="emit('select-saved-search', search)"
         >
           <template #prepend>
@@ -103,6 +105,7 @@
           :key="'label-' + label.id"
           :title="label.caption"
           :value="'label-' + label.id"
+          :active="isLabelActive(label.id)"
           @click="handleSelect('label-' + label.id)"
         >
           <template #prepend>
@@ -131,6 +134,7 @@
           <v-list-item
             v-bind="groupActivatorProps(props)"
             :title="category.title"
+            :active="isCategoryActive(category.id)"
             @click="handleCategoryClick(category.id)"
             @contextmenu.prevent="contextMenuKey = 'cat-' + category.id"
           >
@@ -143,6 +147,7 @@
             >
               <v-list density="compact">
                 <v-list-item @click="emit('category-action', 'mark_read', category.id)">Mark category as read</v-list-item>
+                <v-list-item @click="emit('category-action', 'edit', category.id)">Edit category</v-list-item>
                 <v-list-item @click="emit('reorder', 'category', category.id, -1)">Move up</v-list-item>
                 <v-list-item @click="emit('reorder', 'category', category.id, 1)">Move down</v-list-item>
               </v-list>
@@ -171,22 +176,6 @@
             </template>
             <template #append>
               <span v-if="category.unread > 0" class="counter">{{ category.unread }}</span>
-              <span class="feed-actions">
-                <v-btn
-                  icon="mdi-chevron-up"
-                  size="x-small"
-                  variant="text"
-                  title="Move category up"
-                  @click.stop="emit('reorder', 'category', category.id, -1)"
-                />
-                <v-btn
-                  icon="mdi-chevron-down"
-                  size="x-small"
-                  variant="text"
-                  title="Move category down"
-                  @click.stop="emit('reorder', 'category', category.id, 1)"
-                />
-              </span>
             </template>
           </v-list-item>
         </template>
@@ -196,6 +185,7 @@
           :key="feed.id"
           :title="feed.title"
           :value="String(feed.id)"
+          :active="isFeedActive(feed.id)"
           draggable="true"
           :class="{ 'drag-source': draggedFeedId === feed.id, 'drag-over': dragOverFeedId === feed.id }"
           @click="handleSelect(String(feed.id))"
@@ -255,36 +245,6 @@
               :title="feed.error"
             />
             <span v-if="feed.unread > 0" class="counter">{{ feed.unread }}</span>
-            <span class="feed-actions">
-              <v-btn
-                icon="mdi-check"
-                size="x-small"
-                variant="text"
-                title="Mark feed as read"
-                @click.stop="emit('feed-action', 'mark_read', feed.id)"
-              />
-              <v-btn
-                icon="mdi-pencil"
-                size="x-small"
-                variant="text"
-                title="Edit feed"
-                @click.stop="emit('feed-action', 'edit', feed.id)"
-              />
-              <v-btn
-                icon="mdi-chevron-up"
-                size="x-small"
-                variant="text"
-                title="Move feed up"
-                @click.stop="emit('reorder', 'feed', feed.id, -1)"
-              />
-              <v-btn
-                icon="mdi-chevron-down"
-                size="x-small"
-                variant="text"
-                title="Move feed down"
-                @click.stop="emit('reorder', 'feed', feed.id, 1)"
-              />
-            </span>
           </template>
         </v-list-item>
       </v-list-group>
@@ -310,6 +270,7 @@
           :key="feed.id"
           :title="feed.title"
           :value="String(feed.id)"
+          :active="isFeedActive(feed.id)"
           draggable="true"
           :class="{ 'drag-source': draggedFeedId === feed.id, 'drag-over': dragOverFeedId === feed.id }"
           @click="handleSelect(String(feed.id))"
@@ -369,22 +330,6 @@
               :title="feed.error"
             />
             <span v-if="feed.unread > 0" class="counter">{{ feed.unread }}</span>
-            <span class="feed-actions">
-              <v-btn
-                icon="mdi-chevron-up"
-                size="x-small"
-                variant="text"
-                title="Move feed up"
-                @click.stop="emit('reorder', 'feed', feed.id, -1)"
-              />
-              <v-btn
-                icon="mdi-chevron-down"
-                size="x-small"
-                variant="text"
-                title="Move feed down"
-                @click.stop="emit('reorder', 'feed', feed.id, 1)"
-              />
-            </span>
           </template>
         </v-list-item>
       </v-list-group>
@@ -427,6 +372,8 @@ interface Props {
   loadingFeeds?: boolean;
   /** Saved searches rendered as a virtual-feed group. */
   savedSearches?: SavedSearch[];
+  /** Saved search currently driving the article list. */
+  activeSavedSearchId?: string | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -442,13 +389,16 @@ const props = withDefaults(defineProps<Props>(), {
   sortByUnread: false,
   loadingFeedId: null,
   loadingFeeds: false,
-  savedSearches: () => []
+  savedSearches: () => [],
+  activeSavedSearchId: null
 });
 
 const emit = defineEmits<{
   (e: 'select', feedId: number | string, isCat: boolean): void;
   (e: 'feed-action', action: string, feedId: number): void;
+  (e: 'category-action', action: string, categoryId: number): void;
   (e: 'reorder', kind: 'feed' | 'category', id: number, delta: -1 | 1): void;
+  (e: 'move-feed', sourceFeedId: number, targetFeedId: number): void;
   (e: 'select-saved-search', search: SavedSearch): void;
   (e: 'delete-saved-search', id: string): void;
 }>();
@@ -456,6 +406,34 @@ const emit = defineEmits<{
 // Matches LABEL_BASE_INDEX in include/functions.php. Feed ids below it are
 // labels; a label's feed id is LABEL_BASE_INDEX - 1 - labelId.
 const LABEL_BASE_INDEX = -1024;
+
+/**
+ * The selected feed/category as a number. The store keeps the id as a number,
+ * but saved searches and the hash can carry a numeric string.
+ */
+const activeNumericId = computed<number | null>(() => {
+  const id = props.activeFeedId;
+  if (typeof id === 'number') return id;
+  if (typeof id === 'string' && id !== '') {
+    const parsed = Number(id);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+});
+
+/**
+ * The list owns selection visually: Vuetify's internal selection follows the
+ * last clicked row and ignores the category activator, which left a category
+ * unhighlighted on first load and kept the previous special feed highlighted.
+ */
+const isFeedActive = (feedId: number): boolean =>
+  !props.activeIsCat && activeNumericId.value === feedId;
+
+const isCategoryActive = (categoryId: number): boolean =>
+  props.activeIsCat && activeNumericId.value === categoryId;
+
+const isLabelActive = (labelId: number): boolean =>
+  !props.activeIsCat && activeNumericId.value === LABEL_BASE_INDEX - 1 - Math.abs(labelId);
 
 // State
 const rootRef = ref<HTMLElement | null>(null);
@@ -873,24 +851,6 @@ const handleSelect = (index: string) => {
   color: rgb(var(--v-theme-on-background));
 }
 
-/* Row actions appear on hover, like the legacy tree icons. */
-.feed-actions {
-  display: inline-flex;
-  align-items: center;
-  opacity: 0;
-  transition: opacity 0.16s ease;
-}
-
-.feed-list :deep(.v-list-item:hover .feed-actions),
-.feed-list :deep(.v-list-item:focus-within .feed-actions) {
-  opacity: 1;
-}
-
-.feed-actions :deep(.v-btn) {
-  width: 22px;
-  height: 22px;
-}
-
 .label-indicator {
   width: 8px;
   height: 8px;
@@ -923,12 +883,6 @@ const handleSelect = (index: string) => {
 .feed-list :deep(.expand-transition-leave-to .v-list-item) {
   opacity: 0;
   transform: translateY(-4px);
-}
-
-@media (max-width: 900px) {
-  .feed-actions {
-    opacity: 1;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -983,8 +937,7 @@ const handleSelect = (index: string) => {
   .category-icon,
   .counter,
   .feed-icon,
-  .feed-icon-fallback,
-  .feed-actions {
+  .feed-icon-fallback {
     transition-duration: 0.01ms !important;
   }
 

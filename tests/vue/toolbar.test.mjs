@@ -45,16 +45,26 @@ function textOf(vnode) {
   if (typeof vnode === 'string') return vnode;
   if (typeof vnode === 'number') return String(vnode);
   if (Array.isArray(vnode)) return vnode.map(textOf).join('');
-  if (vnode && typeof vnode === 'object') return textOf(vnode.children);
+  if (vnode && typeof vnode === 'object') {
+    if ('text' in vnode) return String(vnode.text);
+    return textOf(vnode.children);
+  }
   return '';
 }
 
-function mountToolbar() {
+function mountToolbar(props = { feedInfo: null }) {
   const icons = [];
   const titles = [];
-  const renderer = createTestRenderer();
+  const elements = [];
+  const renderer = createTestRenderer({
+    createElement: (tag) => {
+      const node = { tag, children: [], props: {}, listeners: new Map() };
+      elements.push(node);
+      return node;
+    },
+  });
 
-  const app = renderer.createApp(compileToolbar(), { feedInfo: null });
+  const app = renderer.createApp(compileToolbar(), props);
 
   app.component('VMenu', defineComponent({
     setup(_props, { slots }) {
@@ -101,7 +111,7 @@ function mountToolbar() {
   }
 
   app.mount({ children: [] });
-  return { app, icons, titles };
+  return { app, icons, titles, elements };
 }
 
 test('the sort menu does not render a check icon for the selected item', async () => {
@@ -135,6 +145,36 @@ test('the actions menu no longer offers the theme toggle', async () => {
       !icons.some(icon => icon.text === 'mdi-theme-light-dark' || icon.attrs.icon === 'mdi-theme-light-dark'),
       'the theme toggle icon must be removed',
     );
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the toolbar shows the total when a virtual feed has no unread articles', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 0, title: 'Archived articles', unread: 0, aux: 42 },
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '42');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the toolbar prefers the unread count over the virtual feed total', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -1, title: 'Starred articles', unread: 5, aux: 42 },
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '5');
   } finally {
     app.unmount();
   }

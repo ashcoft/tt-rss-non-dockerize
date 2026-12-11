@@ -9,6 +9,8 @@ export interface Feed {
   id: number;
   title: string;
   unread?: number;
+  /** Total count for the starred/published/archived virtual feeds. */
+  aux?: number;
   cat_id?: number | null;
   feed_url?: string;
   icon?: string;

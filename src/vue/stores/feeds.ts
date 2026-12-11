@@ -140,6 +140,16 @@ export const useFeedsStore = defineStore('feeds', () => {
     return feeds.value.reduce((sum, feed) => sum + feed.unread, 0);
   });
 
+  /** Virtual-feed totals as a Map so the lookup does not index a dynamic key. */
+  const specialAuxCountersById = computed(() => {
+    const byId = new Map<number, number>();
+    for (const [key, value] of Object.entries(specialAuxCounters.value)) {
+      const numeric = Number(key);
+      if (Number.isFinite(numeric)) byId.set(numeric, value);
+    }
+    return byId;
+  });
+
   const currentFeed = computed(() => {
     const id = currentFeedId.value;
 
@@ -153,6 +163,9 @@ export const useFeedsStore = defineStore('feeds', () => {
         id,
         title,
         unread: specialCounters.value[id] ?? 0,
+        // Starred/published/archived show their total when nothing is unread,
+        // matching the counter the feed tree displays.
+        aux: specialAuxCountersById.value.get(id) ?? 0,
         cat_id: null,
         feed_url: '',
         site_url: '',
