@@ -17,7 +17,8 @@ to JPEG.
 
 Plugin assumes your tt-rss image cache (``cache/images``) is writable
 and GD library is available to PHP. Build GD with WebP support
-(``--with-webp``) to get WebP output; without it, resized images are JPEG.
+(``--with-webp``) to get WebP output. Without WebP support, resized images use
+JPEG, so GD must also be built with JPEG support (``--with-jpeg``).
 
 1. git clone to ``plugins.local/api_resize_media`` and enable the plugin (preferences - plugins)
 2. Enable "downsample images" option in the API client (for example, tt-rss-android)

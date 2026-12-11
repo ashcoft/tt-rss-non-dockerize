@@ -67,6 +67,13 @@ export function useLongPressContextMenu(container: Ref<HTMLElement | null>): voi
     event.stopPropagation();
   };
 
+  // A new touch is a new interaction. Clearing here keeps the guard from
+  // swallowing the tap on a context-menu item when the browser did not send a
+  // compatibility click after the long-press release.
+  const onDocumentPointerDown = () => {
+    swallowUntil = 0;
+  };
+
   onMounted(() => {
     const element = container.value;
     if (!element) return;
@@ -74,6 +81,7 @@ export function useLongPressContextMenu(container: Ref<HTMLElement | null>): voi
     element.addEventListener('pointermove', onPointerMove, { passive: true });
     element.addEventListener('pointerup', cancel, { passive: true });
     element.addEventListener('pointercancel', cancel, { passive: true });
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
     document.addEventListener('click', onClickCapture, true);
   });
 
@@ -85,6 +93,7 @@ export function useLongPressContextMenu(container: Ref<HTMLElement | null>): voi
       element.removeEventListener('pointerup', cancel);
       element.removeEventListener('pointercancel', cancel);
     }
+    document.removeEventListener('pointerdown', onDocumentPointerDown, true);
     document.removeEventListener('click', onClickCapture, true);
     cancel();
   });

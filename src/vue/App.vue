@@ -1197,8 +1197,9 @@ const saveCurrentSearch = () => {
 };
 
 const deleteSavedSearch = (id: string) => {
-  if (activeSavedSearchId.value === id) activeSavedSearchId.value = null;
-  if (!persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+  if (persistSavedSearches(removeSavedSearch(latestSavedSearches(), id))) {
+    if (activeSavedSearchId.value === id) activeSavedSearchId.value = null;
+  } else {
     showMessage('Could not update saved searches.', 'warning');
   }
 };
