@@ -849,6 +849,11 @@ const sanitizedContent = computed(() =>
     padding: 0 !important;
   }
 
+  /* The wrapper reset must not leave the body text against the screen edge. */
+  #content-wrap#content-wrap .article-view .article-body.content {
+    padding: 10px 14px 24px !important;
+  }
+
   #content-wrap#content-wrap .article-view .article-header.header {
     padding: 4px 8px !important;
   }
