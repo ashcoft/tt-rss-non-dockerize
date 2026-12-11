@@ -837,4 +837,34 @@ const sanitizedContent = computed(() =>
   height: 100%;
   border: 0;
 }
+
+/* Phone: keep the reading-pane header directly under the main toolbar and
+   keep the title and feed metadata close without letting them collide. */
+@media (max-width: 900px) {
+  .article-header {
+    padding: 6px 8px;
+  }
+
+  .article-header-inner {
+    align-items: center;
+    gap: 2px;
+  }
+
+  .article-view .article-header h1 {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: break-word;
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .article-header-inner :deep(.v-btn) {
+    flex: 0 0 auto;
+  }
+
+  .article-meta {
+    gap: 4px;
+    margin-top: 2px;
+  }
+}
 </style>
