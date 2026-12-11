@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, reactive } from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import ts from 'typescript';
 import { createTestRenderer } from './helpers/test-renderer.mjs';
@@ -67,7 +67,10 @@ function mountFeedTree(props) {
     },
   });
 
-  const app = renderer.createApp(FeedTree, props);
+  const propsState = reactive({ ...props });
+  const app = renderer.createApp({
+    setup() { return () => h(FeedTree, propsState); },
+  });
 
   const textOf = (nodes) => {
     if (typeof nodes === 'string') return nodes;
@@ -138,7 +141,13 @@ function mountFeedTree(props) {
   }
 
   app.mount({ children: [] });
-  return { items, buttons, elements, groupToggles };
+  return {
+    items,
+    buttons,
+    elements,
+    groupToggles,
+    setProps: (next) => Object.assign(propsState, next),
+  };
 }
 
 const feeds = [
@@ -316,23 +325,37 @@ test('FeedTree emits category edit and reorder from the category context menu', 
   assert.deepEqual(reorders, [['category', 3, -1]]);
 });
 
-test('FeedTree marks the active category and clears a previous special feed', async () => {
-  const { items } = mountFeedTree({
+test('FeedTree moves the highlight from a special feed to the active category', async () => {
+  const { items, setProps } = mountFeedTree({
     feeds: [],
     categories: [{ id: 3, title: 'News', unread: 1, parent_id: null }],
     labels: [],
-    activeFeedId: 3,
-    activeIsCat: true,
+    activeFeedId: -1,
+    activeIsCat: false,
   });
 
   await nextTick();
 
-  const category = items.find((item) => item.title === 'News');
-  const starred = items.find((item) => item.title === 'Starred articles');
-  assert.ok(category, 'expected the News category');
-  assert.ok(starred, 'expected the Starred special feed');
-  assert.equal(category.active, true, 'the selected category must be highlighted');
-  assert.equal(starred.active, false, 'a previously selected special feed must not stay highlighted');
+  assert.equal(
+    items.findLast((item) => item.title === 'Starred articles').active,
+    true,
+    'the special feed must start highlighted',
+  );
+  assert.equal(items.findLast((item) => item.title === 'News').active, false);
+
+  setProps({ activeFeedId: 3, activeIsCat: true });
+  await nextTick();
+
+  assert.equal(
+    items.findLast((item) => item.title === 'Starred articles').active,
+    false,
+    'a previously selected special feed must not stay highlighted',
+  );
+  assert.equal(
+    items.findLast((item) => item.title === 'News').active,
+    true,
+    'the selected category must be highlighted',
+  );
 });
 
 test('FeedTree highlights the active feed', async () => {
