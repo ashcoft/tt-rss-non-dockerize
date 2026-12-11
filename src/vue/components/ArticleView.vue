@@ -854,13 +854,14 @@ const sanitizedContent = computed(() =>
   }
 
   #content-wrap#content-wrap .article-view .article-header .article-header-inner {
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
   }
 
   #content-wrap#content-wrap .article-view .article-header h1.title {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 8rem;
+    min-width: 8rem;
     overflow-wrap: break-word;
     word-break: normal !important;
     font-size: 1rem !important;
