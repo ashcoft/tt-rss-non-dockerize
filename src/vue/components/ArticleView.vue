@@ -853,6 +853,7 @@ const sanitizedContent = computed(() =>
   .article-view .article-header h1 {
     flex: 1 1 auto;
     min-width: 0;
+    overflow-wrap: break-word;
     font-size: 1rem;
     line-height: 1.25;
   }
