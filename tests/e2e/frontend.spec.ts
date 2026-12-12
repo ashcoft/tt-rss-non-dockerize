@@ -805,6 +805,48 @@ test.describe('Vue front-end', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   });
 
+  test('mobile article pane docks below the headline list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    await page.locator('.feed-list').getByText('All articles', { exact: true }).click();
+    await expect(page.locator('.headlines-list-content .v-list-item-title').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    await page.locator('.headlines-list-content .v-list-item-title').first().click();
+    const panel = page.locator('.article-panel');
+    await expect(panel).toBeVisible({ timeout: 15000 });
+
+    const layout = await page.evaluate(() => {
+      const pane = document.querySelector('.article-panel') as HTMLElement;
+      const header = pane.querySelector('.header') as HTMLElement;
+      const list = document.querySelector('#headlines-frame') as HTMLElement;
+      const paneRect = pane.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      return {
+        position: getComputedStyle(pane).position,
+        headerPosition: getComputedStyle(header).position,
+        paneTop: paneRect.top,
+        paneBottom: paneRect.bottom,
+        paneHeight: paneRect.height,
+        listBottom: listRect.bottom,
+        viewportHeight: innerHeight,
+      };
+    });
+
+    // In flow instead of core's fixed full-screen pane.
+    expect(layout.position).toBe('static');
+    expect(layout.headerPosition).toBe('sticky');
+    // Docked to the bottom of the window without hiding the list above it.
+    expect(Math.abs(layout.paneBottom - layout.viewportHeight)).toBeLessThanOrEqual(1);
+    expect(layout.paneHeight).toBeLessThanOrEqual(844 * 0.55);
+    expect(layout.paneTop).toBeGreaterThan(844 * 0.35);
+    // Flush with the list: no gap, no overlap.
+    expect(Math.abs(layout.listBottom - layout.paneTop)).toBeLessThanOrEqual(1);
+  });
+
   test('widescreen mode collapses the feed tree and removes its splitter', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await login(page);
