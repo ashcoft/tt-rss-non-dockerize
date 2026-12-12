@@ -120,15 +120,14 @@ class Sanitizer {
 	 * sanitize(). Drop the keyword so the image keeps its natural size.
 	 */
 	private static function drop_auto_image_sizes(DOMElement $entry): void {
-		if (!$entry->hasAttribute('sizes'))
-			return;
+		if ($entry->hasAttribute('sizes')) {
+			$sizes = trim((string) preg_replace('/^\s*auto\s*(,|$)/i', '', $entry->getAttribute('sizes')));
 
-		$sizes = trim((string) preg_replace('/^\s*auto\s*(,|$)/i', '', $entry->getAttribute('sizes')));
-
-		if ($sizes !== '')
-			$entry->setAttribute('sizes', $sizes);
-		else
-			$entry->removeAttribute('sizes');
+			if ($sizes !== '')
+				$entry->setAttribute('sizes', $sizes);
+			else
+				$entry->removeAttribute('sizes');
+		}
 	}
 
 	/**
