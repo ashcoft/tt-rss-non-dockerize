@@ -115,6 +115,23 @@ class Sanitizer {
 	}
 
 	/**
+	 * 'sizes="auto"' makes browsers lay the image out at a 300x150 placeholder size
+	 * unless 'width' and 'height' attributes are present, and those are removed by
+	 * sanitize(). Drop the keyword so the image keeps its natural size.
+	 */
+	private static function drop_auto_image_sizes(DOMElement $entry): void {
+		if (!$entry->hasAttribute('sizes'))
+			return;
+
+		$sizes = trim((string) preg_replace('/^\s*auto\s*(,|$)/i', '', $entry->getAttribute('sizes')));
+
+		if ($sizes !== '')
+			$entry->setAttribute('sizes', $sizes);
+		else
+			$entry->removeAttribute('sizes');
+	}
+
+	/**
 	 * @param array<int, string>|null $highlight_words Words to highlight in the HTML output.
 	 *
 	 * @return false|string The HTML, or false if an error occurred.
@@ -213,16 +230,7 @@ class Sanitizer {
 				$entry->setAttribute('loading', 'lazy');
 			}
 
-			// 'sizes="auto"' makes browsers lay the image out at a 300x150 placeholder size
-			// unless 'width' and 'height' attributes are present, and those are removed below
-			if ($entry->hasAttribute('sizes')) {
-				$sizes = trim((string) preg_replace('/^\s*auto\s*(,|$)/i', '', $entry->getAttribute('sizes')));
-
-				if ($sizes !== '')
-					$entry->setAttribute('sizes', $sizes);
-				else
-					$entry->removeAttribute('sizes');
-			}
+			self::drop_auto_image_sizes($entry);
 
 			if ($entry->hasAttribute('poster')) {
 				$rewritten_url = UrlHelper::rewrite_relative($rewrite_base_url, $entry->getAttribute('poster'), $entry->tagName, 'poster');
