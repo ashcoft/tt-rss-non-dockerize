@@ -2622,7 +2622,7 @@ body.ttrss_index #main {
     display: block;
     position: fixed;
     inset: var(--app-header-height, 52px) 0 0 0;
-    /* Above the article panel (1001), below the drawer (1100). */
+    /* Above the reading pane, below the drawer (1100). */
     z-index: 1099;
     background: rgba(0, 0, 0, 0.35);
   }
@@ -2631,13 +2631,40 @@ body.ttrss_index #main {
     width: 100%;
   }
 
+  /* Keep the reading pane in the column and dock it below the headline list
+     instead of covering the whole window, so the list stays visible and
+     scrollable while an article is open. A saved widescreen preference must
+     not turn the phone layout into a row. */
+  .wide-screen .content-body {
+    flex-direction: column;
+  }
+
+  .wide-screen .content {
+    flex: 1 1 auto;
+  }
+
+  .wide-screen .article-panel {
+    flex-basis: auto;
+    border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
+    border-left: 0;
+  }
+
   .article-panel {
-    position: fixed;
-    inset: var(--app-header-height, 52px) 0 0 0;
-    z-index: 1001;
-    width: auto;
-    max-width: none;
-    border-top: 0;
+    position: static;
+    inset: auto;
+    flex: 0 0 auto !important;
+    height: var(--article-pane-height, min(50vh, 520px));
+    min-height: 180px;
+    border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  /* Title and actions stay reachable while the article body scrolls. */
+  .article-panel .header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: rgb(var(--v-theme-surface));
   }
 }
 

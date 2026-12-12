@@ -805,6 +805,73 @@ test.describe('Vue front-end', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   });
 
+  test('mobile article pane docks below the headline list', async ({ page }) => {
+    // The pane enters with a short transition; reduced motion makes the geometry
+    // deterministic and also exercises the reduced-motion path.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    await page.locator('.feed-list').getByText('All articles', { exact: true }).click();
+    await expect(page.locator('.headlines-list-content .v-list-item-title').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    await page.locator('.headlines-list-content .v-list-item-title').first().click();
+    const panel = page.locator('.article-panel');
+    await expect(panel).toBeVisible({ timeout: 15000 });
+
+    const readLayout = () =>
+      page.evaluate(() => {
+        const pane = document.querySelector('.article-panel') as HTMLElement;
+        const header = pane.querySelector('.header') as HTMLElement;
+        const list = document.querySelector('#headlines-frame') as HTMLElement;
+        const paneRect = pane.getBoundingClientRect();
+        const headerRect = header.getBoundingClientRect();
+        const listRect = list.getBoundingClientRect();
+        return {
+          position: getComputedStyle(pane).position,
+          headerPosition: getComputedStyle(header).position,
+          paneTop: paneRect.top,
+          paneBottom: paneRect.bottom,
+          paneHeight: paneRect.height,
+          headerTop: headerRect.top,
+          listBottom: listRect.bottom,
+          viewportHeight: innerHeight,
+        };
+      });
+
+    // Poll instead of measuring mid-transition.
+    await expect.poll(async () => Math.round((await readLayout()).paneBottom)).toBe(844);
+    const layout = await readLayout();
+
+    // In flow instead of core's fixed full-screen pane.
+    expect(layout.position).toBe('static');
+    expect(layout.headerPosition).toBe('sticky');
+    // Docked to the bottom of the window without hiding the list above it.
+    expect(Math.abs(layout.paneBottom - layout.viewportHeight)).toBeLessThanOrEqual(1);
+    expect(layout.paneHeight).toBeLessThanOrEqual(844 * 0.55);
+    expect(layout.paneTop).toBeGreaterThan(844 * 0.35);
+    // Flush with the list: no gap, no overlap.
+    expect(Math.abs(layout.listBottom - layout.paneTop)).toBeLessThanOrEqual(1);
+
+    // Scrolling the list must not move the docked pane.
+    await page.locator('#headlines-frame').evaluate((el) => el.scrollTo(0, 200));
+    const afterListScroll = await readLayout();
+    expect(Math.abs(afterListScroll.paneTop - layout.paneTop)).toBeLessThanOrEqual(1);
+
+    // The height is configurable, and the header stays pinned while the body scrolls.
+    await page.evaluate(() => document.documentElement.style.setProperty('--article-pane-height', '240px'));
+    await expect.poll(async () => Math.round((await readLayout()).paneHeight)).toBe(240);
+    const scrollable = await panel.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    if (scrollable) {
+      await panel.evaluate((el) => el.scrollTo(0, 120));
+      const scrolled = await readLayout();
+      expect(Math.abs(scrolled.headerTop - scrolled.paneTop)).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('widescreen mode collapses the feed tree and removes its splitter', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await login(page);
