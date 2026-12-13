@@ -789,9 +789,60 @@ class Article extends Handler_Protected {
 
 		if ($html !== false && $isHtml === true) {
 			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
+
+			// Some WordPress sites only serve article HTML to browsers and answer
+			// bots with a challenge page, while their REST API stays reachable.
+			// Ask it for the post content and take the image from there.
+			if ($image === "") {
+				$image = self::wordpressImage($url);
+			}
 		}
 
 		return $image;
+	}
+
+	/**
+	 * Fetch an article image through the WordPress REST API.
+	 *
+	 * Only used when the page itself yielded nothing, so text-only and video-only
+	 * pages simply come back empty.
+	 */
+	private static function wordpressImage(string $url): string {
+		$parts = parse_url($url);
+
+		if (!is_array($parts) || empty($parts["host"])) {
+			return "";
+		}
+
+		$base = ($parts["scheme"] ?? "https") . "://" . $parts["host"];
+
+		foreach (ArticleImage::wordpressSlugCandidates($url) as $slug) {
+			$query = "rest_route=" . rawurlencode("/wp/v2/posts")
+				. "&slug=" . rawurlencode($slug)
+				. "&_fields=" . rawurlencode("content.rendered,jetpack_featured_media_url");
+
+			// Path-keyed caches can pin /feed/ to a stale response, so retry under
+			// a unique segment.
+			foreach (["/feed/", "/feed/" . bin2hex(random_bytes(4)) . "/"] as $path) {
+				[$body, $contentType] = UrlHelper::fetchWithState([
+					"url" => $base . $path . "?" . $query,
+					"max_size" => 512 * 1024,
+					"timeout" => 10,
+					"strict_private_ip" => true,
+					"http_accept" => "application/json",
+				]);
+
+				if (is_string($body) && $body !== "") {
+					$image = ArticleImage::extractFromWordpressJson($body, $url);
+
+					if ($image !== "") {
+						return $image;
+					}
+				}
+			}
+		}
+
+		return "";
 	}
 
 	/**

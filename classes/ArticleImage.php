@@ -20,6 +20,68 @@ class ArticleImage {
                 return $image;
         }
 
+        /**
+         * Slugs a WordPress permalink might use in the REST API.
+         *
+         * Some permalinks append the post ID (slug-12345) while the REST API
+         * expects the bare slug, so both variants are worth trying.
+         *
+         * @return array<int, string>
+         */
+        public static function wordpressSlugCandidates(string $url): array {
+                $path = (string)parse_url($url, PHP_URL_PATH);
+                $segment = rawurldecode(basename(rtrim($path, "/")));
+
+                if ($segment === "") {
+                        return [];
+                }
+
+                $stripped = preg_replace('/-\d+$/', "", $segment);
+
+                // Prefer the bare slug: permalinks with an ID suffix are the common
+                // case that needs the fallback, and it saves a lookup for the rest.
+                if (is_string($stripped) && $stripped !== "" && $stripped !== $segment) {
+                        return [$stripped, $segment];
+                }
+
+                return [$segment];
+        }
+
+        /**
+         * Take the first image out of a WordPress REST API posts response.
+         */
+        public static function extractFromWordpressJson(string $json, string $base_url): string {
+                $data = json_decode($json, true);
+
+                if (!is_array($data)) {
+                        return "";
+                }
+
+                $post = $data[0] ?? null;
+
+                if (!is_array($post)) {
+                        return "";
+                }
+
+                $content = $post["content"]["rendered"] ?? "";
+
+                if (is_string($content) && $content !== "") {
+                        $image = self::extract($content, $base_url);
+
+                        if ($image !== "") {
+                                return $image;
+                        }
+                }
+
+                $featured = $post["jetpack_featured_media_url"] ?? "";
+
+                if (is_string($featured) && $featured !== "") {
+                        return self::resolveImageCandidate($featured, $base_url);
+                }
+
+                return "";
+        }
+
         private static function loadHtmlDocument(string $html): ?DOMDocument {
                 $doc = new DOMDocument();
                 $previous = libxml_use_internal_errors(true);
