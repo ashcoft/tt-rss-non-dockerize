@@ -787,11 +787,226 @@ class Article extends Handler_Protected {
 			|| str_contains($contentType, "text/html") === true
 			|| str_contains($contentType, "application/xhtml") === true;
 
+		$articleUrl = $url;
+
+		// A rejected redirect can still be reported as the effective URL, so only
+		// adopt it when it is a public address the fetcher would accept.
+		if ($effectiveUrl !== ""
+				&& UrlHelper::validate($effectiveUrl, true) !== false
+				&& UrlHelper::has_disallowed_ip($effectiveUrl, true, false) === false) {
+			$articleUrl = $effectiveUrl;
+		}
+
 		if ($html !== false && $isHtml === true) {
-			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
+			$image = ArticleImage::extract($html, $articleUrl);
+		}
+
+		// Some WordPress sites only serve article HTML to browsers and answer bots
+		// with a challenge page, while their REST API stays reachable. Ask it for
+		// the post content and take the image from there. Accessible pages that do
+		// not look like WordPress are skipped to avoid pointless requests.
+		$looksWordpress = $html === false
+			|| self::looksLikeChallenge((string)$html) === true
+			|| stripos((string)$html, "/wp-content/") !== false
+			|| stripos((string)$html, "/wp-json") !== false
+			|| stripos((string)$html, "wp-block-") !== false;
+
+		if ($image === "" && $looksWordpress === true) {
+			$image = self::wordpressImage($articleUrl, $maxSize, $timeout);
 		}
 
 		return $image;
+	}
+
+	private const MAX_WORDPRESS_IMAGE_REQUESTS = 10;
+
+
+	/**
+	 * Whether the response looks like a bot challenge rather than the article.
+	 */
+	private static function looksLikeChallenge(string $html): bool {
+		$markers = ["Just a moment", "cf-chl", "challenge-platform", "Attention Required",
+			"Enable JavaScript and cookies", "captcha-delivery"];
+
+		foreach ($markers as $marker) {
+			if (stripos($html, $marker) !== false) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Fetch an article image through the WordPress REST API.
+	 *
+	 * Only used when the page itself yielded nothing, so text-only and video-only
+	 * pages simply come back empty.
+	 */
+	private static function wordpressImage(string $url, int $max_size, int $timeout): string {
+		$parts = parse_url($url);
+
+		if (is_array($parts) === false) {
+			return "";
+		}
+
+		$host = $parts["host"] ?? "";
+
+		if ($host === "") {
+			return "";
+		}
+
+		if (isset($parts["port"]) === true) {
+			$host .= ":" . $parts["port"];
+		}
+
+		$scheme = $parts["scheme"] ?? "https";
+		$path = (string)($parts["path"] ?? "");
+		$timeout = $timeout > 0 ? min(10, $timeout) : 10;
+		$max_size = $max_size > 0 ? $max_size : 512 * 1024;
+		$deadline = microtime(true) + 15;
+
+		$slugs = ArticleImage::wordpressSlugCandidates($url);
+
+		if ($slugs === []) {
+			return "";
+		}
+
+		// All candidate bases share the host, so one check covers them and avoids
+		// repeated DNS lookups for a long permalink.
+		if (UrlHelper::has_disallowed_ip($scheme . "://" . $host, true, false) === true) {
+			return "";
+		}
+
+		$bases = self::wordpressBases($scheme, $host, $path);
+		$baseCount = count($bases);
+		$requests = 0;
+
+		foreach ($bases as $index => $base) {
+			if ($requests >= self::MAX_WORDPRESS_IMAGE_REQUESTS) {
+				break;
+			}
+
+			// Reserve a plain and a cache-busted attempt for every base that still
+			// has to be tried, so a wrong prefix cannot starve the real
+			// installation path. The current base may use the rest.
+			$reserved = 2 * ($baseCount - $index - 1);
+			$available = self::MAX_WORDPRESS_IMAGE_REQUESTS - $requests - $reserved;
+			$limit = max(1, min(2 * count($slugs), $available));
+
+			[$image, $matched] = self::probeWordpressBase($base, $slugs, $limit, $url,
+				$max_size, $timeout, $deadline, $requests);
+
+			if ($image !== "") {
+				return $image;
+			}
+
+			// The API answered with this article: it has no image.
+			if ($matched === true) {
+				return "";
+			}
+		}
+
+		return "";
+	}
+
+	/**
+	 * Try one candidate base: plain requests for every slug first, then the
+	 * cache-busted retries, within the given request limit.
+	 *
+	 * @param array<int, string> $slugs
+	 *
+	 * @return array{0: string, 1: bool} image and whether the API matched the article
+	 */
+	private static function probeWordpressBase(string $base, array $slugs, int $limit, string $url,
+			int $max_size, int $timeout, float $deadline, int &$requests): array {
+		$baseRequests = 0;
+
+		foreach ([false, true] as $bustCache) {
+			foreach ($slugs as $slug) {
+				if ($baseRequests >= $limit
+						|| $requests >= self::MAX_WORDPRESS_IMAGE_REQUESTS) {
+					return ["", false];
+				}
+
+				$baseRequests++;
+				$body = self::fetchWordpressJson(self::wordpressUrl($base, $slug, $bustCache),
+					$max_size, $timeout, $deadline, $requests);
+
+				$image = ArticleImage::extractFromWordpressJson($body, $url, $url);
+
+				if ($image !== "") {
+					return [$image, false];
+				}
+
+				if (ArticleImage::matchingWordpressPost($body, $url) !== null) {
+					return ["", true];
+				}
+			}
+		}
+
+		return ["", false];
+	}
+
+	private static function wordpressUrl(string $base, string $slug, bool $bust_cache): string {
+		$query = "rest_route=" . rawurlencode("/wp/v2/posts")
+			. "&slug=" . rawurlencode($slug)
+			. "&_fields=" . rawurlencode("content.rendered,jetpack_featured_media_url,link");
+
+		$path = $bust_cache === true ? "/feed/" . bin2hex(random_bytes(4)) . "/" : "/feed/";
+
+		return $base . $path . "?" . $query;
+	}
+
+	private static function fetchWordpressJson(string $url, int $max_size, int $timeout,
+			float $deadline, int &$requests): string {
+		if ($requests >= self::MAX_WORDPRESS_IMAGE_REQUESTS) {
+			return "";
+		}
+
+		$remaining = (int)ceil($deadline - microtime(true));
+
+		if ($remaining < 1) {
+			return "";
+		}
+
+		$requests++;
+
+		[$body] = UrlHelper::fetchWithState([
+			"url" => $url,
+			"max_size" => $max_size,
+			"timeout" => min($timeout, $remaining),
+			"strict_private_ip" => true,
+			"http_accept" => "application/json",
+		]);
+
+		return is_string($body) === true ? $body : "";
+	}
+
+	/**
+	 * Candidate WordPress base URLs for an article: the host root, then the
+	 * path prefixes of the permalink, shortest first, so installations under
+	 * /blog/ or /sites/news/ are reachable.
+	 *
+	 * @return array<int, string>
+	 */
+	public static function wordpressBases(string $scheme, string $host, string $path): array {
+		$bases = [$scheme . "://" . $host];
+		$segments = array_values(array_filter(explode("/", trim(substr($path, 0, 512), "/")),
+			static fn(string $segment): bool => $segment !== ""));
+
+		// The last segment is the post slug; the rest are installation prefixes.
+		// Cap the depth so a hostile permalink cannot grow the list quadratically.
+		$segments = array_slice($segments, 0, 5);
+		array_pop($segments);
+		$prefix = "";
+
+		foreach ($segments as $segment) {
+			$prefix .= "/" . $segment;
+			$bases[] = $scheme . "://" . $host . $prefix;
+		}
+
+		return array_values(array_unique($bases));
 	}
 
 	/**
