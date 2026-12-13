@@ -791,7 +791,125 @@ class Article extends Handler_Protected {
 			$image = ArticleImage::extract($html, $effectiveUrl !== "" ? $effectiveUrl : $url);
 		}
 
+		// Some WordPress sites only serve article HTML to browsers and answer bots
+		// with a challenge page, while their REST API stays reachable. Ask it for
+		// the post content and take the image from there. Accessible pages that do
+		// not look like WordPress are skipped to avoid pointless requests.
+		$looksWordpress = $html === false
+			|| str_contains((string)$html, "/wp-content/") === true
+			|| str_contains((string)$html, "/wp-json") === true
+			|| str_contains((string)$html, "wp-block-") === true;
+
+		if ($image === "" && $looksWordpress === true) {
+			$image = self::wordpressImage($url, $maxSize, $timeout);
+		}
+
 		return $image;
+	}
+
+	/**
+	 * Fetch an article image through the WordPress REST API.
+	 *
+	 * Only used when the page itself yielded nothing, so text-only and video-only
+	 * pages simply come back empty.
+	 */
+	private static int $wordpressImageRequests = 0;
+
+	private const MAX_WORDPRESS_IMAGE_REQUESTS = 4;
+
+	private static function wordpressImage(string $url, int $max_size, int $timeout): string {
+		$parts = parse_url($url);
+
+		if (is_array($parts) === false) {
+			return "";
+		}
+
+		$host = $parts["host"] ?? "";
+
+		if ($host === "") {
+			return "";
+		}
+
+		$scheme = $parts["scheme"] ?? "https";
+		$path = (string)($parts["path"] ?? "");
+		$timeout = $timeout > 0 ? min(10, $timeout) : 10;
+		$max_size = $max_size > 0 ? $max_size : 512 * 1024;
+		$deadline = microtime(true) + 15;
+		self::$wordpressImageRequests = 0;
+
+		foreach (self::wordpressBases($scheme, $host, $path) as $base) {
+			foreach (ArticleImage::wordpressSlugCandidates($url) as $slug) {
+				$query = "rest_route=" . rawurlencode("/wp/v2/posts")
+					. "&slug=" . rawurlencode($slug)
+					. "&_fields=" . rawurlencode("content.rendered,jetpack_featured_media_url,link");
+
+				$plain = self::fetchWordpressJson($base . "/feed/?" . $query,
+					$max_size, $timeout, $deadline);
+
+				if ($plain !== "") {
+					$image = ArticleImage::extractFromWordpressJson($plain, $url, $url);
+
+					if ($image !== "") {
+						return $image;
+					}
+
+					// The API answered with this article: it simply has no image.
+					if (ArticleImage::matchingWordpressPost($plain, $url) !== null) {
+						continue;
+					}
+				}
+
+				// Stale path-keyed caches can answer with another post, so retry
+				// under a unique segment.
+				$unique = self::fetchWordpressJson(
+					$base . "/feed/" . bin2hex(random_bytes(4)) . "/?" . $query,
+					$max_size, $timeout, $deadline);
+
+				$image = ArticleImage::extractFromWordpressJson($unique, $url, $url);
+
+				if ($image !== "") {
+					return $image;
+				}
+			}
+		}
+
+		return "";
+	}
+
+	private static function fetchWordpressJson(string $url, int $max_size, int $timeout,
+			float $deadline): string {
+		if (self::$wordpressImageRequests >= self::MAX_WORDPRESS_IMAGE_REQUESTS
+				|| microtime(true) >= $deadline) {
+			return "";
+		}
+
+		self::$wordpressImageRequests++;
+
+		[$body] = UrlHelper::fetchWithState([
+			"url" => $url,
+			"max_size" => $max_size,
+			"timeout" => $timeout,
+			"strict_private_ip" => true,
+			"http_accept" => "application/json",
+		]);
+
+		return is_string($body) === true ? $body : "";
+	}
+
+	/**
+	 * @return array<int, string>
+	 */
+	private static function wordpressBases(string $scheme, string $host, string $path): array {
+		$bases = [$scheme . "://" . $host];
+		$segments = array_values(array_filter(explode("/", trim($path, "/")),
+			static fn(string $segment): bool => $segment !== ""));
+
+		// A WordPress install can live under a path such as /blog/.
+		if (count($segments) > 1) {
+			$bases[] = $scheme . "://" . $host . "/" . $segments[0];
+		}
+
+		return array_values(array_unique($bases));
 	}
 
 	/**
