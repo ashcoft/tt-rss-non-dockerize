@@ -1,8 +1,7 @@
 # CodeFactor configuration
-# Keep build output and third-party bundles out of analysis so the
-# grade reflects first-party source.
+# Exclude third-party libraries and committed bundles, not first-party source.
+# js/plugin-sdk.js and the rest of js/ are hand-written and stay analysed.
 exclude_paths:
-  - "js/**"
   - "lib/**"
   - "locale/**"
   - "images/**"
@@ -13,3 +12,4 @@ exclude_patterns:
   - "**/*.min.js"
   - "**/*.min.css"
   - "**/*.map"
+  - "**/vendor/**"
