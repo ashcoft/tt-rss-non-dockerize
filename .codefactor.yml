@@ -1,0 +1,15 @@
+# CodeFactor configuration
+# Exclude third-party libraries and committed bundles, not first-party source.
+# js/plugin-sdk.js and the rest of js/ are hand-written and stay analysed.
+exclude_paths:
+  - "lib/**"
+  - "locale/**"
+  - "images/**"
+  - "cache/**"
+  - "lock/**"
+
+exclude_patterns:
+  - "**/*.min.js"
+  - "**/*.min.css"
+  - "**/*.map"
+  - "**/vendor/**"
