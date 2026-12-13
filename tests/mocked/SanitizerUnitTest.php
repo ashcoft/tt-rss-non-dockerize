@@ -159,6 +159,14 @@ final class SanitizerUnitTest extends TestCase {
 		$this->assertStringContainsString('sizes="500px"', $result);
 	}
 
+	public function test_sanitize_keeps_sizes_on_non_image_elements(): void {
+		$input = '<a href="https://example.com/" sizes="auto">link</a>';
+		$result = Sanitizer::sanitize($input);
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('sizes="auto"', $result);
+	}
+
 	public function test_sanitize_rewrites_relative_urls(): void {
 		$input = '<a href="/page.html">Link</a>';
 		$site_url = 'https://example.com';

@@ -231,7 +231,9 @@ class Sanitizer {
 				$entry->setAttribute('loading', 'lazy');
 			}
 
-			self::drop_auto_image_sizes($entry);
+			// only img/source carry sizes; the XPath also matches a and video
+			if (in_array($entry->nodeName, ['img', 'source'], true))
+				self::drop_auto_image_sizes($entry);
 
 			if ($entry->hasAttribute('poster')) {
 				$rewritten_url = UrlHelper::rewrite_relative($rewrite_base_url, $entry->getAttribute('poster'), $entry->tagName, 'poster');
