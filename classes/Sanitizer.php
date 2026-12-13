@@ -232,7 +232,7 @@ class Sanitizer {
 			}
 
 			// only img/source carry sizes; the XPath also matches a and video
-			if (in_array($entry->nodeName, ['img', 'source'], true))
+			if ($entry->nodeName === 'img' || $entry->nodeName === 'source')
 				self::drop_auto_image_sizes($entry);
 
 			if ($entry->hasAttribute('poster')) {
