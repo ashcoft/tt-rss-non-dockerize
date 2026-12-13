@@ -98,7 +98,41 @@ jobs:
 
     - name: PHPUnit (tests with mocked dependencies)
       run: |
+        # The mocked suite exercises helpers the functional suite cannot reach
+        # (e.g. Sanitizer::sanitize()). Report coverage for the source files this
+        # PR changes so Codecov can score the patch without pulling unrelated
+        # files into the project total.
+        if [ "${{ matrix.php }}" = "8.4" ] && [ -n "${{ github.base_ref }}" ]; then
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          changed=$(git diff --name-only FETCH_HEAD HEAD -- 'classes/*.php' 'lib/*.php')
+          if [ -n "$changed" ]; then
+            {
+              echo '<phpunit bootstrap="tests/MockedDepsBootstrap.php">'
+              echo '  <source>'
+              echo '    <include>'
+              for file in $changed; do
+                echo "      <file>${file}</file>"
+              done
+              echo '    </include>'
+              echo '  </source>'
+              echo '</phpunit>'
+            } > .phpunit-mocked.xml
+            phpunit -c .phpunit-mocked.xml --coverage-clover coverage-mocked.xml tests/mocked/
+            exit 0
+          fi
+        fi
+
         phpunit --no-configuration --bootstrap tests/MockedDepsBootstrap.php tests/mocked/
+
+    - name: Collect coverage reports
+      id: coverage
+      if: matrix.php == '8.4'
+      run: |
+        files=coverage.xml
+        if [ -f coverage-mocked.xml ]; then
+          files="${files},coverage-mocked.xml"
+        fi
+        echo "files=${files}" >> "$GITHUB_OUTPUT"
 
     - name: Upload coverage to Codecov
       # Upload the report whenever the coverage run produced one, even if the
@@ -109,7 +143,7 @@ jobs:
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
-        files: coverage.xml
+        files: ${{ steps.coverage.outputs.files }}
         fail_ci_if_error: false
 
   rector:
