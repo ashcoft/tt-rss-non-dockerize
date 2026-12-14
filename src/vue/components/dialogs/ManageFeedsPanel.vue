@@ -82,28 +82,12 @@
 
             <!-- The page advertises more than one feed; the backend adds
                  nothing until one is chosen. -->
-            <template v-if="discoveredFeeds.length > 1">
-              <v-alert type="info" variant="tonal" density="compact" class="mt-4">
-                That page advertises {{ discoveredFeeds.length }} feeds.
-              </v-alert>
-              <v-select
-                v-model="chosenFeedUrl"
-                :items="discoveredFeeds"
-                item-title="title"
-                item-value="url"
-                label="Feed found on that page"
-                class="mt-2"
-              />
-              <v-btn
-                color="primary"
-                :loading="busy"
-                :disabled="!chosenFeedUrl"
-                class="mt-2"
-                @click="subscribeChosen"
-              >
-                Subscribe to selected feed
-              </v-btn>
-            </template>
+            <FeedChoiceSelect
+              v-model="chosenFeedUrl"
+              :feeds="discoveredFeeds"
+              :loading="busy"
+              @subscribe="subscribeChosen"
+            />
           </v-window-item>
 
           <!-- Edit feed -->
@@ -668,6 +652,8 @@ import { hiddenByCollapsedAncestor } from '../../utils/feedGroupVisibility';
 import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/feedSearch';
 import { inactiveFeedStyle, isInactiveFeed as isInactiveFeedStatus } from '../../utils/feedStatus';
 import api from '../../api/client';
+import FeedChoiceSelect from '../FeedChoiceSelect.vue';
+import { subscribeFailure } from '../../utils/subscribeFailure';
 import {
   FEED_PUBLISHED,
   FEED_PURGE_INTERVALS,
@@ -1041,24 +1027,6 @@ const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') =>
   messageType.value = type;
 };
 
-/** Human text for the legacy Feeds/add status codes. */
-const subscribeFailure = (code: number, fallback: string): string => {
-  switch (code) {
-    case 2:
-      return 'Specified URL seems to be invalid.';
-    case 3:
-      return "Specified URL doesn't seem to contain any feeds.";
-    case 5:
-      return "Couldn't download the specified URL.";
-    case 6:
-      return 'Invalid content.';
-    case 8:
-      return 'You are not allowed to perform this operation.';
-    default:
-      return fallback;
-  }
-};
-
 const discoveredFeeds = ref<Array<{ url: string; title: string }>>([]);
 const chosenFeedUrl = ref<string | null>(null);
 /** Page that produced no feed, so the RSS Finder builder can be offered. */
@@ -1093,7 +1061,9 @@ const subscribe = async (url: string) => {
   busy.value = false;
 
   if (result.ok) {
-    if (result.code === 0) {
+    if (result.message) {
+      notify(result.message, 'error');
+    } else if (result.code === 0) {
       notify('You are already subscribed to this feed.', 'info');
     } else {
       notify(`Subscribed to ${url}`);
