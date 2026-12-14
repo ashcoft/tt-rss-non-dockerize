@@ -2637,10 +2637,10 @@ body.ttrss_index #main {
   .article-panel {
     position: fixed;
     inset: var(--app-header-height, 52px) 0 0 0;
+    z-index: 1001;
     flex: 0 0 auto !important;
     height: auto;
     min-height: 0;
-    z-index: 1001;
     border-top: 0;
     padding-bottom: env(safe-area-inset-bottom, 0);
   }
