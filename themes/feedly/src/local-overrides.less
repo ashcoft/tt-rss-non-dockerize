@@ -243,3 +243,17 @@ body.flat.ttrss_utility {
     color: CanvasText;
   }
 });
+
+// Phone: the reading pane opens directly under the header and fills the rest
+// of the viewport. Docking it under the headline list left a gap under the
+// toolbar. Applies to the Vue shell's `.article-panel`.
+@media (max-width: 900px) {
+  .article-panel {
+    position: fixed !important;
+    inset: var(--app-header-height, 52px) 0 0 0 !important;
+    z-index: 1001 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    border-top: 0 !important;
+  }
+}

@@ -2631,31 +2631,17 @@ body.ttrss_index #main {
     width: 100%;
   }
 
-  /* Keep the reading pane in the column and dock it below the headline list
-     instead of covering the whole window, so the list stays visible and
-     scrollable while an article is open. A saved widescreen preference must
-     not turn the phone layout into a row. */
-  .wide-screen .content-body {
-    flex-direction: column;
-  }
-
-  .wide-screen .content {
-    flex: 1 1 auto;
-  }
-
-  .wide-screen .article-panel {
-    flex-basis: auto;
-    border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
-    border-left: 0;
-  }
-
+  /* On phones the reading pane opens directly under the header and fills the
+     rest of the viewport. Docking it below the headline list pushed it halfway
+     down the screen with a gap under the toolbar. */
   .article-panel {
-    position: static;
-    inset: auto;
+    position: fixed;
+    inset: var(--app-header-height, 52px) 0 0 0;
+    z-index: 1001;
     flex: 0 0 auto !important;
-    height: var(--article-pane-height, min(50vh, 520px));
-    min-height: 180px;
-    border-top: 1px solid rgba(var(--v-theme-on-background), 0.12);
+    height: auto;
+    min-height: 0;
+    border-top: 0;
     padding-bottom: env(safe-area-inset-bottom, 0);
   }
 
