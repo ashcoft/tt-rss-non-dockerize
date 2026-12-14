@@ -257,3 +257,20 @@ body.flat.ttrss_utility {
     border-top: 0 !important;
   }
 }
+
+// Phone: with an article open the list is hidden and the pane fills the column
+// under the header. In-flow layout means no measured offset and no gap.
+@media (max-width: 900px) {
+  .content-body:has(> .article-panel) > section {
+    display: none;
+  }
+
+  .article-panel {
+    position: static !important;
+    inset: auto !important;
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    border-top: 0 !important;
+  }
+}
