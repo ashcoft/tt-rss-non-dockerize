@@ -52,6 +52,7 @@
           @category-action="handleCategoryAction"
           @select-saved-search="runSavedSearch"
           @delete-saved-search="deleteSavedSearch"
+          @browse-new-feed="handleBrowseNewFeed"
         />
       </aside>
       <div
@@ -239,6 +240,7 @@
       @debug="debugFeedUpdate"
       @changed="handleFeedsChanged"
     />
+    <BrowseNewFeedDialog v-model="browseNewFeedOpen" />
     <PreferencesDialog v-model="prefsOpen" :initial-tab="prefsTab" @notify="showMessage" />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
     <GeneratedFeedDialog
@@ -387,6 +389,7 @@ import FeedsWithErrorsDialog from './components/dialogs/FeedsWithErrorsDialog.vu
 import PreferencesDialog from './components/dialogs/PreferencesDialog.vue';
 import HotkeyHelpDialog from './components/dialogs/HotkeyHelpDialog.vue';
 import GeneratedFeedDialog from './components/dialogs/GeneratedFeedDialog.vue';
+import BrowseNewFeedDialog from './components/dialogs/BrowseNewFeedDialog.vue';
 import { useKeyboard } from './composables/useKeyboard';
 import { runDetached } from './utils/runDetached';
 import { clampPaneSize, keyboardPaneSize, type PaneBounds } from './utils/splitter';
@@ -462,6 +465,7 @@ watch(headerRef, (element) => {
   headerHeight.value = Math.round(element.getBoundingClientRect().height);
 });
 const feedsDialogOpen = ref(false);
+const browseNewFeedOpen = ref(false);
 const feedsDialogTab = ref('add');
 const feedsDialogFeedId = ref<number | null>(null);
 
@@ -1063,6 +1067,11 @@ const handleCategoryAction = async (action: string, categoryId: number) => {
     // Categories are renamed and removed in the Manage Feeds categories tab.
     openFeedsDialog('categories');
   }
+};
+
+/** Open the in-app feed browser from the sidebar. */
+const handleBrowseNewFeed = () => {
+  browseNewFeedOpen.value = true;
 };
 
 // Handlers

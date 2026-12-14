@@ -38,6 +38,17 @@
             </span>
           </template>
         </v-list-item>
+
+        <!-- Not a feed: opens the Feedspot browser. It lives here rather than
+             with the feeds so it never takes part in selection or counters. -->
+        <v-list-item
+          title="Browse new feed"
+          @click="emit('browse-new-feed')"
+        >
+          <template #prepend>
+            <v-icon>mdi-compass</v-icon>
+          </template>
+        </v-list-item>
       </v-list-group>
 
       <!-- Saved searches: recurring queries behave like virtual feeds. -->
@@ -401,6 +412,7 @@ const emit = defineEmits<{
   (e: 'move-feed', sourceFeedId: number, targetFeedId: number): void;
   (e: 'select-saved-search', search: SavedSearch): void;
   (e: 'delete-saved-search', id: string): void;
+  (e: 'browse-new-feed'): void;
 }>();
 
 // Matches LABEL_BASE_INDEX in include/functions.php. Feed ids below it are
