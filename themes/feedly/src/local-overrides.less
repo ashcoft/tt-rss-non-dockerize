@@ -222,3 +222,24 @@ body.flat.ttrss_utility {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Mobile: sit the article pane directly under the toolbar and pin the article
+// header while the article itself scrolls.
+// ---------------------------------------------------------------------------
+.media(0, md, {
+  #content-wrap,
+  #content-insert {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  #content-insert .cdm .header,
+  #content-insert .cdm.expanded .header {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 5 !important;
+    background-color: Canvas !important;
+    color: CanvasText;
+  }
+});
