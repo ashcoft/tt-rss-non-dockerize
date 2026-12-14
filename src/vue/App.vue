@@ -2631,14 +2631,17 @@ body.ttrss_index #main {
     width: 100%;
   }
 
-  /* On phones the reading pane opens directly under the header and fills the
-     rest of the viewport. Docking it below the headline list pushed it halfway
-     down the screen with a gap under the toolbar. */
+  /* With an article open the headline list is hidden and the pane fills the
+     column directly under the header. No fixed positioning means no measured
+     offset, so there is no gap to get wrong. */
+  .content-body:has(> .article-panel) > section {
+    display: none;
+  }
+
   .article-panel {
-    position: fixed;
-    inset: var(--app-header-height, 52px) 0 0 0;
-    z-index: 1001;
-    flex: 0 0 auto !important;
+    position: static;
+    inset: auto;
+    flex: 1 1 auto !important;
     height: auto;
     min-height: 0;
     border-top: 0;
