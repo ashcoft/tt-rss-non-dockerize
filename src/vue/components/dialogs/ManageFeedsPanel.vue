@@ -1462,7 +1462,10 @@ const resetCatSort = async () => {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  max-height: 70dvh;
+  /* Track the dialog, not the viewport: the panel must always fit inside the
+     preferences body, otherwise that outer scroller moves the tab bar too. */
+  max-height: calc(100vh - 220px);
+  max-height: calc(100dvh - 220px);
 }
 
 .feed-tabs {
