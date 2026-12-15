@@ -1247,9 +1247,9 @@ const saveFeedChanges = async () => {
   busy.value = false;
   notify(ok ? 'Feed saved' : feedStore.error ?? 'Failed to save feed', ok ? 'success' : 'error');
   if (ok) {
-    // The maintenance lists are fetched separately from the feed tree, so
-    // refresh them too or they keep showing the pre-edit record.
-    await Promise.all([loadInactive(), loadErrors()]);
+    // Re-read the record so the form shows what was actually stored, and
+    // refresh the maintenance lists (fetched separately from the feed tree).
+    await Promise.all([loadFeedDetails(details.id), loadInactive(), loadErrors()]);
   }
 };
 

@@ -784,6 +784,8 @@ class Pref_Feeds extends Handler_Protected {
 
 			if ($feed) {
 
+				$orig_feed_url = (string) $feed->feed_url;
+
 				$feed->title = 							$feed_title;
 				$feed->cat_id = 							$cat_id ?: null;
 				$feed->feed_url = 						$feed_url;
@@ -799,6 +801,15 @@ class Pref_Feeds extends Handler_Protected {
 				$feed->include_in_digest = 			(int)$include_in_digest;
 				$feed->always_display_enclosures =	(int)$always_display_enclosures;
 				$feed->mark_unread_on_update = 		(int)$mark_unread_on_update;
+
+				// A different URL invalidates everything learned from the old one.
+				// Without this the feed keeps its stale last_error and stays listed
+				// under "Feeds with errors" until an update happens to succeed.
+				if ($orig_feed_url !== $feed_url) {
+					$feed->last_error = '';
+					$feed->last_modified = '';
+					$feed->last_updated = null;
+				}
 
 				if (!$this->save_feed_unique($feed, $feed_url, $feed_id)) {
 					return;
