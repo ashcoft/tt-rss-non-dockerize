@@ -1,4 +1,5 @@
 <template>
+  <div class="feed-panel">
 
         <v-tabs v-model="tab" color="primary" class="feed-tabs">
           <v-tab value="add">Add Feed</v-tab>
@@ -11,6 +12,7 @@
           <v-tab value="maintenance">Maintenance</v-tab>
         </v-tabs>
 
+        <div class="feed-panel-body">
         <v-window v-model="tab" class="mt-4">
           <!-- Add feed -->
           <v-window-item value="add">
@@ -639,6 +641,8 @@
         <v-alert v-if="message" :type="messageType" variant="tonal" density="compact" class="mt-4">
           {{ message }}
         </v-alert>
+        </div>
+  </div>
       </template>
 
 <script setup lang="ts">
@@ -1446,13 +1450,26 @@ const resetCatSort = async () => {
 </script>
 
 <style scoped>
-/* Keep the feed submenu reachable while the preferences body scrolls. */
+/* The tab bar sits outside the scrolling box, so it stays put no matter what
+   the surrounding dialog does with overflow. */
+.feed-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.feed-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  max-height: 70dvh;
+}
+
 .feed-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 3;
+  flex: 0 0 auto;
   background: rgb(var(--v-theme-surface));
   box-shadow: 0 1px 0 rgba(var(--v-theme-on-background), 0.12);
+  z-index: 2;
 }
 
 .feed-row {

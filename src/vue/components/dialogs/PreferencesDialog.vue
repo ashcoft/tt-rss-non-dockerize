@@ -714,13 +714,6 @@ function forwardNotify(text: string, type: 'success' | 'error' | 'info'): void {
 </script>
 
 <style scoped>
-/* Vuetify's v-window clips its content (overflow: hidden). That makes it the
-   sticky containing block, so a panel inside it can never stick to the
-   scrolling preferences body. Let content overflow so sticky works. */
-.prefs-window {
-  overflow: visible;
-}
-
 .prefs-card {
   background: rgb(var(--v-theme-surface));
 }
