@@ -1,6 +1,6 @@
 <template>
 
-        <v-tabs v-model="tab" color="primary">
+        <v-tabs v-model="tab" color="primary" class="feed-tabs">
           <v-tab value="add">Add Feed</v-tab>
           <v-tab value="edit">Edit Feed</v-tab>
           <v-tab value="batch">Batch</v-tab>
@@ -1242,6 +1242,11 @@ const saveFeedChanges = async () => {
   });
   busy.value = false;
   notify(ok ? 'Feed saved' : feedStore.error ?? 'Failed to save feed', ok ? 'success' : 'error');
+  if (ok) {
+    // The maintenance lists are fetched separately from the feed tree, so
+    // refresh them too or they keep showing the pre-edit record.
+    await Promise.all([loadInactive(), loadErrors()]);
+  }
 };
 
 const renameCategory = async (cat: Category) => {
@@ -1441,6 +1446,15 @@ const resetCatSort = async () => {
 </script>
 
 <style scoped>
+/* Keep the feed submenu reachable while the preferences body scrolls. */
+.feed-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 1px 0 rgba(var(--v-theme-on-background), 0.12);
+}
+
 .feed-row {
   cursor: pointer;
 }
