@@ -444,7 +444,7 @@ class Pref_Prefs extends Handler_Protected {
 			if (!in_array($current_branch, self::PLUGIN_UPDATE_ALLOWED_BRANCHES))
 				return $rv;
 
-			$result = self::_run_command("git fetch --quiet origin --append && git -c core.abbrev=7 log --no-color HEAD..origin/{$current_branch} --oneline", $plugin_dir);
+			$result = self::_run_command("git fetch --quiet origin --append && git log HEAD..origin/{$current_branch} --oneline", $plugin_dir);
 
 			if (is_array($result)) {
 				$rv = [
@@ -474,7 +474,7 @@ class Pref_Prefs extends Handler_Protected {
 			if (!in_array($current_branch, self::PLUGIN_UPDATE_ALLOWED_BRANCHES))
 				return [];
 
-			$result = self::_run_command("git fetch origin --append && git -c core.abbrev=7 log --no-color HEAD..origin/{$current_branch} --oneline && git pull --ff-only origin {$current_branch}", $plugin_dir);
+			$result = self::_run_command("git fetch origin --append && git log HEAD..origin/{$current_branch} --oneline && git pull --ff-only origin {$current_branch}", $plugin_dir);
 
 			if (is_array($result)) {
 				return [
