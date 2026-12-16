@@ -2276,3 +2276,11 @@ test('a non-empty array where a git result belongs is a protocol error', async (
 
   await assert.rejects(() => endpoints.updateLocalPlugins(backend, ['alpha']), LegacyProtocolError);
 });
+
+test('a row without an rv field is a protocol error, not a skipped plugin', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ data: [{ plugin: 'alpha' }] }) }]);
+  const backend = new LegacyBackend();
+
+  await assert.rejects(() => endpoints.checkForPluginUpdates(backend), LegacyProtocolError);
+});

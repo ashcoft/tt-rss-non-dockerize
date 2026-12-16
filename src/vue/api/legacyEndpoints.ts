@@ -2395,7 +2395,7 @@ export interface PluginUpdateEntry {
  * mistaken for a skipped plugin.
  */
 function parsePluginUpdateResult(rv: unknown, context: string): Record<string, unknown> | null {
-  if (rv === null || rv === undefined) return null;
+  if (rv === null) return null;
 
   if (Array.isArray(rv)) {
     if (rv.length === 0) return null;
