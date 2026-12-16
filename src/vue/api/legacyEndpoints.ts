@@ -2377,21 +2377,64 @@ export async function uninstallPlugin(backend: LegacyBackend, name: string): Pro
   await backend.call('Pref_Prefs', 'uninstallPlugin', { plugin: name });
 }
 
-export async function checkForPluginUpdates(backend: LegacyBackend): Promise<unknown[]> {
+/**
+ * One row of `Pref_Prefs/checkForPluginUpdates` or `updateLocalPlugins`.
+ * `rv` carries the raw `git` result: an object when the backend ran a command,
+ * `null` when it had nothing to do (the PHP side answers with an empty array).
+ */
+export interface PluginUpdateEntry {
+  /** Local plugin directory, i.e. the lower-cased plugin class name. */
+  plugin: string;
+  rv: Record<string, unknown> | null;
+}
+
+/**
+ * `_update_plugin()` and `_plugin_needs_update()` answer `[]` when they ran
+ * nothing (no `.git`, or a branch outside the allowed list) and a `git` result
+ * object otherwise. Anything else is a malformed payload and must not be
+ * mistaken for a skipped plugin.
+ */
+function parsePluginUpdateResult(rv: unknown, context: string): Record<string, unknown> | null {
+  if (rv === null) return null;
+
+  if (Array.isArray(rv)) {
+    if (rv.length === 0) return null;
+    throw new LegacyProtocolError(
+      `${context}: expected an empty array or a result object, received ${rv.length} entries.`
+    );
+  }
+
+  return expectObject(rv, context);
+}
+
+function parsePluginUpdateEntries(raw: unknown, context: string): PluginUpdateEntry[] {
+  return expectArray(raw, context).map((item) => {
+    const entry = expectObject(item, `${context}.entry`);
+    return {
+      plugin: asString(entry.plugin),
+      rv: parsePluginUpdateResult(entry.rv, `${context}.entry.rv`),
+    } satisfies PluginUpdateEntry;
+  });
+}
+
+/** Plugins with commits behind their upstream; only those are returned. */
+export async function checkForPluginUpdates(
+  backend: LegacyBackend
+): Promise<PluginUpdateEntry[]> {
   const response = await backend.call('Pref_Prefs', 'checkForPluginUpdates');
   const body = requireBody(response, 'Pref_Prefs/checkForPluginUpdates');
-  return expectArray(body.data, 'Pref_Prefs/checkForPluginUpdates');
+  return parsePluginUpdateEntries(body.data, 'Pref_Prefs/checkForPluginUpdates');
 }
 
 export async function updateLocalPlugins(
   backend: LegacyBackend,
   plugins: string[]
-): Promise<unknown[]> {
+): Promise<PluginUpdateEntry[]> {
   const response = await backend.call('Pref_Prefs', 'updateLocalPlugins', {
     plugins: plugins.join(','),
   });
   const body = requireBody(response, 'Pref_Prefs/updateLocalPlugins');
-  return expectArray(body.data, 'Pref_Prefs/updateLocalPlugins');
+  return parsePluginUpdateEntries(body.data, 'Pref_Prefs/updateLocalPlugins');
 }
 
 export async function clearPluginData(backend: LegacyBackend, name: string): Promise<void> {

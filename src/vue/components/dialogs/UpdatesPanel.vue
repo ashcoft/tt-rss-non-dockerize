@@ -229,6 +229,7 @@ import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
+import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -525,9 +526,15 @@ const updatePlugins = async () => {
   try {
     const response = await api.updateLocalPlugins([]);
     if (response.status === 0) {
-      message.value = 'Local plugin updates applied.';
-      messageType.value = 'success';
+      const summary = summarisePluginUpdates(response.content);
+      const result = describePluginUpdates(summary) || 'No local plugin needed an update.';
+      // check() clears the message, so refresh first and report afterwards.
       await check(true);
+      const refreshError = messageType.value === 'error' ? message.value : '';
+      message.value = refreshError
+        ? `${result} The update list could not be refreshed: ${refreshError}`
+        : result;
+      messageType.value = summary.failed.length || refreshError ? 'error' : 'success';
     } else {
       message.value = response.error ?? 'Could not update local plugins.';
       messageType.value = 'error';
