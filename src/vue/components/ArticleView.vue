@@ -857,7 +857,7 @@ const sanitizedContent = computed(() =>
   /* Flush against the main toolbar: no top padding, so no strip of empty
      header background between the toolbar and the article title. */
   #content-wrap#content-wrap .article-view .article-header.header {
-    padding: 0 8px 4px !important;
+    padding: 0 var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px) !important;
   }
 
   #content-wrap#content-wrap .article-view .article-header .article-header-inner {
