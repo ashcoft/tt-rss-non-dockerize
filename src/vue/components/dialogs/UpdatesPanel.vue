@@ -527,11 +527,14 @@ const updatePlugins = async () => {
     const response = await api.updateLocalPlugins([]);
     if (response.status === 0) {
       const summary = summarisePluginUpdates(response.content);
-      const text = describePluginUpdates(summary) || 'No local plugin needed an update.';
+      const result = describePluginUpdates(summary) || 'No local plugin needed an update.';
       // check() clears the message, so refresh first and report afterwards.
       await check(true);
-      message.value = text;
-      messageType.value = summary.failed.length ? 'error' : 'success';
+      const refreshError = messageType.value === 'error' ? message.value : '';
+      message.value = refreshError
+        ? `${result} The update list could not be refreshed: ${refreshError}`
+        : result;
+      messageType.value = summary.failed.length || refreshError ? 'error' : 'success';
     } else {
       message.value = response.error ?? 'Could not update local plugins.';
       messageType.value = 'error';

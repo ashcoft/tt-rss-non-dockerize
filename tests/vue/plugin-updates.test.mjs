@@ -17,7 +17,7 @@ const {
 
 test('summarisePluginUpdates splits rows by git exit status', () => {
   const summary = summarisePluginUpdates([
-    { plugin: 'alpha', rv: { stdout: 'Updating', git_status: 0 } },
+    { plugin: 'alpha', rv: { stdout: 'a1b2c3d Fix the thing\nFast-forward\n', git_status: 0 } },
     { plugin: 'beta', rv: { stderr: 'conflict', git_status: 1 } },
     { plugin: 'gamma', rv: null },
   ]);
@@ -51,8 +51,12 @@ test('summarisePluginUpdates treats the backend empty result as skipped', () => 
 test('summarisePluginUpdates reports a no-op pull as unchanged', () => {
   const summary = summarisePluginUpdates([
     { plugin: 'alpha', rv: { stdout: 'Already up to date.\n', git_status: 0 } },
-    { plugin: 'beta', rv: { stdout: 'Already up-to-date.\n', git_status: 0 } },
-    { plugin: 'gamma', rv: { stdout: 'Updating a1b2c3..d4e5f6\nFast-forward\n', git_status: 0 } },
+    // The decision reads the commit list, not git's localised pull message.
+    { plugin: 'beta', rv: { stdout: 'Bereits aktuell.\n', git_status: 0 } },
+    {
+      plugin: 'gamma',
+      rv: { stdout: 'a1b2c3d Fix the thing\nUpdating a1b2c3d..d4e5f6a\nFast-forward\n', git_status: 0 },
+    },
   ]);
 
   assert.deepEqual(summary.unchanged, ['alpha', 'beta']);

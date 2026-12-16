@@ -43,11 +43,12 @@ export interface PluginUpdateSummary {
 /**
  * `git pull` on an up-to-date plugin still exits 0, so the exit code alone
  * cannot tell a real update from a no-op. `_update_plugin` runs
- * `git log HEAD..origin/<branch>` before the pull, so this message only
- * appears on its own when there was nothing to fetch.
+ * `git log HEAD..origin/<branch> --oneline` before the pull, so the output only
+ * carries `<sha> <subject>` lines when there was something to bring in. Test
+ * for those instead of the pull message, which git localises.
  */
-function isNoOpPull(stdout: unknown): boolean {
-  return /^already up[ -]to[ -]date\.?$/i.test(String(stdout ?? '').trim());
+function hasPulledCommits(stdout: unknown): boolean {
+  return /^[0-9a-f]{7,40}\s/m.test(String(stdout ?? ''));
 }
 
 /**
@@ -69,7 +70,7 @@ export function summarisePluginUpdates(entries: PluginUpdateEntry[]): PluginUpda
     const status = entry.rv?.['git_status'];
     if (typeof status !== 'number') summary.skipped.push(entry.plugin);
     else if (status !== 0) summary.failed.push(entry.plugin);
-    else if (isNoOpPull(entry.rv?.['stdout'])) summary.unchanged.push(entry.plugin);
+    else if (!hasPulledCommits(entry.rv?.['stdout'])) summary.unchanged.push(entry.plugin);
     else summary.updated.push(entry.plugin);
   }
 
