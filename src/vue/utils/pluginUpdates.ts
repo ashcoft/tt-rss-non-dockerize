@@ -37,3 +37,16 @@ export function describePluginUpdates(summary: PluginUpdateSummary): string {
 
   return parts.join(' ');
 }
+
+/**
+ * Keep only the names that are still installed. A plugin can be uninstalled
+ * after the update check found one, and a stale name would otherwise be
+ * counted and submitted by the next update.
+ */
+export function retainInstalledPlugins(
+  pending: Iterable<string>,
+  installed: Iterable<string>
+): Set<string> {
+  const installedNames = new Set(installed);
+  return new Set([...pending].filter((name) => installedNames.has(name)));
+}

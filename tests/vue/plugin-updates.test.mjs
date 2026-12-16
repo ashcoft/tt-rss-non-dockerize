@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { summarisePluginUpdates, describePluginUpdates } = loadTsModule(
+const { summarisePluginUpdates, describePluginUpdates, retainInstalledPlugins } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/pluginUpdates.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -48,4 +48,16 @@ test('describePluginUpdates says nothing when there is nothing to report', () =>
     describePluginUpdates({ updated: [], skipped: [], failed: [] }),
     ''
   );
+});
+
+test('retainInstalledPlugins drops names that are no longer installed', () => {
+  const kept = retainInstalledPlugins(['alpha', 'beta'], ['alpha']);
+
+  assert.deepEqual([...kept], ['alpha']);
+});
+
+test('retainInstalledPlugins keeps everything still installed', () => {
+  const kept = retainInstalledPlugins(['alpha', 'beta'], ['alpha', 'beta', 'gamma']);
+
+  assert.deepEqual([...kept], ['alpha', 'beta']);
 });

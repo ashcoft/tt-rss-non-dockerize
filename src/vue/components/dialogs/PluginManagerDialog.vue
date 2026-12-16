@@ -127,10 +127,10 @@
               size="small"
               variant="tonal"
               :loading="busy"
-              :disabled="pendingUpdates.size === 0"
-              @click="updatePlugins([...pendingUpdates])"
+              :disabled="localPlugins.length === 0"
+              @click="updatePlugins()"
             >
-              Update all ({{ pendingUpdates.size }})
+              Update all local plugins
             </v-btn>
           </div>
           <v-alert v-if="updateResult" type="info" variant="tonal" density="compact" class="mb-3">
@@ -181,7 +181,7 @@ import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { PluginInfo } from '../../api/client';
 import type { AvailablePlugin } from '../../api/legacyEndpoints';
-import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
+import { describePluginUpdates, retainInstalledPlugins, summarisePluginUpdates } from '../../utils/pluginUpdates';
 
 const emit = defineEmits<{
   (e: 'notify', text: string, type: 'success' | 'error' | 'info'): void;
@@ -270,6 +270,11 @@ async function load(): Promise<void> {
       isAdmin.value = response.content.isAdmin;
       enabled.value = new Set(
         response.content.plugins.filter((p) => p.user_enabled).map((p) => p.name)
+      );
+      // An uninstall removes a plugin that the last check may have listed.
+      pendingUpdates.value = retainInstalledPlugins(
+        pendingUpdates.value,
+        response.content.plugins.filter((p) => p.is_local).map((p) => p.name)
       );
 
       const params = await api.getInitParams();
@@ -408,11 +413,12 @@ async function fetchPendingUpdates(): Promise<string[]> {
   return response.content.map((entry) => entry.plugin);
 }
 
-async function updatePlugins(names: string[]): Promise<void> {
-  if (names.length === 0) return;
+async function updatePlugins(names?: string[]): Promise<void> {
   busy.value = true;
   try {
-    const response = await api.updateLocalPlugins(names);
+    // No names means "everything the backend finds behind its upstream", which
+    // works even when the update check is disabled by configuration.
+    const response = await api.updateLocalPlugins(names ?? []);
     if (response.status !== 0) {
       updateResult.value = response.error ?? 'Failed to update plugins';
       notify(updateResult.value, 'error');
@@ -426,6 +432,7 @@ async function updatePlugins(names: string[]): Promise<void> {
     try {
       pendingUpdates.value = new Set(await fetchPendingUpdates());
     } catch {
+      // The check is optional; the update itself already succeeded.
       pendingUpdates.value = new Set();
     }
     await load();
