@@ -22,12 +22,25 @@ test('summarisePluginUpdates splits rows by git exit status', () => {
   assert.deepEqual(summary.skipped, ['gamma']);
 });
 
-test('summarisePluginUpdates treats a missing status as success', () => {
+test('summarisePluginUpdates treats a row without a git status as skipped', () => {
   const summary = summarisePluginUpdates([{ plugin: 'alpha', rv: { stdout: '' } }]);
 
-  assert.deepEqual(summary.updated, ['alpha']);
+  assert.deepEqual(summary.skipped, ['alpha']);
+  assert.deepEqual(summary.updated, []);
   assert.deepEqual(summary.failed, []);
-  assert.deepEqual(summary.skipped, []);
+});
+
+test('summarisePluginUpdates treats the backend empty result as skipped', () => {
+  // `_update_plugin()` answers `[]` when there is no `.git` or the branch is
+  // not allowed; the endpoint adapter turns that into `null`, and a raw empty
+  // array must not be mistaken for a successful pull either.
+  const summary = summarisePluginUpdates([
+    { plugin: 'alpha', rv: [] },
+    { plugin: 'beta', rv: null },
+  ]);
+
+  assert.deepEqual(summary.skipped, ['alpha', 'beta']);
+  assert.deepEqual(summary.updated, []);
 });
 
 test('summarisePluginUpdates reports a no-op pull as unchanged', () => {

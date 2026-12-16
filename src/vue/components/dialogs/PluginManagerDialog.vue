@@ -432,8 +432,12 @@ async function updatePlugins(names?: string[]): Promise<void> {
     try {
       pendingUpdates.value = new Set(await fetchPendingUpdates());
     } catch {
-      // The check is optional; the update itself already succeeded.
-      pendingUpdates.value = new Set();
+      // The check is optional (it can be disabled by configuration), so keep
+      // what we know and only drop the plugins this run just handled.
+      const handled = new Set([...summary.updated, ...summary.unchanged]);
+      pendingUpdates.value = new Set(
+        [...pendingUpdates.value].filter((name) => !handled.has(name))
+      );
     }
     await load();
   } catch (err) {

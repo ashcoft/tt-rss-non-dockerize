@@ -23,8 +23,10 @@ function isNoOpPull(stdout: unknown): boolean {
 
 /**
  * Split `updateLocalPlugins` rows by outcome. The backend answers with
- * `{plugin, rv}` where `rv` is `null` when it did nothing and otherwise holds
- * the `git pull` result, whose exit code is `git_status`.
+ * `{plugin, rv}` where `rv` holds the `git pull` result (`git_status` is its
+ * exit code) or an empty array when it did nothing — the endpoint adapter
+ * turns that empty array into `null`. A row without a numeric `git_status`
+ * never ran a command, so it counts as skipped rather than updated.
  */
 export function summarisePluginUpdates(entries: PluginUpdateEntry[]): PluginUpdateSummary {
   const summary: PluginUpdateSummary = {
@@ -36,9 +38,9 @@ export function summarisePluginUpdates(entries: PluginUpdateEntry[]): PluginUpda
 
   for (const entry of entries) {
     const status = entry.rv?.['git_status'];
-    if (!entry.rv) summary.skipped.push(entry.plugin);
-    else if (typeof status === 'number' && status !== 0) summary.failed.push(entry.plugin);
-    else if (isNoOpPull(entry.rv['stdout'])) summary.unchanged.push(entry.plugin);
+    if (typeof status !== 'number') summary.skipped.push(entry.plugin);
+    else if (status !== 0) summary.failed.push(entry.plugin);
+    else if (isNoOpPull(entry.rv?.['stdout'])) summary.unchanged.push(entry.plugin);
     else summary.updated.push(entry.plugin);
   }
 
