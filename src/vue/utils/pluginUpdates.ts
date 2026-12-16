@@ -40,7 +40,9 @@ export interface PluginUpdateSummary {
   failed: string[];
 }
 
-const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
+/** ANSI colour codes, in case a plugin repo forces `color.ui=always`; built
+ *  from the code point so the regex literal carries no control character. */
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 /**
  * `git pull` on an up-to-date plugin still exits 0, so the exit code alone
