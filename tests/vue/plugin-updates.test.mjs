@@ -139,3 +139,12 @@ test('summarisePluginUpdates reads abbreviated or coloured commit lines', () => 
   assert.deepEqual(summary.updated, ['alpha', 'beta']);
   assert.deepEqual(summary.unchanged, ['gamma']);
 });
+
+test('summarisePluginUpdates treats a non-string stdout as no commits', () => {
+  // `stream_get_contents()` can return false; it must not stringify to
+  // "[object Object]" and look like a commit.
+  const summary = summarisePluginUpdates([{ plugin: 'alpha', rv: { stdout: false, git_status: 0 } }]);
+
+  assert.deepEqual(summary.unchanged, ['alpha']);
+  assert.deepEqual(summary.updated, []);
+});

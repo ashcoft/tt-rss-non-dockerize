@@ -47,7 +47,7 @@ export interface PluginUpdateSummary {
  */
 function stripAnsi(text: string): string {
   return text
-    .split(String.fromCharCode(27))
+    .split(String.fromCodePoint(27))
     .map((part, index) => (index === 0 ? part : part.replace(/^\[[0-9;]*[A-Za-z]/, '')))
     .join('');
 }
@@ -62,7 +62,10 @@ function stripAnsi(text: string): string {
  * its own git config.
  */
 function hasPulledCommits(stdout: unknown): boolean {
-  return /^[0-9a-f]{4,40}\s/m.test(stripAnsi(String(stdout ?? '')));
+  // `stream_get_contents()` can hand back `false`, so anything but a string is
+  // "no commits proved" rather than stringified into "[object Object]".
+  if (typeof stdout !== 'string') return false;
+  return /^[0-9a-f]{4,40}\s/m.test(stripAnsi(stdout));
 }
 
 /**
