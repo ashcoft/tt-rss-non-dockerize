@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { summarisePluginUpdates, describePluginUpdates, retainInstalledPlugins } = loadTsModule(
+const {
+  summarisePluginUpdates,
+  describePluginUpdates,
+  retainInstalledPlugins,
+  pluginNamesMatch,
+} = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/pluginUpdates.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -85,4 +90,19 @@ test('retainInstalledPlugins keeps everything still installed', () => {
   const kept = retainInstalledPlugins(['alpha', 'beta'], ['alpha', 'beta', 'gamma']);
 
   assert.deepEqual([...kept], ['alpha', 'beta']);
+});
+
+test('pluginNamesMatch treats a repository directory and a class name as one plugin', () => {
+  assert.equal(pluginNamesMatch('ttrss-foo', 'foo'), true);
+  assert.equal(pluginNamesMatch('tt-rss_foo', 'Foo'), true);
+  assert.equal(pluginNamesMatch('foo', 'foo'), true);
+  assert.equal(pluginNamesMatch('ttrss-foo', 'bar'), false);
+  // Nothing but the prefix left on both sides is not a match.
+  assert.equal(pluginNamesMatch('ttrss', 'tt-rss'), false);
+});
+
+test('retainInstalledPlugins keeps a pending directory name for an installed class', () => {
+  const kept = retainInstalledPlugins(['ttrss-foo', 'gone'], ['foo', 'other']);
+
+  assert.deepEqual([...kept], ['ttrss-foo']);
 });

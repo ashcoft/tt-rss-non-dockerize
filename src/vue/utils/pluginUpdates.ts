@@ -1,5 +1,34 @@
 import type { PluginUpdateEntry } from '../api/legacyEndpoints';
 
+/** Plugin identifiers compare the way the installer names directories — the
+ *  lower-cased PHP class name — so `Foo-Bar` and `foo_bar` are the same plugin. */
+export function normalisePluginName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+const REPO_PREFIX = /^tt_?rss_?/;
+
+/**
+ * The update check reports the plugin *directory* (`basename`), while
+ * `getPluginsList()` reports the lower-cased class name. A plugin cloned under
+ * a repository-style name — `ttrss-foo` holding class `Foo` — therefore has two
+ * identifiers, so compare them without the usual repository prefix.
+ */
+export function pluginNamesMatch(a: string, b: string): boolean {
+  const left = normalisePluginName(a);
+  const right = normalisePluginName(b);
+
+  if (left === right) return true;
+
+  const bareLeft = left.replace(REPO_PREFIX, '').replace(/^_+|_+$/g, '');
+  const bareRight = right.replace(REPO_PREFIX, '').replace(/^_+|_+$/g, '');
+
+  return bareLeft !== '' && bareLeft === bareRight;
+}
+
 export interface PluginUpdateSummary {
   /** Plugins whose `git pull` brought in commits. */
   updated: string[];
@@ -60,14 +89,18 @@ export function describePluginUpdates(summary: PluginUpdateSummary): string {
 }
 
 /**
- * Keep only the names that are still installed. A plugin can be uninstalled
- * after the update check found one, and a stale name would otherwise be
- * counted and submitted by the next update.
+ * Keep only the names that still belong to an installed plugin. A plugin can be
+ * uninstalled after the update check found one, and a stale name would
+ * otherwise be counted and submitted by the next update. Names are compared
+ * with `pluginNamesMatch` because the check reports directories while the
+ * plugin list reports class names.
  */
 export function retainInstalledPlugins(
   pending: Iterable<string>,
   installed: Iterable<string>
 ): Set<string> {
-  const installedNames = new Set(installed);
-  return new Set([...pending].filter((name) => installedNames.has(name)));
+  const installedNames = [...installed];
+  return new Set(
+    [...pending].filter((name) => installedNames.some((known) => pluginNamesMatch(name, known)))
+  );
 }

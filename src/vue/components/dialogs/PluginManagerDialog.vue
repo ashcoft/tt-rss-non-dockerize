@@ -91,7 +91,12 @@
                   </v-btn>
                 </template>
               </v-list-item>
-              <v-list-item v-if="installablePlugins.length === 0">
+              <v-list-item v-if="availablePlugins.length === 0">
+                <v-list-item-title>
+                  No plugins available — the registry returned no entries.
+                </v-list-item-title>
+              </v-list-item>
+              <v-list-item v-else-if="installablePlugins.length === 0">
                 <v-list-item-title>
                   Nothing left to install — every plugin in the registry is already installed.
                 </v-list-item-title>
@@ -141,7 +146,7 @@
               <v-list-item-title>
                 {{ plugin.name }}
                 <v-chip
-                  v-if="pendingUpdates.has(plugin.name)"
+                  v-if="hasPendingUpdate(plugin.name)"
                   size="x-small"
                   color="warning"
                   variant="tonal"
@@ -152,7 +157,7 @@
               </v-list-item-title>
               <template #append>
                 <v-btn
-                  v-if="pendingUpdates.has(plugin.name)"
+                  v-if="hasPendingUpdate(plugin.name)"
                   size="small"
                   variant="tonal"
                   color="warning"
@@ -181,7 +186,13 @@ import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { PluginInfo } from '../../api/client';
 import type { AvailablePlugin } from '../../api/legacyEndpoints';
-import { describePluginUpdates, retainInstalledPlugins, summarisePluginUpdates } from '../../utils/pluginUpdates';
+import {
+  describePluginUpdates,
+  normalisePluginName,
+  pluginNamesMatch,
+  retainInstalledPlugins,
+  summarisePluginUpdates,
+} from '../../utils/pluginUpdates';
 
 const emit = defineEmits<{
   (e: 'notify', text: string, type: 'success' | 'error' | 'info'): void;
@@ -214,15 +225,6 @@ const pendingUpdates = ref(new Set<string>());
 
 const localPlugins = computed(() => plugins.value.filter((plugin) => plugin.is_local));
 
-/** Plugin identifiers compare the way the installer names directories — the
- *  lower-cased PHP class name — so `Foo-Bar` and `foo_bar` are the same plugin. */
-function normalisePluginName(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-}
-
 /** Every plugin this instance already has, bundled and local. */
 const installedNames = computed(
   () => new Set(plugins.value.map((plugin) => normalisePluginName(plugin.name)))
@@ -248,6 +250,12 @@ const installablePlugins = computed(() =>
 const alreadyInstalledAvailable = computed(() =>
   availablePlugins.value.filter((plugin) => isInstalledFromRegistry(plugin))
 );
+
+/** Whether the last check found an update for this plugin. The check reports
+ *  directories, so compare tolerantly against the names it returned. */
+function hasPendingUpdate(name: string): boolean {
+  return [...pendingUpdates.value].some((pending) => pluginNamesMatch(pending, name));
+}
 
 const filteredPlugins = computed(() => {
   const query = search.value.trim().toLowerCase();
