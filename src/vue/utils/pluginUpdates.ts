@@ -40,22 +40,32 @@ export interface PluginUpdateSummary {
   failed: string[];
 }
 
-/** ANSI colour codes, in case a plugin repo forces `color.ui=always`; built
- *  from the code point so the regex literal carries no control character. */
-const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+/**
+ * Drop ANSI colour sequences, which a plugin repo forcing `color.ui=always`
+ * puts around the hash. Splitting on the escape character keeps every regex
+ * literal free of control characters, so no dynamic `RegExp` is needed.
+ */
+function stripAnsi(text: string): string {
+  return text
+    .split(String.fromCodePoint(27))
+    .map((part, index) => (index === 0 ? part : part.replace(/^\[[0-9;]*[A-Za-z]/, '')))
+    .join('');
+}
 
 /**
  * `git pull` on an up-to-date plugin still exits 0, so the exit code alone
  * cannot tell a real update from a no-op. `_update_plugin` runs
  * `git log HEAD..origin/<branch> --oneline` before the pull, so the output only
  * carries `<sha> <subject>` lines when there was something to bring in. Test
- * for those instead of the pull message, which git localises. The backend pins
- * `core.abbrev=7` and `--no-color`; shorter shas and stray escapes are still
- * accepted in case a plugin repo forces its own config.
+ * for those instead of the pull message, which git localises. Shorter
+ * abbreviations and coloured output are accepted in case a plugin repo forces
+ * its own git config.
  */
 function hasPulledCommits(stdout: unknown): boolean {
-  const clean = String(stdout ?? '').replace(ANSI_ESCAPE, '');
-  return /^[0-9a-f]{4,40}\s/m.test(clean);
+  // `stream_get_contents()` can hand back `false`, so anything but a string is
+  // "no commits proved" rather than stringified into "[object Object]".
+  if (typeof stdout !== 'string') return false;
+  return /^[0-9a-f]{4,40}\s/m.test(stripAnsi(stdout));
 }
 
 /**
