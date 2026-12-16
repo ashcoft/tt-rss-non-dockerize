@@ -189,7 +189,7 @@ import type { AvailablePlugin } from '../../api/legacyEndpoints';
 import {
   describePluginUpdates,
   normalisePluginName,
-  pluginNamesMatch,
+  resolveInstalledPlugin,
   retainInstalledPlugins,
   summarisePluginUpdates,
 } from '../../utils/pluginUpdates';
@@ -252,9 +252,13 @@ const alreadyInstalledAvailable = computed(() =>
 );
 
 /** Whether the last check found an update for this plugin. The check reports
- *  directories, so compare tolerantly against the names it returned. */
+ *  directories while this list reports class names, so resolve each pending
+ *  name onto an installed plugin first. */
 function hasPendingUpdate(name: string): boolean {
-  return [...pendingUpdates.value].some((pending) => pluginNamesMatch(pending, name));
+  const installed = localPlugins.value.map((plugin) => plugin.name);
+  return [...pendingUpdates.value].some(
+    (pending) => resolveInstalledPlugin(pending, installed) === name
+  );
 }
 
 const filteredPlugins = computed(() => {

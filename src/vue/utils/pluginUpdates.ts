@@ -40,15 +40,20 @@ export interface PluginUpdateSummary {
   failed: string[];
 }
 
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
+
 /**
  * `git pull` on an up-to-date plugin still exits 0, so the exit code alone
  * cannot tell a real update from a no-op. `_update_plugin` runs
  * `git log HEAD..origin/<branch> --oneline` before the pull, so the output only
  * carries `<sha> <subject>` lines when there was something to bring in. Test
- * for those instead of the pull message, which git localises.
+ * for those instead of the pull message, which git localises. The backend pins
+ * `core.abbrev=7` and `--no-color`; shorter shas and stray escapes are still
+ * accepted in case a plugin repo forces its own config.
  */
 function hasPulledCommits(stdout: unknown): boolean {
-  return /^[0-9a-f]{7,40}\s/m.test(String(stdout ?? ''));
+  const clean = String(stdout ?? '').replace(ANSI_ESCAPE, '');
+  return /^[0-9a-f]{4,40}\s/m.test(clean);
 }
 
 /**
@@ -90,18 +95,34 @@ export function describePluginUpdates(summary: PluginUpdateSummary): string {
 }
 
 /**
+ * Map a name reported by the update check (a plugin directory) onto the name
+ * the plugin list reports (the class name). An exact match wins; the `tt-rss`
+ * prefix is only ignored when it points at exactly one installed plugin, so
+ * `foo` and `ttrss_foo` installed side by side stay distinct.
+ */
+export function resolveInstalledPlugin(
+  pending: string,
+  installed: Iterable<string>
+): string | null {
+  const names = [...installed];
+  const normalised = normalisePluginName(pending);
+
+  const exact = names.find((name) => normalisePluginName(name) === normalised);
+  if (exact !== undefined) return exact;
+
+  const aliases = names.filter((name) => pluginNamesMatch(name, pending));
+  return aliases.length === 1 ? aliases[0] : null;
+}
+
+/**
  * Keep only the names that still belong to an installed plugin. A plugin can be
  * uninstalled after the update check found one, and a stale name would
- * otherwise be counted and submitted by the next update. Names are compared
- * with `pluginNamesMatch` because the check reports directories while the
- * plugin list reports class names.
+ * otherwise be counted and submitted by the next update.
  */
 export function retainInstalledPlugins(
   pending: Iterable<string>,
   installed: Iterable<string>
 ): Set<string> {
-  const installedNames = [...installed];
-  return new Set(
-    [...pending].filter((name) => installedNames.some((known) => pluginNamesMatch(name, known)))
-  );
+  const names = [...installed];
+  return new Set([...pending].filter((name) => resolveInstalledPlugin(name, names) !== null));
 }

@@ -8,6 +8,7 @@ const {
   describePluginUpdates,
   retainInstalledPlugins,
   pluginNamesMatch,
+  resolveInstalledPlugin,
 } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/pluginUpdates.ts', import.meta.url)),
   (id) => {
@@ -109,4 +110,32 @@ test('retainInstalledPlugins keeps a pending directory name for an installed cla
   const kept = retainInstalledPlugins(['ttrss-foo', 'gone'], ['foo', 'other']);
 
   assert.deepEqual([...kept], ['ttrss-foo']);
+});
+
+test('resolveInstalledPlugin prefers an exact name over the prefix alias', () => {
+  // Both installed: the pending directory must map to its own row.
+  assert.equal(resolveInstalledPlugin('ttrss_foo', ['foo', 'ttrss_foo']), 'ttrss_foo');
+  // Only the class name installed: fall back to the alias.
+  assert.equal(resolveInstalledPlugin('ttrss-foo', ['foo']), 'foo');
+  // Ambiguous aliases are not guessed.
+  assert.equal(resolveInstalledPlugin('ttrss-foo', ['foo', 'tt-rss_foo']), null);
+  // Nothing installed under that name.
+  assert.equal(resolveInstalledPlugin('gone', ['foo']), null);
+});
+
+test('retainInstalledPlugins keeps distinct prefixed plugins apart', () => {
+  const kept = retainInstalledPlugins(['ttrss_foo', 'gone'], ['foo', 'ttrss_foo']);
+
+  assert.deepEqual([...kept], ['ttrss_foo']);
+});
+
+test('summarisePluginUpdates reads abbreviated or coloured commit lines', () => {
+  const summary = summarisePluginUpdates([
+    { plugin: 'alpha', rv: { stdout: 'a1b2c Fix it\nFast-forward\n', git_status: 0 } },
+    { plugin: 'beta', rv: { stdout: '\u001b[33md4e5f6a\u001b[m Fix it\n', git_status: 0 } },
+    { plugin: 'gamma', rv: { stdout: 'Bereits aktuell.\n', git_status: 0 } },
+  ]);
+
+  assert.deepEqual(summary.updated, ['alpha', 'beta']);
+  assert.deepEqual(summary.unchanged, ['gamma']);
 });
