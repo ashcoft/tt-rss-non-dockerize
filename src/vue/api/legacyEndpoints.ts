@@ -2388,16 +2388,31 @@ export interface PluginUpdateEntry {
   rv: Record<string, unknown> | null;
 }
 
+/**
+ * `_update_plugin()` and `_plugin_needs_update()` answer `[]` when they ran
+ * nothing (no `.git`, or a branch outside the allowed list) and a `git` result
+ * object otherwise. Anything else is a malformed payload and must not be
+ * mistaken for a skipped plugin.
+ */
+function parsePluginUpdateResult(rv: unknown, context: string): Record<string, unknown> | null {
+  if (rv === null || rv === undefined) return null;
+
+  if (Array.isArray(rv)) {
+    if (rv.length === 0) return null;
+    throw new LegacyProtocolError(
+      `${context}: expected an empty array or a result object, received ${rv.length} entries.`
+    );
+  }
+
+  return expectObject(rv, context);
+}
+
 function parsePluginUpdateEntries(raw: unknown, context: string): PluginUpdateEntry[] {
   return expectArray(raw, context).map((item) => {
     const entry = expectObject(item, `${context}.entry`);
-    const rv = entry.rv;
     return {
       plugin: asString(entry.plugin),
-      rv:
-        rv !== null && typeof rv === 'object' && !Array.isArray(rv)
-          ? (rv as Record<string, unknown>)
-          : null,
+      rv: parsePluginUpdateResult(entry.rv, `${context}.entry.rv`),
     } satisfies PluginUpdateEntry;
   });
 }

@@ -2236,3 +2236,43 @@ test('addUser returns a duplicate-user error', async () => {
   assert.equal(result.status, 1);
   assert.equal(result.error, 'User newuser already exists.');
 });
+
+test('plugin update rows keep the git result and the empty no-work answer', async () => {
+  installGlobals();
+  stubFetch([
+    {
+      text: JSON.stringify({
+        data: [
+          { plugin: 'alpha', rv: { stdout: 'Already up to date.', stderr: '', git_status: 0 } },
+          { plugin: 'beta', rv: [] },
+          { plugin: 'gamma', rv: null },
+        ],
+      }),
+    },
+  ]);
+  const backend = new LegacyBackend();
+
+  const entries = await endpoints.updateLocalPlugins(backend, []);
+
+  assert.deepEqual(entries, [
+    { plugin: 'alpha', rv: { stdout: 'Already up to date.', stderr: '', git_status: 0 } },
+    { plugin: 'beta', rv: null },
+    { plugin: 'gamma', rv: null },
+  ]);
+});
+
+test('a malformed plugin update result fails loudly instead of looking skipped', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ data: [{ plugin: 'alpha', rv: 'nope' }] }) }]);
+  const backend = new LegacyBackend();
+
+  await assert.rejects(() => endpoints.checkForPluginUpdates(backend), LegacyProtocolError);
+});
+
+test('a non-empty array where a git result belongs is a protocol error', async () => {
+  installGlobals();
+  stubFetch([{ text: JSON.stringify({ data: [{ plugin: 'alpha', rv: [1, 2] }] }) }]);
+  const backend = new LegacyBackend();
+
+  await assert.rejects(() => endpoints.updateLocalPlugins(backend, ['alpha']), LegacyProtocolError);
+});
