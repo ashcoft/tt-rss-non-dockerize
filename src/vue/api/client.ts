@@ -911,11 +911,13 @@ class ApiClient {
     }, false);
   }
 
-  async checkForPluginUpdates(): Promise<ApiResponse<unknown[]>> {
+  async checkForPluginUpdates(): Promise<ApiResponse<endpoints.PluginUpdateEntry[]>> {
     return this.wrap(() => endpoints.checkForPluginUpdates(legacyBackend), []);
   }
 
-  async updateLocalPlugins(plugins: string[]): Promise<ApiResponse<unknown[]>> {
+  async updateLocalPlugins(
+    plugins: string[]
+  ): Promise<ApiResponse<endpoints.PluginUpdateEntry[]>> {
     return this.wrap(() => endpoints.updateLocalPlugins(legacyBackend, plugins), []);
   }
 

@@ -229,6 +229,7 @@ import { useTransientRef } from '../../composables/useTransientRef';
 import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
+import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -525,8 +526,9 @@ const updatePlugins = async () => {
   try {
     const response = await api.updateLocalPlugins([]);
     if (response.status === 0) {
-      message.value = 'Local plugin updates applied.';
-      messageType.value = 'success';
+      const summary = summarisePluginUpdates(response.content);
+      message.value = describePluginUpdates(summary) || 'No local plugin needed an update.';
+      messageType.value = summary.failed.length ? 'error' : 'success';
       await check(true);
     } else {
       message.value = response.error ?? 'Could not update local plugins.';

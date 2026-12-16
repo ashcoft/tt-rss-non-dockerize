@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
+
+const { summarisePluginUpdates, describePluginUpdates } = loadTsModule(
+  fileURLToPath(new URL('../../src/vue/utils/pluginUpdates.ts', import.meta.url)),
+  (id) => {
+    throw new Error(`Unexpected module: ${id}`);
+  }
+);
+
+test('summarisePluginUpdates splits rows by git exit status', () => {
+  const summary = summarisePluginUpdates([
+    { plugin: 'alpha', rv: { stdout: 'Updating', git_status: 0 } },
+    { plugin: 'beta', rv: { stderr: 'conflict', git_status: 1 } },
+    { plugin: 'gamma', rv: null },
+  ]);
+
+  assert.deepEqual(summary.updated, ['alpha']);
+  assert.deepEqual(summary.failed, ['beta']);
+  assert.deepEqual(summary.skipped, ['gamma']);
+});
+
+test('summarisePluginUpdates treats a missing status as success', () => {
+  const summary = summarisePluginUpdates([{ plugin: 'alpha', rv: { stdout: '' } }]);
+
+  assert.deepEqual(summary.updated, ['alpha']);
+  assert.deepEqual(summary.failed, []);
+  assert.deepEqual(summary.skipped, []);
+});
+
+test('describePluginUpdates names every plugin it reports on', () => {
+  const text = describePluginUpdates({
+    updated: ['alpha'],
+    skipped: ['gamma'],
+    failed: ['beta'],
+  });
+
+  assert.equal(
+    text,
+    'Updated alpha. Nothing to update for gamma. Failed to update beta.'
+  );
+});
+
+test('describePluginUpdates says nothing when there is nothing to report', () => {
+  assert.equal(
+    describePluginUpdates({ updated: [], skipped: [], failed: [] }),
+    ''
+  );
+});
