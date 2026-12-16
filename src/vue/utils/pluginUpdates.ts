@@ -1,12 +1,24 @@
 import type { PluginUpdateEntry } from '../api/legacyEndpoints';
 
 export interface PluginUpdateSummary {
-  /** Plugins whose `git pull` exited cleanly. */
+  /** Plugins whose `git pull` brought in commits. */
   updated: string[];
+  /** Plugins whose `git pull` ran but had nothing to bring in. */
+  unchanged: string[];
   /** Plugins the backend reported no work for (no `.git`, branch not allowed). */
   skipped: string[];
   /** Plugins whose `git pull` failed. */
   failed: string[];
+}
+
+/**
+ * `git pull` on an up-to-date plugin still exits 0, so the exit code alone
+ * cannot tell a real update from a no-op. `_update_plugin` runs
+ * `git log HEAD..origin/<branch>` before the pull, so this message only
+ * appears on its own when there was nothing to fetch.
+ */
+function isNoOpPull(stdout: unknown): boolean {
+  return /^already up[ -]to[ -]date\.?$/i.test(String(stdout ?? '').trim());
 }
 
 /**
@@ -15,12 +27,18 @@ export interface PluginUpdateSummary {
  * the `git pull` result, whose exit code is `git_status`.
  */
 export function summarisePluginUpdates(entries: PluginUpdateEntry[]): PluginUpdateSummary {
-  const summary: PluginUpdateSummary = { updated: [], skipped: [], failed: [] };
+  const summary: PluginUpdateSummary = {
+    updated: [],
+    unchanged: [],
+    skipped: [],
+    failed: [],
+  };
 
   for (const entry of entries) {
     const status = entry.rv?.['git_status'];
     if (!entry.rv) summary.skipped.push(entry.plugin);
     else if (typeof status === 'number' && status !== 0) summary.failed.push(entry.plugin);
+    else if (isNoOpPull(entry.rv['stdout'])) summary.unchanged.push(entry.plugin);
     else summary.updated.push(entry.plugin);
   }
 
@@ -32,6 +50,7 @@ export function describePluginUpdates(summary: PluginUpdateSummary): string {
   const parts: string[] = [];
 
   if (summary.updated.length) parts.push(`Updated ${summary.updated.join(', ')}.`);
+  if (summary.unchanged.length) parts.push(`Already up to date: ${summary.unchanged.join(', ')}.`);
   if (summary.skipped.length) parts.push(`Nothing to update for ${summary.skipped.join(', ')}.`);
   if (summary.failed.length) parts.push(`Failed to update ${summary.failed.join(', ')}.`);
 

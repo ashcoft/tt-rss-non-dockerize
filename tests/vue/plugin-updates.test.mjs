@@ -30,22 +30,34 @@ test('summarisePluginUpdates treats a missing status as success', () => {
   assert.deepEqual(summary.skipped, []);
 });
 
+test('summarisePluginUpdates reports a no-op pull as unchanged', () => {
+  const summary = summarisePluginUpdates([
+    { plugin: 'alpha', rv: { stdout: 'Already up to date.\n', git_status: 0 } },
+    { plugin: 'beta', rv: { stdout: 'Already up-to-date.\n', git_status: 0 } },
+    { plugin: 'gamma', rv: { stdout: 'Updating a1b2c3..d4e5f6\nFast-forward\n', git_status: 0 } },
+  ]);
+
+  assert.deepEqual(summary.unchanged, ['alpha', 'beta']);
+  assert.deepEqual(summary.updated, ['gamma']);
+});
+
 test('describePluginUpdates names every plugin it reports on', () => {
   const text = describePluginUpdates({
     updated: ['alpha'],
+    unchanged: ['delta'],
     skipped: ['gamma'],
     failed: ['beta'],
   });
 
   assert.equal(
     text,
-    'Updated alpha. Nothing to update for gamma. Failed to update beta.'
+    'Updated alpha. Already up to date: delta. Nothing to update for gamma. Failed to update beta.'
   );
 });
 
 test('describePluginUpdates says nothing when there is nothing to report', () => {
   assert.equal(
-    describePluginUpdates({ updated: [], skipped: [], failed: [] }),
+    describePluginUpdates({ updated: [], unchanged: [], skipped: [], failed: [] }),
     ''
   );
 });
