@@ -395,7 +395,9 @@ async function checkUpdates(): Promise<void> {
     pendingUpdates.value = new Set(names);
     updateResult.value = names.length
       ? `Updates available for: ${names.join(', ')}.`
-      : 'All local plugins are up to date.';
+      : // An empty answer also covers a plugin whose `git fetch` failed, so
+        // this must not claim that every plugin is current.
+        'No plugin updates were reported.';
     notify(updateResult.value, names.length ? 'info' : 'success');
   } catch (err) {
     console.error('Failed to check for plugin updates:', err);
