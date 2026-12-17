@@ -23,6 +23,12 @@ overrides:
   # Every dependent (eslint, @eslint/config-array, typescript-estree) asks for
   # ^10.x, so the fixed 11.0.1 has to be forced.
   minimatch@>=10.0.0 <11.0.1: '11.0.1'
+  # CVE-2026-137201: ReDoS while parsing ranges. 6.x is vulnerable below
+  # 6.3.2 (semver-greatest-satisfied-range via gulp-cli) and 7.x below 7.8.6
+  # (semantic-release, @typescript-eslint/typescript-estree); every dependent
+  # accepts the patch release.
+  semver@>=6.0.0 <6.3.2: '6.3.2'
+  semver@>=7.0.0 <7.8.6: '7.8.6'
   # GHSA-xjj6-f33q-929c and related DoS advisories in undici:
   #   6.x is vulnerable below 6.29.1 (@actions/http-client -> ^6.23.0)
   #   7.x is vulnerable below 7.30.1 (@semantic-release/github -> ^7.0.0)
