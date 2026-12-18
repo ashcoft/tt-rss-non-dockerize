@@ -46,7 +46,8 @@ jobs:
           ${{ runner.os }}-node-pnpm12-
 
     - name: Install dependencies
-      run: pnpm install --ignore-scripts
+      # .npmrc turns frozen installs off for Netlify; CI should enforce the graph.
+      run: pnpm install --frozen-lockfile --ignore-scripts
 
     - name: Save Node.js dependencies cache
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
