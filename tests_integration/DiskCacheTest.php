@@ -414,8 +414,8 @@ final class DiskCacheTest extends DbTestCase {
         $result = DiskCache::rewrite_urls($html);
 
         $this->assertStringNotContainsString('public.php', $result);
-        $this->assertStringContainsString('http://a.com/1x.jpg', $result);
-        $this->assertStringContainsString('http://b.com/2x.jpg', $result);
+        $this->assertStringContainsString('http://a.com/1x.jpg', $result); // NOSONAR -- the fixture URLs are plain http on purpose
+        $this->assertStringContainsString('http://b.com/2x.jpg', $result); // NOSONAR -- the fixture URLs are plain http on purpose
     }
 
     public function test_rewrite_urls_removes_srcset_when_rewriting(): void {
