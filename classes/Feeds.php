@@ -729,6 +729,8 @@ class Feeds extends Handler_Protected {
 
 		$pdo = Db::pdo();
 
+		$search_params = [];
+
 		if (is_array($search) && $search[0]) {
 			$search_qpart = "";
 
@@ -743,15 +745,16 @@ class Feeds extends Handler_Protected {
 
 			// fall back in case of no plugins
 			if (empty($search_qpart)) {
-				[$search_qpart, $search_words] = self::_search_to_sql($search[0], $search[1], $owner_uid, $profile);
+				[$search_qpart, $search_words, $search_params] = self::_search_to_sql($search[0], $search[1], $owner_uid, $profile);
 			}
 		} else {
 			$search_qpart = "true";
 		}
 
-		$date_qpart = match ($mode) {
-			'1day', '1week', '2week' => "date_entered < NOW() - INTERVAL '" . (int) substr($mode, 0, 1) . " " . substr($mode, 1) . "'",
-			default => 'true',
+		// The interval amount is bound, so no request-derived text is interpolated.
+		[$date_qpart, $date_params] = match ($mode) {
+			'1day', '1week', '2week' => ['date_entered < NOW() - CAST(? AS interval)', [(int) substr($mode, 0, 1) . ' ' . substr($mode, 1)]],
+			default => ['true', []],
 		};
 
 		if (is_numeric($feed_id_or_tag_name)) {
@@ -776,15 +779,15 @@ class Feeds extends Handler_Protected {
 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
 									AND owner_uid = ? AND unread = true AND feed_id IN
 										(SELECT id FROM ttrss_feeds WHERE $cat_qpart) AND $date_qpart AND $search_qpart) as tmp)");
-					$sth->execute([$owner_uid]);
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
 
 				} else if ($feed_id == Feeds::CATEGORY_LABELS) {
 
 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
-						SET unread = false,last_read = NOW() WHERE (SELECT COUNT(*)
-							FROM ttrss_user_labels2, ttrss_entries WHERE article_id = ref_id AND id = ref_id AND $date_qpart AND $search_qpart) > 0
-							AND unread = true AND owner_uid = ?");
-					$sth->execute([$owner_uid]);
+						SET unread = false,last_read = NOW() WHERE unread = true AND owner_uid = ?
+								AND (SELECT COUNT(*) FROM ttrss_user_labels2, ttrss_entries
+									WHERE article_id = ref_id AND id = ref_id AND $date_qpart AND $search_qpart) > 0");
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
 				}
 
 			} else if ($feed_id > 0) {
@@ -794,7 +797,7 @@ class Feeds extends Handler_Protected {
 						(SELECT id FROM
 							(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
 								AND owner_uid = ? AND unread = true AND feed_id = ? AND $date_qpart AND $search_qpart) as tmp)");
-				$sth->execute([$owner_uid, $feed_id]);
+				$sth->execute(array_merge([$owner_uid, $feed_id], $date_params, $search_params));
 
 			} else if ($feed_id < 0 && $feed_id > LABEL_BASE_INDEX) { // special, like starred
 
@@ -804,7 +807,7 @@ class Feeds extends Handler_Protected {
 							(SELECT id FROM
 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
 									AND owner_uid = ? AND unread = true AND marked = true AND $date_qpart AND $search_qpart) as tmp)");
-					$sth->execute([$owner_uid]);
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
 				}
 
 				if ($feed_id == Feeds::FEED_PUBLISHED) {
@@ -813,7 +816,7 @@ class Feeds extends Handler_Protected {
 							(SELECT id FROM
 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
 									AND owner_uid = ? AND unread = true AND published = true AND $date_qpart AND $search_qpart) as tmp)");
-					$sth->execute([$owner_uid]);
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
 				}
 
 				if ($feed_id == Feeds::FEED_FRESH) {
@@ -824,9 +827,9 @@ class Feeds extends Handler_Protected {
 						SET unread = false, last_read = NOW() WHERE ref_id IN
 							(SELECT id FROM
 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
-									AND owner_uid = ? AND score >= 0 AND unread = true AND date_entered > NOW() - INTERVAL '$intl hour'
+									AND owner_uid = ? AND score >= 0 AND unread = true AND date_entered > NOW() - CAST(? AS interval)
 									AND $date_qpart AND $search_qpart) as tmp)");
-					$sth->execute([$owner_uid]);
+					$sth->execute(array_merge([$owner_uid, "$intl hour"], $date_params, $search_params));
 				}
 
 				if ($feed_id == Feeds::FEED_ALL) {
@@ -835,7 +838,7 @@ class Feeds extends Handler_Protected {
 							(SELECT id FROM
 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
 									AND owner_uid = ? AND unread = true AND $date_qpart AND $search_qpart) as tmp)");
-					$sth->execute([$owner_uid]);
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
 				}
 			} else if ($feed_id < LABEL_BASE_INDEX) { // label
 
@@ -847,7 +850,7 @@ class Feeds extends Handler_Protected {
 							(SELECT DISTINCT ttrss_entries.id FROM ttrss_entries, ttrss_user_entries, ttrss_user_labels2 WHERE ref_id = id
 								AND label_id = ? AND ref_id = article_id
 								AND owner_uid = ? AND unread = true AND $date_qpart AND $search_qpart) as tmp)");
-				$sth->execute([$label_id, $owner_uid]);
+				$sth->execute(array_merge([$label_id, $owner_uid], $date_params, $search_params));
 			}
 		} else { // tag
 			$tag_name = $feed_id_or_tag_name;
@@ -858,7 +861,7 @@ class Feeds extends Handler_Protected {
 						(SELECT DISTINCT ttrss_entries.id FROM ttrss_entries, ttrss_user_entries, ttrss_tags WHERE ref_id = ttrss_entries.id
 							AND post_int_id = int_id AND tag_name = ?
 							AND ttrss_user_entries.owner_uid = ? AND unread = true AND $date_qpart AND $search_qpart) as tmp)");
-			$sth->execute([$tag_name, $owner_uid]);
+			$sth->execute(array_merge([$tag_name, $owner_uid], $date_params, $search_params));
 		}
 	}
 
@@ -1391,6 +1394,7 @@ class Feeds extends Handler_Protected {
 		$query_error_override = "";
 
 		$search_words = [];
+		$search_params = [];
 
 		if ($search) {
 			$search_query_part = "";
@@ -1406,17 +1410,18 @@ class Feeds extends Handler_Protected {
 
 			// fall back in case of no plugins
 			if (!$search_query_part) {
-				[$search_query_part, $search_words] = self::_search_to_sql($search, $search_language, $owner_uid, $profile);
+				[$search_query_part, $search_words, $search_params] = self::_search_to_sql($search, $search_language, $owner_uid, $profile);
 			}
 
 			$test_sth = $pdo->prepare("select $search_query_part
 				FROM ttrss_entries, ttrss_user_entries WHERE id = ref_id limit 1");
 
 			try {
-				$test_sth->execute();
+				$test_sth->execute($search_params);
 			} catch (PDOException) {
 				// looks like tsquery syntax is invalid
 				$search_query_part = "false";
+				$search_params = [];
 
 				$query_error_override = T_sprintf("Incorrect search syntax: %s.", implode(" ", $search_words));
 			}
@@ -1691,7 +1696,9 @@ class Feeds extends Handler_Protected {
 					print "\n*** FIRST ID QUERY ***\n$query\n";
 				}
 
-				$res = $pdo->query($query);
+				$headlines_sth = $pdo->prepare($query);
+				$headlines_sth->execute($search_params);
+				$res = $headlines_sth;
 
 				if (!empty($res) && $row = $res->fetch()) {
 					$first_id = (int)$row["id"];
@@ -1745,7 +1752,9 @@ class Feeds extends Handler_Protected {
 				print "\n*** HEADLINES QUERY ***\n$query\n";
 			}
 
-			$res = $pdo->query($query);
+			$headlines_sth = $pdo->prepare($query);
+			$headlines_sth->execute($search_params);
+			$res = $headlines_sth;
 
 		} else {
 			// browsing by tag
@@ -1803,7 +1812,9 @@ class Feeds extends Handler_Protected {
 				print "\n*** TAGS QUERY ***\n$query\n";
 			}
 
-			$res = $pdo->query($query);
+			$headlines_sth = $pdo->prepare($query);
+			$headlines_sth->execute($search_params);
+			$res = $headlines_sth;
 		}
 
 		return [$res, $feed_title, $feed_site_url, $last_error, $last_updated, $search_words, $first_id, $vfeed_query_part != "", $query_error_override];
@@ -2075,7 +2086,8 @@ class Feeds extends Handler_Protected {
 	}
 
 	/**
-	 * @return array{0: string, 1: array<int, string>} [$search_query_part, $search_words]
+	 * @return array{0: string, 1: array<int, string>, 2: array<int, mixed>}
+	 *         [$search_query_part, $search_words, $search_params]
 	 */
 	private static function _search_to_sql(string $search, string $search_language, int $owner_uid, ?int $profile): array {
 		/**
@@ -2117,6 +2129,7 @@ class Feeds extends Handler_Protected {
 
 		$query_keywords = [];
 		$search_words = [];
+		$search_params = [];
 		$search_query_leftover = [];
 
 		$pdo = Db::pdo();
@@ -2158,12 +2171,13 @@ class Feeds extends Handler_Protected {
 					case 'title':
 						// Use the untrimmed value, so a Search Query containing spaces like
 						// _title:" be "_ matches only " be " and not "cyBErspace".
-						$query_keywords[] = "($not (LOWER(ttrss_entries.title) LIKE " .
-							$pdo->quote("%{$keyword_value_untrimmed}%") . '))';
+						$query_keywords[] = "($not (LOWER(ttrss_entries.title) LIKE ?))";
+						$search_params[] = "%{$keyword_value_untrimmed}%";
 						$valid_keyword_processed = true;
 						break;
 					case 'author':
-						$query_keywords[] = "($not (LOWER(author) LIKE " . $pdo->quote("%{$keyword_value_untrimmed}%") . '))';
+						$query_keywords[] = "($not (LOWER(author) LIKE ?))";
+						$search_params[] = "%{$keyword_value_untrimmed}%";
 						$valid_keyword_processed = true;
 						break;
 					case 'note':
@@ -2171,8 +2185,10 @@ class Feeds extends Handler_Protected {
 							$query_keywords[] = "($not (note IS NOT NULL AND note != ''))";
 						else if ($keyword_value == 'false')
 							$query_keywords[] = "($not (note IS NULL OR note = ''))";
-						else
-							$query_keywords[] = "($not (LOWER(COALESCE(note, '')) LIKE " . $pdo->quote("%{$keyword_value_untrimmed}%") . '))';
+						else {
+							$query_keywords[] = "($not (LOWER(COALESCE(note, '')) LIKE ?))";
+							$search_params[] = "%{$keyword_value_untrimmed}%";
+						}
 						$valid_keyword_processed = true;
 						break;
 					case 'star':
@@ -2226,7 +2242,8 @@ class Feeds extends Handler_Protected {
 						} else {
 							$label_id = Labels::find_id($keyword_value, $owner_uid);
 							if ($label_id) {
-								$query_keywords[] = $sql_start . ' WHERE label_id = ' . $label_id . $sql_end;
+								$query_keywords[] = $sql_start . ' WHERE label_id = ?' . $sql_end;
+								$search_params[] = $label_id;
 							} else {
 								$query_keywords[] = ($not ? '(true)' : '(false)');
 							}
@@ -2241,7 +2258,8 @@ class Feeds extends Handler_Protected {
 						} else if ($keyword_value == 'false') {
 							$query_keywords[] = '(NOT ' . $sql_start . $sql_end . ')';
 						} else {
-							$query_keywords[] = $sql_start . ' WHERE tag_name = ' . $pdo->quote($keyword_value) . $sql_end;
+							$query_keywords[] = $sql_start . ' WHERE tag_name = ?' . $sql_end;
+							$search_params[] = $keyword_value;
 						}
 						$valid_keyword_processed = true;
 						break;
@@ -2279,7 +2297,9 @@ class Feeds extends Handler_Protected {
 						// Search this range. The database time is already in UTC.
 						$ts_first_second_sql = date('Y-m-d H:i:s', $ts_first_second);
 						$ts_last_second_sql = date('Y-m-d H:i:s', $ts_last_second);
-						$query_keywords[] = '( ' . $not . ' (updated >= ' . $pdo->quote($ts_first_second_sql) .' AND updated <= ' . $pdo->quote($ts_last_second_sql) . '))';
+						$query_keywords[] = '( ' . $not . ' (updated >= ? AND updated <= ?))';
+						$search_params[] = $ts_first_second_sql;
+						$search_params[] = $ts_last_second_sql;
 						$valid_keyword_processed = true;
 					} catch (Exception) {
 						/**
@@ -2337,14 +2357,16 @@ class Feeds extends Handler_Protected {
 			 */
 			$concatenated_leftovers = implode(' ', $search_query_leftover);
 			if (preg_match('/[&|!()]/', $concatenated_leftovers)) {
-				$tsquery = $pdo->quote($concatenated_leftovers);
+				$tsquery = $concatenated_leftovers;
 			} else {
-				$tsquery = $pdo->quote(implode(' & ', $search_query_leftover));
+				$tsquery = implode(' & ', $search_query_leftover);
 			}
 
-			$search_language = $pdo->quote(mb_strtolower($search_language ?: Prefs::get(Prefs::DEFAULT_SEARCH_LANGUAGE, $owner_uid, $profile)));
+			$search_language = mb_strtolower($search_language ?: Prefs::get(Prefs::DEFAULT_SEARCH_LANGUAGE, $owner_uid, $profile));
 
-			$query_keywords[] = "(tsvector_combined @@ to_tsquery($search_language, $tsquery))";
+			$query_keywords[] = "(tsvector_combined @@ to_tsquery(CAST(? AS regconfig), ?))";
+			$search_params[] = $search_language;
+			$search_params[] = $tsquery;
 		}
 
 		$search_query_part = count($query_keywords) > 0 ? implode(' AND ', $query_keywords) : 'false';
@@ -2355,7 +2377,7 @@ class Feeds extends Handler_Protected {
 			print "WORDS: " . json_encode($search_words) . "\n";
 		}
 
-		return [$search_query_part, $search_words];
+		return [$search_query_part, $search_words, $search_params];
 	}
 
 	/**
