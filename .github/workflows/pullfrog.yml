@@ -22,11 +22,13 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
       - name: Run agent
-        uses: pullfrog/pullfrog@v0.1.172
+        # The /pinned path freezes the agent to the release this commit ships;
+        # the default entrypoint would resolve a caret range from npm at run time.
+        uses: pullfrog/pullfrog/pinned@35514cbaca5cde5e2e5d54a85b423a6b234fa621 # v0.1.172
         with:
           prompt: ${{ inputs.prompt }}
         env:

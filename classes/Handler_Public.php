@@ -366,7 +366,7 @@ class Handler_Public extends Handler {
 	}
 
     /** Altcha challenge consumed by the login widget. */
-    function loginchallenge(): void {
+    public function loginchallenge(): void {
             header('Content-Type: application/json');
 
             try {
@@ -383,7 +383,7 @@ class Handler_Public extends Handler {
      * The legacy login form rendered this server-side. The Vue login screen is
      * a separate page, so it fetches the same fragment here instead.
      */
-    function loginformbuttons(): void {
+    public function loginformbuttons(): void {
             header('Content-Type: application/json');
 
             ob_start();
@@ -394,7 +394,7 @@ class Handler_Public extends Handler {
     }
 
     /** Legacy self-hosted proof-of-work fallback for clients without Altcha. */
-    function loginpowchallenge(): void {
+    public function loginpowchallenge(): void {
             header('Content-Type: application/json');
             print json_encode(LoginChallenge::issue());
     }
@@ -619,7 +619,7 @@ class Handler_Public extends Handler {
 				if ($user) {
 					print_notice("Password reset instructions are being sent to your email address.");
 
-					$resetpass_token = sha1(get_random_bytes(128));
+					$resetpass_token = bin2hex(get_random_bytes(32));
 					$resetpass_link = Config::get_self_url() . "/public.php?op=forgotpass&hash=" . $resetpass_token .
 						"&login=" . urlencode($login);
 

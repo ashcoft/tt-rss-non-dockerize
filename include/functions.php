@@ -291,7 +291,7 @@
 		while ($i < $length) {
 
 			try {
-				$idx = function_exists("random_int") ? random_int(0, strlen($possible) - 1) : mt_rand(0, strlen($possible) - 1);
+				$idx = random_int(0, strlen($possible) - 1);
 			} catch (Exception) {
 				$idx = mt_rand(0, strlen($possible) - 1);
 			}
@@ -445,7 +445,7 @@
 			$output = "";
 
 			for ($i = 0; $i < $length; $i++)
-				$output .= chr(mt_rand(0, 255));
+				$output .= chr(random_int(0, 255));
 
 			return $output;
 		}

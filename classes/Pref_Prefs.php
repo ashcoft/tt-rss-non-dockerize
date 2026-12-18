@@ -150,7 +150,7 @@ class Pref_Prefs extends Handler_Protected {
 	/**
 	 * Personal data and OTP state for the Vue account screen.
 	 */
-	function getPersonalData(): void {
+	public function getPersonalData(): void {
 		$user = ORM::for_table('ttrss_users')->find_one($_SESSION['uid']);
 
 		if (!$user) {
@@ -171,7 +171,7 @@ class Pref_Prefs extends Handler_Protected {
 	/**
 	 * JSON app-password list for the Vue account screen.
 	 */
-	function getAppPasswords(): void {
+	public function getAppPasswords(): void {
 		$passwords = ORM::for_table('ttrss_app_passwords')
 			->where('owner_uid', $_SESSION['uid'])
 			->order_by_asc('title')
@@ -194,7 +194,7 @@ class Pref_Prefs extends Handler_Protected {
 	/**
 	 * Create an app password and return the plaintext once.
 	 */
-	function createAppPassword(): void {
+	public function createAppPassword(): void {
 		$title = clean($_REQUEST['title'] ?? '');
 
 		if (!$title) {

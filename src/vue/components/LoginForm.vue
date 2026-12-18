@@ -18,6 +18,7 @@
             tabindex="-1"
             autocomplete="off"
             aria-hidden="true"
+            aria-label="Leave this field empty"
           />
           <v-text-field
             v-if="!authStore.otpRequired"

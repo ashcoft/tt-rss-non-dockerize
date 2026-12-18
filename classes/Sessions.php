@@ -21,6 +21,9 @@ class Sessions implements \SessionHandlerInterface {
 			ini_set('session.cookie_secure', 'true');
 		}
 
+		// The session cookie is never read from JavaScript, so HttpOnly costs
+		// nothing and keeps it away from any injected script.
+		ini_set('session.cookie_httponly', 'true');
 		ini_set('session.gc_probability', '75');
 		ini_set('session.name', $this->session_name);
 		ini_set('session.use_only_cookies', 'true');

@@ -14,12 +14,19 @@ if (!class_exists('Config')) {
 		const SELF_URL_PATH = 'SELF_URL_PATH';
 		const SCHEMA_VERSION = 151;
 		const ENCRYPTION_KEY = 'ENCRYPTION_KEY';
+		const CACHE_DIR = 'CACHE_DIR';
+		const SINGLE_USER_MODE = 'SINGLE_USER_MODE';
 
 		public static function get(string $key) {
 			$values = [
 				'SELF_URL_PATH' => 'http://localhost/tt-rss',
 				'DB_TYPE' => 'pgsql',
 				'ENCRYPTION_KEY' => null, // No encryption key in tests
+				// LoginChallenge writes its throttle file under the cache dir.
+				// One directory per process: the login throttle writes here and two
+				// concurrent runs must not share (or delete) each other's state.
+				'CACHE_DIR' => sys_get_temp_dir() . '/ttrss-mocked-cache-' . getmypid(),
+				'SINGLE_USER_MODE' => false,
 			];
 			return $values[$key] ?? null;
 		}

@@ -7,7 +7,7 @@
 @spacing-lg: 1.5625em; // 25px
 @spacing-xl: 2.5em; // 40px
 
-font-size: @font-size-post;
+font-size: @font-size-post; // NOSONAR -- this file is imported inside a selector
 
 .media(sm, {
   line-height: 1.625;
@@ -112,6 +112,7 @@ table {
 }
 // `img` in `a` or other inline elements should get more margin-top because inline elements don't apply it
 img {
+  // NOSONAR -- scoped by the enclosing theme mixin
   margin-top: @spacing-lg;
 }
 // ... but not in blockquotes, figures and table-cells, and not when it's the first element

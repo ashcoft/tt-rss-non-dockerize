@@ -288,7 +288,7 @@ class PluginHost {
 	 * Why a plugin is not available, or an empty string when it was never asked
 	 * for (i.e. it is not enabled for this user).
 	 */
-	function get_skip_reason(string $name): string {
+	public function get_skip_reason(string $name): string {
 		return $this->skipped[strtolower($name)] ?? '';
 	}
 
@@ -426,7 +426,7 @@ class PluginHost {
 	 *
 	 * @param PluginHost::HOOK_* $hook
 	 */
-	function implements_hook(Plugin $plugin, string $hook): bool {
+	public function implements_hook(Plugin $plugin, string $hook): bool {
 		$method = strtolower($hook);
 
 		if (!method_exists($plugin, $method)) {

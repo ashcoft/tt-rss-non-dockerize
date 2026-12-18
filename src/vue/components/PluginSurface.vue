@@ -4,6 +4,7 @@
     ref="surfaceRef"
     class="plugin-surface"
     @click="onClick"
+    @keydown="onKeydown"
     @change="onChange"
     @submit="onSubmit"
     v-html="sanitizedHtml"
@@ -101,6 +102,7 @@ async function runLoadHandlers(): Promise<void> {
 
 watch(sanitizedHtml, () => {
   void runLoadHandlers();
+  void nextTick(makeCustomControlsFocusable);
 }, { immediate: true });
 
 watch(
@@ -181,6 +183,45 @@ function onChange(event: Event): void {
   if (!target) return;
 
   callPluginPath(target.getAttribute('data-plugin-change') ?? '', target);
+}
+
+// Controls a plugin marks up on a non-native element: they look clickable but
+// the browser will not focus or activate them.
+const CUSTOM_CONTROL = '[role="button"], [data-plugin], [data-plugin-js], [data-dialog-close]';
+const NATIVE_CONTROL = 'a[href], button, input, select, textarea, summary, [contenteditable]';
+
+/**
+ * Give plugin-marked controls that are not native elements a tab stop, so a
+ * keyboard user can reach what a mouse user can click.
+ */
+function makeCustomControlsFocusable(): void {
+  const root = surfaceRef.value;
+  if (!root) return;
+
+  root.querySelectorAll<HTMLElement>(CUSTOM_CONTROL).forEach((element) => {
+    if (element.closest(NATIVE_CONTROL)) return;
+    if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '0');
+    if (!element.hasAttribute('role')) element.setAttribute('role', 'button');
+  });
+}
+
+/**
+ * Enter and Space already become a click on native controls, so only the custom
+ * ones need forwarding. Cancelling the native path here would break plugin
+ * forms: a submit button would never reach onSubmit, and an anchor marked with
+ * data-feed-edit would never dispatch its click.
+ */
+async function onKeydown(event: KeyboardEvent): Promise<void> {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+
+  const source = event.target as HTMLElement | null;
+  if (!source || source.closest(NATIVE_CONTROL)) return;
+
+  const custom = source.closest<HTMLElement>(CUSTOM_CONTROL);
+  if (!custom) return;
+
+  event.preventDefault();
+  await onClick(event as unknown as MouseEvent);
 }
 
 async function onClick(event: MouseEvent): Promise<void> {

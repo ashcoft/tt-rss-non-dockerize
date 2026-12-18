@@ -54,11 +54,11 @@
         <v-table v-else density="compact" class="log-table">
           <thead>
             <tr>
-              <th>Error</th>
-              <th>File</th>
-              <th>Message</th>
-              <th>User</th>
-              <th>Date</th>
+              <th scope="col">Error</th>
+              <th scope="col">File</th>
+              <th scope="col">Message</th>
+              <th scope="col">User</th>
+              <th scope="col">Date</th>
             </tr>
           </thead>
           <tbody>
@@ -94,11 +94,11 @@
         <v-table density="compact" class="tasks-table">
           <thead>
             <tr>
-              <th>Task name</th>
-              <th>Schedule</th>
-              <th>Last executed</th>
-              <th>Duration (s)</th>
-              <th>Return code</th>
+              <th scope="col">Task name</th>
+              <th scope="col">Schedule</th>
+              <th scope="col">Last executed</th>
+              <th scope="col">Duration (s)</th>
+              <th scope="col">Return code</th>
             </tr>
           </thead>
           <tbody>
