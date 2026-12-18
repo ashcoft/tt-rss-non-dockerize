@@ -25,8 +25,11 @@ pipeline:
                   spec:
                     command: |-
                       # pnpm is the package manager this repo locks with (pnpm-lock.yaml).
-                      command -v pnpm >/dev/null 2>&1 || npm install -g pnpm@9
-                      pnpm install --ignore-scripts
+                      # 12 is the first major that reads the overrides in
+                      # pnpm-workspace.yaml; .npmrc disables frozen installs for
+                      # Netlify, so ask for one explicitly here.
+                      command -v pnpm >/dev/null 2>&1 || npm install -g --ignore-scripts pnpm@12.29.0
+                      pnpm install --frozen-lockfile --ignore-scripts
                     timeout: ""
                     type: Run
               - step:
