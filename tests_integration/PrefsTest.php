@@ -16,8 +16,7 @@ final class PrefsTest extends DbTestCase {
      */
     private function createTestUser(string $login = 'test_user'): int {
         $pdo = Db::pdo();
-        // NOSONAR -- fixture credential for the seeded user, not a real secret.
-        $pwdHash = 'SHA1:5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8'; // SHA1('password')
+        $pwdHash = 'SHA1:5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8'; // NOSONAR -- fixture credential for the seeded user, not a real secret
 
         $pdo->exec(
             "INSERT INTO ttrss_users (login, pwd_hash, access_level) VALUES ('{$login}', '{$pwdHash}', 0)"

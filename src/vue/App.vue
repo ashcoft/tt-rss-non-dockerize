@@ -23,9 +23,9 @@
         role="button"
         tabindex="0"
         aria-label="Close the feed tree"
-        @click="sidebarOpen = false"
-        @keydown.enter.prevent="sidebarOpen = false"
-        @keydown.space.prevent="sidebarOpen = false"
+        @click="closeSidebarFromScrim"
+        @keydown.enter.prevent="closeSidebarFromScrim"
+        @keydown.space.prevent="closeSidebarFromScrim"
       />
       <aside
         id="feeds-holder"
@@ -83,7 +83,14 @@
 
       <div id="content-wrap" class="app-content content-wrap">
         <header id="toolbar-frame" ref="headerRef" class="app-header toolbar-frame">
-          <v-btn icon="mdi-menu" class="nav-toggle" variant="text" @click="sidebarOpen = !sidebarOpen" title="Toggle sidebar" />
+          <v-btn
+            ref="navToggleRef"
+            icon="mdi-menu"
+            class="nav-toggle"
+            variant="text"
+            title="Toggle sidebar"
+            @click="sidebarOpen = !sidebarOpen"
+          />
           <Toolbar
             :feed-info="feedsStore.currentFeed"
             :feed-is-cat="feedsStore.currentIsCat"
@@ -448,6 +455,16 @@ const snackbar = ref(false);
 const snackbarText = ref('');
 const snackbarColor = ref<'success' | 'error' | 'info' | 'warning'>('info');
 const sidebarOpen = ref(false);
+const navToggleRef = ref<{ $el?: HTMLElement } | null>(null);
+
+/**
+ * Closing the drawer removes the scrim the keyboard user was on, so put focus
+ * back on the control that opened it instead of letting it fall to the body.
+ */
+function closeSidebarFromScrim(): void {
+  sidebarOpen.value = false;
+  void nextTick(() => navToggleRef.value?.$el?.focus());
+}
 /** Narrow layout (the drawer cut-off in the stylesheet below). */
 const narrowQuery = window.matchMedia('(max-width: 900px)');
 const isNarrow = ref(narrowQuery.matches);

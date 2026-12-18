@@ -13,9 +13,17 @@ require_once __DIR__ . '/../../classes/LoginChallenge.php';
 final class LoginChallengeUnitTest extends TestCase {
 
         protected function setUp(): void {
+                // PHPUnit has already written to stdout by now, so a cookie-based
+                // session would fail to send its headers. Drive the session with
+                // no cookies and no cache limiter, and close it in tearDown.
+                ini_set('session.use_cookies', '0');
+                ini_set('session.cache_limiter', '');
+                ini_set('session.use_strict_mode', '1');
+
                 if (session_status() !== PHP_SESSION_ACTIVE) {
-                        session_start();
+                        @session_start();
                 }
+
                 $_SESSION = [];
                 $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
                 LoginChallenge::clear_failures();
@@ -23,7 +31,13 @@ final class LoginChallengeUnitTest extends TestCase {
 
         protected function tearDown(): void {
                 LoginChallenge::clear_failures();
+                @rmdir((string) Config::get(Config::CACHE_DIR) . '/login-throttle');
                 $_SESSION = [];
+
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                        session_write_close();
+                }
+
                 unset($_SERVER['REMOTE_ADDR']);
         }
 

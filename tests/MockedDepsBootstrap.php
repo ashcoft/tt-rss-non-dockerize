@@ -23,7 +23,9 @@ if (!class_exists('Config')) {
 				'DB_TYPE' => 'pgsql',
 				'ENCRYPTION_KEY' => null, // No encryption key in tests
 				// LoginChallenge writes its throttle file under the cache dir.
-				'CACHE_DIR' => sys_get_temp_dir() . '/ttrss-mocked-cache',
+				// One directory per process: the login throttle writes here and two
+				// concurrent runs must not share (or delete) each other's state.
+				'CACHE_DIR' => sys_get_temp_dir() . '/ttrss-mocked-cache-' . getmypid(),
 				'SINGLE_USER_MODE' => false,
 			];
 			return $values[$key] ?? null;
