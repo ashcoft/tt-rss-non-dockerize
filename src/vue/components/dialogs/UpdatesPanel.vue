@@ -3,8 +3,8 @@
     <div class="d-flex align-center flex-wrap gap-2 mb-4">
       <div>
         <div>
-          Current version:
-          <strong>{{ currentVersion }}</strong>
+          {{ version.label }}:
+          <strong>{{ version.value }}</strong>
         </div>
         <div v-if="info?.latest_release" class="text-caption text-medium-emphasis">
           Latest release:
@@ -194,7 +194,7 @@
         <v-card-text>
           <p class="mb-3">
             Install <strong>{{ info?.changeset?.id }}</strong> over
-            <strong>{{ currentVersion }}</strong>.
+            <strong>{{ version.value }}</strong>.
           </p>
 
           <v-checkbox
@@ -230,7 +230,7 @@ import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
-import { resolveCurrentVersion } from '../../utils/updateVersion';
+import { describeVersion } from '../../utils/updateVersion';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -244,6 +244,24 @@ const backup = ref(true);
 const confirmOpen = ref(false);
 const startingUpdate = ref(false);
 const updateStatus = ref<CoreUpdateStatus | null>(null);
+
+/**
+ * Tag this panel installed, set only when an update started here reached
+ * success. `updatecorestatus` also reports the last successful web update, which
+ * a manual deployment or rollback can move past, so a persisted success is not
+ * evidence of what is running now.
+ */
+const sessionUpdateTag = ref('');
+
+/**
+ * True once this panel has seen the job in `running`. That is the evidence that
+ * the `success` it later reports belongs to an update this panel watched, not to
+ * one persisted from an earlier session or a manual deployment.
+ */
+const sawUpdateRunning = ref(false);
+
+/** The in-memory release answer predates the update this panel installed. */
+const versionPendingRefresh = ref(false);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollFailures = 0;
 let pollSequence = 0;
@@ -270,6 +288,8 @@ const progressPercent = computed(() =>
  * bar to 100 instead of replaying the whole animation.
  */
 const applyStatus = (status: CoreUpdateStatus) => {
+  if (status.state === 'running') sawUpdateRunning.value = true;
+
   if (updateStatus.value === null && status.state === 'success') {
     snapProgress(100);
   }
@@ -352,12 +372,16 @@ const pageVersion = (() => {
 })();
 
 /**
- * The page was rendered by the running code, so the shell already knows the
- * version. Show that until the backend answers: the panel used to read "unknown"
- * for as long as the release check took, and stayed there if the request failed.
+ * Value and label for the version line. The backend answer is the only source
+ * that describes the running server; a finished update and the shell version
+ * are labelled as what they are, so neither can pass for it.
  */
-const currentVersion = computed(() =>
-  resolveCurrentVersion(info.value?.current_version, pageVersion)
+const version = computed(() =>
+  describeVersion(
+    versionPendingRefresh.value ? '' : info.value?.current_version,
+    sessionUpdateTag.value,
+    pageVersion
+  )
 );
 
 /**
@@ -423,9 +447,20 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
 
   if (status.state === 'success') {
     message.value = '';
-    // The release is installed, so the old pending changeset is stale. Clear
-    // it before the post-update check so the success notice is not replaced by
-    // an "update available" offer while that request is in flight.
+
+    // Only an update this panel watched run may claim the installed version; a
+    // success that was already stored belongs to some earlier session.
+    if (sawUpdateRunning.value) {
+      sessionUpdateTag.value = status.tag;
+      // The release answer in memory predates the update. Hide it until the
+      // follow-up check returns, so the pre-update version is not shown as the
+      // current one while that request is in flight.
+      versionPendingRefresh.value = true;
+    }
+
+    // The release is installed, so the pending changeset is stale. Clear it
+    // before the post-update check so the success notice is not replaced by an
+    // "update available" offer while that request is in flight.
     if (info.value) info.value = { ...info.value, changeset: null };
     await check(true);
   } else if (status.state === 'failed') {
@@ -489,6 +524,7 @@ const check = async (force = false) => {
     const response = await api.checkForUpdates(force);
     if (response.status === 0) {
       info.value = response.content;
+      versionPendingRefresh.value = false;
       pruneStaleStatus();
     } else {
       message.value = response.error ?? 'Could not check for updates.';
