@@ -3,7 +3,7 @@
     <div class="d-flex align-center flex-wrap gap-2 mb-4">
       <div>
         <div>
-          Current version:
+          {{ versionLabel }}:
           <strong>{{ currentVersion }}</strong>
         </div>
         <div v-if="info?.latest_release" class="text-caption text-medium-emphasis">
@@ -230,7 +230,11 @@ import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
-import { resolveCurrentVersion } from '../../utils/updateVersion';
+import {
+  confirmedUpdateVersion,
+  describeVersionLabel,
+  resolveCurrentVersion,
+} from '../../utils/updateVersion';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -244,6 +248,12 @@ const backup = ref(true);
 const confirmOpen = ref(false);
 const startingUpdate = ref(false);
 const updateStatus = ref<CoreUpdateStatus | null>(null);
+
+/** Tag a finished update reported as installed, once its state is final. */
+const finishedUpdateTag = computed(() => {
+  const status = updateStatus.value;
+  return status?.state === 'success' ? status.tag : '';
+});
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollFailures = 0;
 let pollSequence = 0;
@@ -356,9 +366,21 @@ const pageVersion = (() => {
  * version. Show that until the backend answers: the panel used to read "unknown"
  * for as long as the release check took, and stayed there if the request failed.
  */
-const currentVersion = computed(() =>
-  resolveCurrentVersion(info.value?.current_version, pageVersion)
+/** Version confirmed by the backend or by a finished update, if any. */
+const confirmedVersion = computed(() =>
+  confirmedUpdateVersion(info.value?.current_version, finishedUpdateTag.value)
 );
+
+const currentVersion = computed(() =>
+  resolveCurrentVersion(confirmedVersion.value, pageVersion)
+);
+
+/**
+ * The shell version is only what this page was rendered with: another tab or a
+ * deployment may have upgraded the server since. Say so until something
+ * confirms the running version.
+ */
+const versionLabel = computed(() => describeVersionLabel(confirmedVersion.value));
 
 /**
  * A failed status from an older release survives in the cache after a manual
