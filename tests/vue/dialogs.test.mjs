@@ -35,6 +35,7 @@ const LOCAL_SOURCES = {
   '@/composables/useInfiniteScroll': '../../src/vue/composables/useInfiniteScroll.ts',
   '../../utils/runDetached': '../../src/vue/utils/runDetached.ts',
   '../../utils/pluginUpdates': '../../src/vue/utils/pluginUpdates.ts',
+  '../../utils/updateVersion': '../../src/vue/utils/updateVersion.ts',
   '../../utils/subscribeFailure': '../../src/vue/utils/subscribeFailure.ts',
   '../utils/pluginIcons': '../../src/vue/utils/pluginIcons.ts',
   '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',

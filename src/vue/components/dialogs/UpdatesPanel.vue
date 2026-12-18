@@ -4,7 +4,7 @@
       <div>
         <div>
           Current version:
-          <strong>{{ info?.current_version || 'unknown' }}</strong>
+          <strong>{{ currentVersion }}</strong>
         </div>
         <div v-if="info?.latest_release" class="text-caption text-medium-emphasis">
           Latest release:
@@ -194,7 +194,7 @@
         <v-card-text>
           <p class="mb-3">
             Install <strong>{{ info?.changeset?.id }}</strong> over
-            <strong>{{ info?.current_version }}</strong>.
+            <strong>{{ currentVersion }}</strong>.
           </p>
 
           <v-checkbox
@@ -230,6 +230,7 @@ import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
+import { resolveCurrentVersion } from '../../utils/updateVersion';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -349,6 +350,15 @@ const pageVersion = (() => {
   const win = window as unknown as Record<string, unknown>;
   return typeof win.__ttrss_version === 'string' ? win.__ttrss_version : '';
 })();
+
+/**
+ * The page was rendered by the running code, so the shell already knows the
+ * version. Show that until the backend answers: the panel used to read "unknown"
+ * for as long as the release check took, and stayed there if the request failed.
+ */
+const currentVersion = computed(() =>
+  resolveCurrentVersion(info.value?.current_version, pageVersion)
+);
 
 /**
  * A failed status from an older release survives in the cache after a manual
