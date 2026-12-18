@@ -53,11 +53,17 @@ class Pref_Labels extends Handler_Protected {
 		$fg = clean($_REQUEST["fg"]);
 		$bg = clean($_REQUEST["bg"]);
 
+		// Column names cannot be bound as parameters, so map the two accepted values to
+		// fixed identifiers instead of interpolating whatever arrived in the request.
+		$columns = ['fg' => 'fg_color', 'bg' => 'bg_color'];
+		// clean() passes arrays through, so only a string may be used as a key.
+		$column = is_string($kind) === true ? ($columns[$kind] ?? null) : null;
+
 		foreach ($ids as $id) {
 
-			if ($kind == "fg" || $kind == "bg") {
+			if ($column !== null) {
 				$sth = $this->pdo->prepare("UPDATE ttrss_labels2 SET
-					{$kind}_color = ? WHERE id = ?
+					{$column} = ? WHERE id = ?
 					AND owner_uid = ?");
 
 				$sth->execute([$color, $id, $_SESSION['uid']]);
