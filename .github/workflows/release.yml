@@ -30,7 +30,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4.0.0
         with:
-          version: 9
+          # pnpm 9 ignores the overrides in pnpm-workspace.yaml and then rejects
+          # the lockfile in --frozen-lockfile mode; 10+ reads them.
+          version: 12
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

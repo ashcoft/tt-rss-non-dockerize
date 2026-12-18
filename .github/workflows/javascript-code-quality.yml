@@ -33,7 +33,8 @@ jobs:
     - name: Install pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
-        version: 9
+        # pnpm 9 cannot read the overrides that live in pnpm-workspace.yaml.
+        version: 12
 
     - name: Restore Node.js dependencies cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
