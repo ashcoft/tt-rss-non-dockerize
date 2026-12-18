@@ -1,43 +1,44 @@
-/**
- * Version shown in the update panel.
- *
- * The backend answer wins, but it only arrives after a GitHub round trip (and
- * never arrives if that request fails). The page itself was rendered by the
- * running code and the shell already knows that version
- * (include/vue_shell.php sets `__ttrss_version`), so it is the better fallback
- * than the literal "unknown" the panel used to show on first open.
- */
-/**
- * Version to trust when the backend has not answered yet: a finished update
- * reports the release it installed, which is newer than the version this page
- * was rendered with (another tab or a deployment may have upgraded since).
- */
-export function confirmedUpdateVersion(
-  backendVersion: string | null | undefined,
-  statusTag: string | null | undefined
-): string {
-  const backend = (backendVersion ?? '').trim();
-  if (backend !== '') return backend;
-
-  return (statusTag ?? '').trim();
+export interface VersionDisplay {
+  value: string;
+  label: string;
+  source: 'backend' | 'update' | 'page';
 }
 
-export function resolveCurrentVersion(
-  fromBackend: string | null | undefined,
+/**
+ * What the update panel should show as the version, and how to label it.
+ *
+ * Three sources, in order of trust:
+ *
+ *  - the backend answer (`checkforupdates`), the only one that reports what the
+ *    server is running right now;
+ *  - the tag a finished update reported as installed — the status poll knows it
+ *    before the release check answers, but it is the last *web* update, which a
+ *    manual deployment or rollback can move past;
+ *  - the version this page was rendered with (`__ttrss_version`, set by
+ *    include/vue_shell.php), which is only accurate until the next deploy.
+ *
+ * Only the first is labelled "Current version". The others say what they are,
+ * so a stale value cannot masquerade as the running version.
+ */
+export function describeVersion(
+  backendVersion: string | null | undefined,
+  updateTag: string | null | undefined,
   pageVersion: string | null | undefined
-): string {
-  const backend = (fromBackend ?? '').trim();
-  if (backend !== '') return backend;
+): VersionDisplay {
+  const backend = (backendVersion ?? '').trim();
+  if (backend !== '') {
+    return { value: backend, label: 'Current version', source: 'backend' };
+  }
+
+  const updated = (updateTag ?? '').trim();
+  if (updated !== '') {
+    return { value: updated, label: 'Updated to', source: 'update' };
+  }
 
   const page = (pageVersion ?? '').trim();
-  return page !== '' ? page : 'unknown';
-}
-
-/**
- * How to label the value. The shell version is what this page was rendered
- * with, which can be older than the running server after another tab or a
- * deployment upgrades it, so it must not claim to be the current version.
- */
-export function describeVersionLabel(confirmedVersion: string): string {
-  return confirmedVersion !== '' ? 'Current version' : 'Page loaded with version';
+  return {
+    value: page !== '' ? page : 'unknown',
+    label: 'Page loaded with version',
+    source: 'page',
+  };
 }

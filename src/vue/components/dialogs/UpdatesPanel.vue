@@ -3,8 +3,8 @@
     <div class="d-flex align-center flex-wrap gap-2 mb-4">
       <div>
         <div>
-          {{ versionLabel }}:
-          <strong>{{ currentVersion }}</strong>
+          {{ version.label }}:
+          <strong>{{ version.value }}</strong>
         </div>
         <div v-if="info?.latest_release" class="text-caption text-medium-emphasis">
           Latest release:
@@ -194,7 +194,7 @@
         <v-card-text>
           <p class="mb-3">
             Install <strong>{{ info?.changeset?.id }}</strong> over
-            <strong>{{ currentVersion }}</strong>.
+            <strong>{{ version.value }}</strong>.
           </p>
 
           <v-checkbox
@@ -230,11 +230,7 @@ import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
-import {
-  confirmedUpdateVersion,
-  describeVersionLabel,
-  resolveCurrentVersion,
-} from '../../utils/updateVersion';
+import { describeVersion } from '../../utils/updateVersion';
 
 const info = ref<UpdateInfo | null>(null);
 const checking = ref(false);
@@ -362,25 +358,13 @@ const pageVersion = (() => {
 })();
 
 /**
- * The page was rendered by the running code, so the shell already knows the
- * version. Show that until the backend answers: the panel used to read "unknown"
- * for as long as the release check took, and stayed there if the request failed.
+ * Value and label for the version line. The backend answer is the only source
+ * that describes the running server; a finished update and the shell version
+ * are labelled as what they are, so neither can pass for it.
  */
-/** Version confirmed by the backend or by a finished update, if any. */
-const confirmedVersion = computed(() =>
-  confirmedUpdateVersion(info.value?.current_version, finishedUpdateTag.value)
+const version = computed(() =>
+  describeVersion(info.value?.current_version, finishedUpdateTag.value, pageVersion)
 );
-
-const currentVersion = computed(() =>
-  resolveCurrentVersion(confirmedVersion.value, pageVersion)
-);
-
-/**
- * The shell version is only what this page was rendered with: another tab or a
- * deployment may have upgraded the server since. Say so until something
- * confirms the running version.
- */
-const versionLabel = computed(() => describeVersionLabel(confirmedVersion.value));
 
 /**
  * A failed status from an older release survives in the cache after a manual
@@ -445,10 +429,12 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
 
   if (status.state === 'success') {
     message.value = '';
-    // The release is installed, so the old pending changeset is stale. Clear
-    // it before the post-update check so the success notice is not replaced by
-    // an "update available" offer while that request is in flight.
-    if (info.value) info.value = { ...info.value, changeset: null };
+    // The release is installed, so the old pending changeset and the version
+    // the panel recorded before the update are both stale. Drop them before the
+    // post-update check, so the display falls back to the tag the update
+    // reported instead of the pre-update version while that request is in
+    // flight (and if it fails).
+    if (info.value) info.value = { ...info.value, current_version: '', changeset: null };
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
