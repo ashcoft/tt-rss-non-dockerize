@@ -33,25 +33,28 @@ jobs:
     - name: Install pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
-        version: 9
+        # pnpm 9 ignores the overrides in pnpm-workspace.yaml, and .npmrc keeps
+        # frozen installs off, so it would re-resolve them away.
+        version: 12
 
     - name: Restore Node.js dependencies cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache-restore
       with:
         path: node_modules
-        key: ${{ runner.os }}-node-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ runner.os }}-node-pnpm12-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: |
-          ${{ runner.os }}-node-
+          ${{ runner.os }}-node-pnpm12-
 
     - name: Install dependencies
-      run: pnpm install --ignore-scripts
+      # .npmrc turns frozen installs off for Netlify; CI should enforce the graph.
+      run: pnpm install --frozen-lockfile --ignore-scripts
 
     - name: Save Node.js dependencies cache
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: node_modules
-        key: ${{ runner.os }}-node-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ runner.os }}-node-pnpm12-${{ hashFiles('pnpm-lock.yaml') }}
 
     - name: Run Stylelint
       continue-on-error: true
