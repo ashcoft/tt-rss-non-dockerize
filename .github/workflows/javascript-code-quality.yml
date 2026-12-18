@@ -41,9 +41,9 @@ jobs:
       id: cache-restore
       with:
         path: node_modules
-        key: ${{ runner.os }}-node-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ runner.os }}-node-pnpm12-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: |
-          ${{ runner.os }}-node-
+          ${{ runner.os }}-node-pnpm12-
 
     - name: Install dependencies
       run: pnpm install --ignore-scripts
@@ -52,7 +52,7 @@ jobs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: node_modules
-        key: ${{ runner.os }}-node-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ runner.os }}-node-pnpm12-${{ hashFiles('pnpm-lock.yaml') }}
 
     - name: Run ESLint
       run: pnpm run lint:js
