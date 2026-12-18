@@ -2570,6 +2570,17 @@ body.ttrss_index #main {
     padding: 0 2px;
   }
 
+  /* Keep a gap between the toolbar row and the sticky headline header. The
+     themes reset the header with an id-qualified selector
+     (body.ttrss_main #toolbar-frame { padding: 0 }), which outranks a plain
+     class rule and left the list flush against the toolbar. The id keeps this
+     on top, and the runtime --app-header-height measurement carries the extra
+     height over to the drawer and the reading pane. */
+  body.ttrss_main #toolbar-frame {
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.12);
+  }
+
   .nav-toggle {
     display: inline-flex;
     width: 34px !important;
