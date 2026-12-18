@@ -4,6 +4,7 @@
     ref="surfaceRef"
     class="plugin-surface"
     @click="onClick"
+    @keydown="onKeydown"
     @change="onChange"
     @submit="onSubmit"
     v-html="sanitizedHtml"
@@ -181,6 +182,25 @@ function onChange(event: Event): void {
   if (!target) return;
 
   callPluginPath(target.getAttribute('data-plugin-change') ?? '', target);
+}
+
+/**
+ * Plugin markup is injected as HTML, so its links and buttons are not focusable
+ * from the Vue side. Forward Enter and Space from the surface to the click
+ * handler when the event came from an interactive element, which keeps keyboard
+ * users able to activate what a mouse user can click.
+ */
+async function onKeydown(event: KeyboardEvent): Promise<void> {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+
+  const source = event.target as HTMLElement | null;
+  const interactive = source?.closest<HTMLElement>(
+    'a[href], button, [role="button"], [data-plugin], [data-plugin-js], [data-dialog-close]'
+  );
+  if (!interactive) return;
+
+  event.preventDefault();
+  await onClick(event as unknown as MouseEvent);
 }
 
 async function onClick(event: MouseEvent): Promise<void> {

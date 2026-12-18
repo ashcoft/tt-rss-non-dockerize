@@ -17,7 +17,16 @@
       :class="{ 'wide-screen': feedsStore.wideScreen, 'combined-mode': feedsStore.combinedMode }"
       :style="appStyle"
     >
-      <div v-if="sidebarOpen" class="sidebar-scrim" @click="sidebarOpen = false" />
+      <div
+        v-if="sidebarOpen"
+        class="sidebar-scrim"
+        role="button"
+        tabindex="0"
+        aria-label="Close the feed tree"
+        @click="sidebarOpen = false"
+        @keydown.enter.prevent="sidebarOpen = false"
+        @keydown.space.prevent="sidebarOpen = false"
+      />
       <aside
         id="feeds-holder"
         class="sidebar feeds-holder"

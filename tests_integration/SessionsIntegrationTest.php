@@ -47,6 +47,7 @@ final class SessionsIntegrationTest extends DbTestCase {
      */
     private function createDisabledUser(): int {
         $pdo = Db::pdo();
+        // NOSONAR -- fixture credential for the seeded user, not a real secret.
         $pwdHash = 'SHA1:5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8'; // SHA1('password')
 
         $pdo->exec("

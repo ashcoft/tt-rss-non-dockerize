@@ -37,7 +37,7 @@ jobs:
         tools: phpstan/phpstan:^2.3, phpunit/phpunit:^12.4
 
     - name: Install dependencies
-      uses: ramsey/composer-install@v4
+      uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # v4.0.0
 
     # https://phpstan.org/user-guide/result-cache
     - name: Restore result cache
@@ -86,7 +86,7 @@ jobs:
         tools: phpunit/phpunit:^12.4
 
     - name: Install dependencies
-      uses: ramsey/composer-install@v4
+      uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # v4.0.0
 
     - name: Run PHPUnit (standard tests)
       if: matrix.php != '8.4'
@@ -165,7 +165,7 @@ jobs:
         tools: rector/rector:^2.2
 
     - name: Install dependencies
-      uses: ramsey/composer-install@v4
+      uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # v4.0.0
 
     # https://getrector.com/documentation/cache-in-ci#content-github-actions
     - name: Restore result cache

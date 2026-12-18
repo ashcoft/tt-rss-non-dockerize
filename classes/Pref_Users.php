@@ -23,7 +23,7 @@ class Pref_Users extends Handler_Administrative {
 		/**
 	 * JSON list for the Vue users screen.
 	 */
-	function getUsers(): void {
+	public function getUsers(): void {
 		global $access_level_names;
 
 		$search = clean((string) ($_REQUEST['search'] ?? ''));
@@ -74,7 +74,7 @@ class Pref_Users extends Handler_Administrative {
 	/**
 	 * JSON details for one user, including their subscribed feeds.
 	 */
-	function getUserDetails(): void {
+	public function getUserDetails(): void {
 		$id = (int) clean($_REQUEST['id'] ?? 0);
 
 		$user = ORM::for_table('ttrss_users')

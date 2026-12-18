@@ -385,7 +385,7 @@ class RPC extends Handler_Protected {
 	}
 
 	/** Start a detached core update to the latest published release. */
-	function updatecore(): void {
+	public function updatecore(): void {
 		if ($_SESSION['access_level'] < UserHelper::ACCESS_LEVEL_ADMIN) {
 			print json_encode(self::_web_update_failure('Admin access is required.'));
 			return;
@@ -488,7 +488,7 @@ class RPC extends Handler_Protected {
 	}
 
 	/** Progress of the last web update, for the Updates panel poller. */
-	function updatecorestatus(): void {
+	public function updatecorestatus(): void {
 		if ($_SESSION['access_level'] < UserHelper::ACCESS_LEVEL_ADMIN) {
 			print json_encode(self::_web_update_failure('Admin access is required.'));
 			return;
@@ -1432,7 +1432,7 @@ class RPC extends Handler_Protected {
 	}
 
 	/** HTML for the plugin-provided main and action toolbar buttons. */
-	function getPluginButtons(): void {
+	public function getPluginButtons(): void {
 		$custom_sort_map = [];
 
 		PluginHost::getInstance()->run_hooks_callback(PluginHost::HOOK_HEADLINES_CUSTOM_SORT_MAP,
@@ -1470,7 +1470,7 @@ class RPC extends Handler_Protected {
 	 * Each plugin decides which legacy tab it belongs to, so the hook is
 	 * invoked once per known tab id and only non-empty answers are returned.
 	 */
-	function getPluginPrefsTabs(): void {
+	public function getPluginPrefsTabs(): void {
 		$tabs = [];
 		$host = PluginHost::getInstance();
 		$method = 'hook_prefs_tab';
@@ -1520,7 +1520,7 @@ class RPC extends Handler_Protected {
 		print json_encode(['tabs' => $tabs]);
 	}
 
-	function getPluginPrefsSection(): void {
+	public function getPluginPrefsSection(): void {
 		$section = clean((string) ($_REQUEST['section'] ?? ''));
 
 		print json_encode([

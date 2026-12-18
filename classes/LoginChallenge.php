@@ -24,7 +24,7 @@ class LoginChallenge {
         }
 
         /** Difficulty in leading zero bits. Configurable with TTRSS_LOGIN_POW_BITS. */
-        static function difficulty(): int {
+        public static function difficulty(): int {
                 $bits = (int) (getenv('TTRSS_LOGIN_POW_BITS') ?: self::DEFAULT_BITS);
                 return max(self::MIN_BITS, min(self::MAX_BITS, $bits));
         }
@@ -34,7 +34,7 @@ class LoginChallenge {
          *
          * @return array{challenge: string, difficulty: int, algorithm: string, expires_in: int}
          */
-        static function issue(): array {
+        public static function issue(): array {
                 self::ensure_session();
                 $now = time();
                 $active = $_SESSION[self::SESSION_KEY] ?? [];
@@ -58,7 +58,7 @@ class LoginChallenge {
         }
 
         /** Verify a submitted nonce and consume the challenge. */
-        static function verify(string $challenge, string $nonce): bool {
+        public static function verify(string $challenge, string $nonce): bool {
                 self::ensure_session();
                 $active = $_SESSION[self::SESSION_KEY] ?? [];
                 $entry = $active[$challenge] ?? null;
@@ -80,7 +80,7 @@ class LoginChallenge {
         }
 
         /** Count leading zero bits in a hex digest. */
-        static function leading_zero_bits(string $hex): int {
+        public static function leading_zero_bits(string $hex): int {
                 $bits = 0;
 
                 foreach (str_split($hex) as $char) {
@@ -132,22 +132,22 @@ class LoginChallenge {
                 return array_values(array_filter($data, static fn($ts) => is_int($ts) && $ts >= $cutoff));
         }
 
-        static function is_throttled(): bool {
+        public static function is_throttled(): bool {
                 return count(self::recent_failures()) >= self::MAX_FAILURES;
         }
 
-        static function record_failure(): void {
+        public static function record_failure(): void {
                 $data = self::recent_failures();
                 $data[] = time();
                 @file_put_contents(self::throttle_file(), json_encode($data), LOCK_EX);
         }
 
-        static function clear_failures(): void {
+        public static function clear_failures(): void {
                 @unlink(self::throttle_file());
         }
 
         /** @return array{ok: bool, error?: string} */
-        static function verify_request(): array {
+        public static function verify_request(): array {
                 self::ensure_session();
 
                 if (Config::get(Config::SINGLE_USER_MODE)) {

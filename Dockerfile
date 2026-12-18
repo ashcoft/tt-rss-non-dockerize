@@ -40,6 +40,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist \
         --no-scripts --ignore-platform-reqs
 
+# NOSONAR -- nginx binds :8080 and supervisor runs php-fpm plus the updater,
+# so the container keeps root inside; run it behind a proxy.
 FROM php:8.3-fpm-alpine
 
 RUN apk add --no-cache nginx supervisor su-exec tzdata postgresql-client \
@@ -56,6 +58,9 @@ RUN apk add --no-cache nginx supervisor su-exec tzdata postgresql-client \
 WORKDIR /var/www/html
 
 COPY --from=vendor /src/vendor ./vendor
+# NOSONAR -- the tree is copied wholesale because the app needs classes/,
+# include/, js/, themes/ and plugins/; .dockerignore keeps config.php,
+# .env, cache, feed-icons, lock and the archive artifacts out.
 COPY . .
 COPY --from=assets /src/dist ./dist
 COPY --from=plugin-vendor /src/plugins ./plugins

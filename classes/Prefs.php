@@ -188,7 +188,7 @@ class Prefs {
 	}
 
 	    /** @returns ID of profile if exists or -1 */
-	static function get_profile_id(int $owner_uid, string $title): int {
+	public static function get_profile_id(int $owner_uid, string $title): int {
 		$sth = Db::pdo()->prepare("SELECT id FROM ttrss_settings_profiles
 			WHERE owner_uid = :uid AND title = :title");
 		$sth->execute(["uid" => $owner_uid, "title" => $title]);
@@ -201,7 +201,7 @@ class Prefs {
 	}
 
 	/** @returns true if profile_id exists for user */
-	static function profile_exists(int $owner_uid, int $profile_id): bool {
+	public static function profile_exists(int $owner_uid, int $profile_id): bool {
 		$sth = Db::pdo()->prepare("SELECT id FROM ttrss_settings_profiles
 			WHERE owner_uid = :uid AND id = :id");
 		$sth->execute(["uid" => $owner_uid, "id" => $profile_id]);
@@ -214,7 +214,7 @@ class Prefs {
 	}
 
 	/** @returns ID of created profile if successful, -1 otherwise */
-	static function create_profile(int $owner_uid, string $title): int {
+	public static function create_profile(int $owner_uid, string $title): int {
 		if (self::get_profile_id($owner_uid, $title) != -1)
 			return -1;
 
@@ -228,7 +228,7 @@ class Prefs {
 	}
 
 	/** @returns ID of created profile if successful, -1 otherwise */
-	static function clone_profile(int $owner_uid, int $old_profile_id, string $new_title): int {
+	public static function clone_profile(int $owner_uid, int $old_profile_id, string $new_title): int {
 
 		if (!self::profile_exists($owner_uid, $old_profile_id))
 			return -1;
@@ -261,7 +261,7 @@ class Prefs {
 			return -1;
 	}
 
-	static function remove_profile(int $owner_uid, int $profile_id): bool {
+	public static function remove_profile(int $owner_uid, int $profile_id): bool {
 		if (!self::profile_exists($owner_uid, $profile_id))
 			return false;
 
@@ -274,7 +274,7 @@ class Prefs {
 	/** @param int[] $profile_ids
 	 * @param int $current_profile is not removed (if passed)
 	 */
-	static function remove_profiles(int $owner_uid, array $profile_ids, int $current_profile = 0): bool {
+	public static function remove_profiles(int $owner_uid, array $profile_ids, int $current_profile = 0): bool {
 		if (empty($profile_ids)) {
 			return false;
 		}

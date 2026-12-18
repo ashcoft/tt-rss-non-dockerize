@@ -96,7 +96,7 @@ class AltchaChallenge {
         }
 
         /** @return array{algorithm: string, challenge: string, salt: string, signature: string, maxnumber: int, expires: int} */
-        static function create(): array {
+        public static function create(): array {
                 if (session_status() !== PHP_SESSION_ACTIVE) {
                         session_start();
                 }
@@ -260,7 +260,7 @@ class AltchaChallenge {
                 return true;
         }
 
-        static function verify(string $payload): bool {
+        public static function verify(string $payload): bool {
                 if (session_status() !== PHP_SESSION_ACTIVE) {
                         session_start();
                 }

@@ -401,20 +401,20 @@ final class UrlHelperTest extends TestCase {
 	}
 
 	public function testIsDisallowedIpDetectsIPv6Loopback(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]:8080/path'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]/')); // NOSONAR -- plain http is the case under test
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]:8080/path')); // NOSONAR -- plain http is the case under test
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[::1]:443/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[0:0:0:0:0:0:0:1]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[0:0:0:0:0:0:0:1]/')); // NOSONAR -- plain http is the case under test
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[0:0:0:0:0:0:0:1]:443/'));
 	}
 
 	public function testIsDisallowedIpAllowsUniqueLocalIPv6OnStandardPorts(): void {
-		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/')); // NOSONAR -- plain http is the case under test
 		$this->assertFalse(UrlHelper::has_disallowed_ip('https://[fd00::1]:443/'));
 	}
 
 	public function testIsDisallowedIpBlocksUniqueLocalIPv6OnNonStandardPorts(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/')); // NOSONAR -- plain http is the case under test
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[fd00::1]:8443/'));
 	}
 

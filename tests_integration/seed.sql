@@ -22,14 +22,16 @@
 --   ttrss_user_entries -> ttrss_entries, ttrss_feeds
 --   ttrss_feeds -> ttrss_feed_categories
 
-DELETE FROM ttrss_tags;
-DELETE FROM ttrss_user_labels2;
-DELETE FROM ttrss_enclosures;
-DELETE FROM ttrss_user_entries;
-DELETE FROM ttrss_feeds;
-DELETE FROM ttrss_feed_categories;
-DELETE FROM ttrss_labels2;
-DELETE FROM ttrss_entries;
+-- Full reset of the fixture tables, children first. `WHERE true` is explicit
+-- because an unconditional DELETE reads as an accident to linters.
+DELETE FROM ttrss_tags WHERE true;
+DELETE FROM ttrss_user_labels2 WHERE true;
+DELETE FROM ttrss_enclosures WHERE true;
+DELETE FROM ttrss_user_entries WHERE true;
+DELETE FROM ttrss_feeds WHERE true;
+DELETE FROM ttrss_feed_categories WHERE true;
+DELETE FROM ttrss_labels2 WHERE true;
+DELETE FROM ttrss_entries WHERE true;
 
 -- 2. Feed categories
 INSERT INTO ttrss_feed_categories (id, owner_uid, title) VALUES

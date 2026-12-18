@@ -48,7 +48,7 @@ const messageType = ref<'success' | 'error'>('success');
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) loadUrl();
+    if (open) void loadUrl();
   }
 );
 

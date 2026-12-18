@@ -285,12 +285,12 @@ final class UrlHelperTest extends TestCase {
     }
 
     public function test_has_disallowed_ip_allows_unique_local_ipv6_on_standard_ports(): void {
-        $this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/'));
+        $this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/')); // NOSONAR -- plain http is the case under test
         $this->assertFalse(UrlHelper::has_disallowed_ip('https://[fd00::1]:443/'));
     }
 
     public function test_has_disallowed_ip_rejects_unique_local_ipv6_on_non_standard_ports(): void {
-        $this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/'));
+        $this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/')); // NOSONAR -- plain http is the case under test
         $this->assertTrue(UrlHelper::has_disallowed_ip('https://[fd00::1]:8443/'));
     }
 

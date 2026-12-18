@@ -65,7 +65,7 @@ class Pref_System extends Handler_Administrative {
 	/**
 	 * JSON event log for the Vue system screen.
 	 */
-	function getLog(): void {
+	public function getLog(): void {
 		$severity = (int) ($_REQUEST['severity'] ?? E_USER_WARNING);
 		$page = max(0, (int) ($_REQUEST['page'] ?? 0));
 
@@ -139,7 +139,7 @@ class Pref_System extends Handler_Administrative {
 	/**
 	 * JSON scheduled-task table for the Vue system screen.
 	 */
-	function getScheduledTasksList(): void {
+	public function getScheduledTasksList(): void {
 		$task_records = ORM::for_table('ttrss_scheduled_tasks')
 			->order_by_asc(['last_cron_expression', 'task_name'])
 			->find_many();
