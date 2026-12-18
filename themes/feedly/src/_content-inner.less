@@ -111,7 +111,7 @@ table {
   margin-left: @spacing-md;
 }
 // `img` in `a` or other inline elements should get more margin-top because inline elements don't apply it
-img { // NOSONAR -- the enclosing theme mixin is the scoping root
+& img {
   margin-top: @spacing-lg;
 }
 // ... but not in blockquotes, figures and table-cells, and not when it's the first element
