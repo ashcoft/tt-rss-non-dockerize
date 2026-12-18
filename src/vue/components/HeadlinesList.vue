@@ -1567,6 +1567,10 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 0;
 }
 
+/* The header sticks while the article underneath scrolls (see the sticky
+   observers below), so it has to paint an opaque surface. Neither the theme nor
+   the core sets a background here, which let the article text scroll straight
+   through the header and read as the header blocking the article. */
 .headlines-list-content > .cdm > .header {
   display: grid;
   grid-template-areas: "left title feed updated right";
@@ -1574,6 +1578,8 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: center;
   min-height: 32px;
   padding: 1px 8px;
+  background: rgb(var(--v-theme-surface));
+  z-index: 3;
 }
 
 /* The theme applies `word-break: break-all` and automatic hyphenation to the
