@@ -253,8 +253,12 @@ const updateStatus = ref<CoreUpdateStatus | null>(null);
  */
 const sessionUpdateTag = ref('');
 
-/** True once this panel started an update; a success from elsewhere is not ours. */
-const updateStartedHere = ref(false);
+/**
+ * True once this panel has seen the job in `running`. That is the evidence that
+ * the `success` it later reports belongs to an update this panel watched, not to
+ * one persisted from an earlier session or a manual deployment.
+ */
+const sawUpdateRunning = ref(false);
 
 /** The in-memory release answer predates the update this panel installed. */
 const versionPendingRefresh = ref(false);
@@ -284,6 +288,8 @@ const progressPercent = computed(() =>
  * bar to 100 instead of replaying the whole animation.
  */
 const applyStatus = (status: CoreUpdateStatus) => {
+  if (status.state === 'running') sawUpdateRunning.value = true;
+
   if (updateStatus.value === null && status.state === 'success') {
     snapProgress(100);
   }
@@ -442,9 +448,9 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
   if (status.state === 'success') {
     message.value = '';
 
-    // Only an update this panel started may claim the installed version; a
+    // Only an update this panel watched run may claim the installed version; a
     // success that was already stored belongs to some earlier session.
-    if (updateStartedHere.value) {
+    if (sawUpdateRunning.value) {
       sessionUpdateTag.value = status.tag;
       // The release answer in memory predates the update. Hide it until the
       // follow-up check returns, so the pre-update version is not shown as the
@@ -541,8 +547,6 @@ const startUpdate = async () => {
       messageType.value = 'error';
       return;
     }
-
-    updateStartedHere.value = true;
 
     // Invalidate any status poll that was already in flight.
     pollSequence++;
