@@ -1576,6 +1576,20 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 1px 8px;
 }
 
+/* An open row's header sticks while the article underneath scrolls (see the
+   sticky observers below), so while stuck it has to paint an opaque surface:
+   neither the theme nor the core sets one, which let the article text scroll
+   straight through the header. Deliberately scoped to the stuck header of an
+   expanded row - collapsed rows keep the theme's own row background, which is
+   where Feedly paints the unread and selected colours. */
+.headlines-list-content > .cdm.expanded > .header[data-is-stuck] {
+  /* The feedly theme hard-codes `background: #ffffffe6 !important` here, which
+     is a near-white band over the sepia and night palettes. A themed colour has
+     to outrank it, so this one is important as well. */
+  background: rgb(var(--v-theme-surface)) !important;
+  z-index: 3;
+}
+
 /* The theme applies `word-break: break-all` and automatic hyphenation to the
    row text, which splits words like "distrib-uted" in a headline. Only break
    inside a word when the word genuinely does not fit. */
