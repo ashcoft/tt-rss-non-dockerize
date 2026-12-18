@@ -245,11 +245,19 @@ const confirmOpen = ref(false);
 const startingUpdate = ref(false);
 const updateStatus = ref<CoreUpdateStatus | null>(null);
 
-/** Tag a finished update reported as installed, once its state is final. */
-const finishedUpdateTag = computed(() => {
-  const status = updateStatus.value;
-  return status?.state === 'success' ? status.tag : '';
-});
+/**
+ * Tag this panel installed, set only when an update started here reached
+ * success. `updatecorestatus` also reports the last successful web update, which
+ * a manual deployment or rollback can move past, so a persisted success is not
+ * evidence of what is running now.
+ */
+const sessionUpdateTag = ref('');
+
+/** True once this panel started an update; a success from elsewhere is not ours. */
+const updateStartedHere = ref(false);
+
+/** The in-memory release answer predates the update this panel installed. */
+const versionPendingRefresh = ref(false);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollFailures = 0;
 let pollSequence = 0;
@@ -363,7 +371,11 @@ const pageVersion = (() => {
  * are labelled as what they are, so neither can pass for it.
  */
 const version = computed(() =>
-  describeVersion(info.value?.current_version, finishedUpdateTag.value, pageVersion)
+  describeVersion(
+    versionPendingRefresh.value ? '' : info.value?.current_version,
+    sessionUpdateTag.value,
+    pageVersion
+  )
 );
 
 /**
@@ -429,12 +441,21 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
 
   if (status.state === 'success') {
     message.value = '';
-    // The release is installed, so the old pending changeset and the version
-    // the panel recorded before the update are both stale. Drop them before the
-    // post-update check, so the display falls back to the tag the update
-    // reported instead of the pre-update version while that request is in
-    // flight (and if it fails).
-    if (info.value) info.value = { ...info.value, current_version: '', changeset: null };
+
+    // Only an update this panel started may claim the installed version; a
+    // success that was already stored belongs to some earlier session.
+    if (updateStartedHere.value) {
+      sessionUpdateTag.value = status.tag;
+      // The release answer in memory predates the update. Hide it until the
+      // follow-up check returns, so the pre-update version is not shown as the
+      // current one while that request is in flight.
+      versionPendingRefresh.value = true;
+    }
+
+    // The release is installed, so the pending changeset is stale. Clear it
+    // before the post-update check so the success notice is not replaced by an
+    // "update available" offer while that request is in flight.
+    if (info.value) info.value = { ...info.value, changeset: null };
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
@@ -497,6 +518,7 @@ const check = async (force = false) => {
     const response = await api.checkForUpdates(force);
     if (response.status === 0) {
       info.value = response.content;
+      versionPendingRefresh.value = false;
       pruneStaleStatus();
     } else {
       message.value = response.error ?? 'Could not check for updates.';
@@ -519,6 +541,8 @@ const startUpdate = async () => {
       messageType.value = 'error';
       return;
     }
+
+    updateStartedHere.value = true;
 
     // Invalidate any status poll that was already in flight.
     pollSequence++;
