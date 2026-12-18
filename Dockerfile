@@ -3,7 +3,11 @@
 # Vue bundle served by index.php/prefs.php (a production build is required).
 FROM node:24-alpine AS assets
 
-RUN npm install --global pnpm@9
+# pnpm 10+ reads `overrides` from pnpm-workspace.yaml; pnpm 9 only looks at
+# package.json, so --frozen-lockfile failed with a config mismatch. Exact
+# version, and no lifecycle scripts, to keep the install reproducible
+# (docker:S8543 / docker:S6505).
+RUN npm install --global --ignore-scripts pnpm@12.29.0
 
 WORKDIR /src
 

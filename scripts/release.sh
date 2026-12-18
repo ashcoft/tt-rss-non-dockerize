@@ -26,11 +26,12 @@ if [[ -z "${CI:-}" ]]; then
   args+=(--no-ci)
 fi
 
-# Pin pnpm 9 to match CI: pnpm 12 refuses the pnpm overrides still declared in
-# package.json. Node 26 no longer bundles corepack, so fall back to the pnpm
-# installed by pnpm/action-setup in CI.
+# Pin pnpm 12 to match CI and the Docker build: 10+ is the first major that reads
+# the overrides declared in pnpm-workspace.yaml, which the lockfile records. Node
+# 26 no longer bundles corepack, so fall back to the pnpm installed by
+# pnpm/action-setup in CI.
 if command -v corepack >/dev/null 2>&1; then
-  pnpm_cmd=(corepack pnpm@9)
+  pnpm_cmd=(corepack pnpm@12)
 else
   pnpm_cmd=(pnpm)
 fi
