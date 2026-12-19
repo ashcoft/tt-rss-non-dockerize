@@ -2187,24 +2187,43 @@ const sanitizePreview = (headline: Headline): string => {
   min-height: calc(100vh - var(--app-header-height, 44px));
 }
 
+/* A pinned CDM header has to sit exactly at the top of the list in every
+   theme. The themes were written for the legacy layout, where #headlines-frame
+   began at the viewport top: Feedly pushes every row down by a headline height
+   and pulls its expanded header up by the same amount, and the grid cards lift
+   theirs by 8px. The Vue list already starts below the app header, so those
+   offsets left the header short of the list top - a gap above it that the
+   article kept scrolling through. */
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header {
+  top: 0 !important;
+}
+
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame > :not(.pull-refresh) {
+  transform: none !important;
+}
+
+/* Icons were translated down inside the padding the expanded header no longer
+   needs, to keep the title row centred. */
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-is-stuck] :is(.icon-feed, .feed, .updated, .left, .right > *) {
+  transform: none !important;
+}
+
+/* Feedly pads the expanded header by a headline height, which was there to
+   hide that row shift behind the toolbar. Without it the pinned band is one
+   row, like every other theme. Scoped to the expanded header so collapsed rows
+   and the grid overlay keep the theme's own insets, and to the complement of
+   the phone breakpoint so no fractional width falls between the two blocks. */
+@media not all and (max-width: 900px) {
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm.expanded > .header {
+    padding: 1px 8px !important;
+  }
+}
+
 /* Phone layout, proportional to the legacy Feedly client: feed and date on
    the first row, the headline across the full width below it. The theme sets
    these columns with id-qualified selectors, so the phone overrides need
    matching specificity and `!important`. */
 @media (max-width: 900px) {
-  /* The Feedly theme shifts the sticky CDM header up by a headline height
-     because its legacy scroll container began at the viewport top. The Vue
-     list starts below the app header, so that shift hid the article controls
-     behind the toolbar. Pin the header to the list top and drop the matching
-     legacy transform. */
-  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
-    top: 0 !important;
-  }
-
-  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-is-stuck] :is(.icon-feed, .feed, .updated, .left, .right > *) {
-    transform: none !important;
-  }
-
   /* The theme gives every header cell a 43px minimum height, which turned the
      phone header into several tall rows and pushed the title far below the
      feed pill. Let the grid rows size to their content. */

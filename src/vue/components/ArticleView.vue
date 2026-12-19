@@ -589,6 +589,9 @@ const sanitizedContent = computed(() =>
 
 .article-view .article-header h1 {
   flex: 1;
+  /* A flex item's automatic minimum is its min-content width, which lets a
+     long unbroken title push the header actions out of the pane. */
+  min-width: 0;
   margin: 0;
   color: rgb(var(--v-theme-on-background));
   font-size: clamp(1.15rem, 2.5vw, 1.45rem);
@@ -604,6 +607,16 @@ const sanitizedContent = computed(() =>
 
 .article-view .article-header h1 a:hover {
   text-decoration: underline;
+}
+
+/* The themes set `word-break: break-all` on the article title, the same way
+   they split headline titles in the list, so "major" renders as "m / ajor".
+   Only break inside a word when the word genuinely does not fit. The theme's
+   selector is id-qualified, so this one is too. */
+#content-wrap#content-wrap .article-view .article-header h1.title {
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
 }
 
 .article-meta {
