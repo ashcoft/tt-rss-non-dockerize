@@ -2198,7 +2198,7 @@ const sanitizePreview = (headline: Headline): string => {
   top: 0 !important;
 }
 
-.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame > * {
+.v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame > :not(.pull-refresh) {
   transform: none !important;
 }
 
@@ -2210,9 +2210,11 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* Feedly pads the expanded header by a headline height, which was there to
    hide that row shift behind the toolbar. Without it the pinned band is one
-   row, like every other theme. The phone layout sets its own padding below. */
-@media (min-width: 901px) {
-  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
+   row, like every other theme. Scoped to the expanded header so collapsed rows
+   and the grid overlay keep the theme's own insets, and to the complement of
+   the phone breakpoint so no fractional width falls between the two blocks. */
+@media not all and (max-width: 900px) {
+  .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm.expanded > .header {
     padding: 1px 8px !important;
   }
 }

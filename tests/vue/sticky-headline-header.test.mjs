@@ -71,6 +71,22 @@ function withoutMediaQueries(css) {
   return out;
 }
 
+function mediaBlock(css, query) {
+  // Body of the first `query { ... }` block, or null when the query is absent.
+  const start = css.indexOf(query);
+  if (start === -1) return null;
+  const open = css.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1;
+    else if (css[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return css.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
 test('an expanded header paints an opaque surface', () => {
   const css = compiledScopedCss();
   const body = ruleBody(css, '.headlines-list-content > .cdm.expanded > .header[data-v-test]');
@@ -101,22 +117,28 @@ test('the pinned header sits at the top of the list at every width', () => {
   assert.match(body, /top:\s*0\s*!important/, 'the header has to pin to the top of the list, not a theme offset');
 });
 
-test('the Feedly row shift is neutralised', () => {
+test('the Feedly row shift is neutralised without touching the pull-refresh badge', () => {
   const body = ruleBody(
     compiledScopedCss(),
-    ".v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame[data-v-test] > *"
+    ".v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame[data-v-test] > :not(.pull-refresh)"
   );
 
   assert.ok(body, 'the feedly theme translates every row down by a headline height');
   assert.match(body, /transform:\s*none\s*!important/, 'the row shift has to be dropped so the header can reach the list top');
 });
 
-test('the pinned Feedly header keeps one row of padding on wide screens', () => {
-  const body = ruleBody(
-    compiledScopedCss(),
-    ".v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-v-test]"
-  );
+test('the pinned Feedly header keeps one row of padding above the phone breakpoint', () => {
+  const css = compiledScopedCss();
+  const wide = mediaBlock(css, '@media not all and (max-width: 900px)');
+  assert.ok(wide, 'the padding reset belongs to the complement of the phone breakpoint');
 
-  assert.ok(body, 'the feedly theme pads the expanded header by a headline height');
+  const selector =
+    ".v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm.expanded > .header[data-v-test]";
+  const body = ruleBody(wide, selector);
+  assert.ok(body, 'the reset has to target the expanded header, not every row');
   assert.match(body, /padding:\s*[^;]+!important/, 'the headline-height padding would make the pinned band several rows tall');
+
+  const phone = mediaBlock(css, '@media (max-width: 900px)');
+  assert.ok(phone, 'the phone block should still exist');
+  assert.equal(ruleBody(phone, selector), null, 'the wide-screen padding reset must not apply on phones');
 });

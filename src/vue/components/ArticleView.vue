@@ -589,6 +589,9 @@ const sanitizedContent = computed(() =>
 
 .article-view .article-header h1 {
   flex: 1;
+  /* A flex item's automatic minimum is its min-content width, which lets a
+     long unbroken title push the header actions out of the pane. */
+  min-width: 0;
   margin: 0;
   color: rgb(var(--v-theme-on-background));
   font-size: clamp(1.15rem, 2.5vw, 1.45rem);
