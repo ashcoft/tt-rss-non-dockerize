@@ -606,6 +606,16 @@ const sanitizedContent = computed(() =>
   text-decoration: underline;
 }
 
+/* The themes set `word-break: break-all` on the article title, the same way
+   they split headline titles in the list, so "major" renders as "m / ajor".
+   Only break inside a word when the word genuinely does not fit. The theme's
+   selector is id-qualified, so this one is too. */
+#content-wrap#content-wrap .article-view .article-header h1.title {
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+
 .article-meta {
   display: flex;
   flex-wrap: wrap;
