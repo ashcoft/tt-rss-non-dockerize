@@ -815,7 +815,13 @@ class Pref_Feeds extends Handler_Protected {
 					return;
 				}
 
+				// Plugin save hooks read submitted values from $_POST, which the
+				// legacy client filled with a form post. The JSON client sends them
+				// as request params; mirror them for the hook only, then restore.
+				$previous_post = $_POST;
+				$_POST = $_REQUEST;
 				PluginHost::getInstance()->run_hooks(PluginHost::HOOK_PREFS_SAVE_FEED, $feed_id);
+				$_POST = $previous_post;
 			}
 
 		} else {
