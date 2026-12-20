@@ -205,8 +205,8 @@
               <!-- HOOK_PREFS_EDIT_FEED: plugin-provided settings for this feed.
                    Their input values are collected on save and posted with the
                    rest of the record, so HOOK_PREFS_SAVE_FEED sees them. -->
-              <div v-if="editDetails.pluginHtml" ref="pluginFieldsRef" class="feed-plugin-fields">
-                <PluginSurface :html="editDetails.pluginHtml" />
+              <div v-if="editDetails.pluginMarkup" ref="pluginFieldsRef" class="feed-plugin-fields">
+                <PluginSurface :html="editDetails.pluginMarkup" />
               </div>
 
               <div class="d-flex align-center flex-wrap ga-2">
@@ -1239,17 +1239,17 @@ const pluginFieldsRef = ref<HTMLElement | null>(null);
 const collectPluginFields = (): Record<string, string> => {
   const root = pluginFieldsRef.value;
   if (!root) return {};
-  const fields: Record<string, string> = {};
+  const fields = new Map<string, string>();
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[name]').forEach((field) => {
     const name = field.getAttribute('name');
     if (!name) return;
     if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
-      if (field.checked) fields[name] = field.value || 'on';
+      if (field.checked) fields.set(name, field.value || 'on');
       return;
     }
-    fields[name] = field.value;
+    fields.set(name, field.value);
   });
-  return fields;
+  return Object.fromEntries(fields);
 };
 
 const saveFeedChanges = async () => {

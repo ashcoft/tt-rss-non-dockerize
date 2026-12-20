@@ -1282,7 +1282,7 @@ export interface FeedDetails {
   always_display_enclosures: boolean;
   mark_unread_on_update: boolean;
   /** Value of HOOK_PREFS_EDIT_FEED: extra fields a plugin adds to this dialog. */
-  pluginHtml: string;
+  pluginMarkup: string;
 }
 
 /** `Pref_Feeds/editfeed` returns `{feed: {...}, cats: {...}, intervals: {...}}`. */
@@ -1309,7 +1309,7 @@ export async function getFeedDetails(backend: LegacyBackend, feedId: number): Pr
     include_in_digest: asBoolean(feed.include_in_digest),
     always_display_enclosures: asBoolean(feed.always_display_enclosures),
     mark_unread_on_update: asBoolean(feed.mark_unread_on_update),
-    pluginHtml: asString(body.plugin_data),
+    pluginMarkup: asString(body.plugin_data),
   };
 }
 

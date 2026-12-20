@@ -194,7 +194,7 @@ class Feeds extends Handler_Protected {
 
 		$reply['content'] = [];
 
-		$reply['headlines_before'] = self::headlines_before((int)$feed, (bool)$cat_view, $qfh_ret, $offset == 0);
+		$reply['headlines_before'] = self::headlines_before((int)$feed, (bool)$cat_view, $qfh_ret, $offset === 0);
 
 		$headlines_count = 0;
 

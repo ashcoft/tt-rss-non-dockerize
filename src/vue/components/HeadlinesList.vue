@@ -883,12 +883,14 @@ const observeStickyRows = () => {
           const visible = !entry.isIntersecting;
           if (entry.isIntersecting) delete header.dataset.isStuck;
           else header.dataset.isStuck = 'true';
+          const titleElement = header.querySelector<HTMLElement>('.title');
+          const title = titleElement ? titleElement.textContent.trim() : '';
           // Upstream declares HOOK_FLOATING_TITLE but never fires it; report the
           // header going in and out of the pinned state so plugins can react.
           runPluginHook(HOOKS.FLOATING_TITLE, {
             visible,
             id: row ? Number(row.dataset.headlineId) : null,
-            title: header.querySelector('.title')?.textContent?.trim() ?? '',
+            title,
           });
         }
       },

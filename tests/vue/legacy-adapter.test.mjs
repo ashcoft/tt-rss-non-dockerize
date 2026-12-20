@@ -774,7 +774,7 @@ test('getFeedDetails maps the editfeed payload', async () => {
     include_in_digest: false,
     always_display_enclosures: false,
     mark_unread_on_update: false,
-    pluginHtml: '',
+    pluginMarkup: '',
   });
 });
 
@@ -2314,7 +2314,7 @@ test('getFeedDetails carries the HOOK_PREFS_EDIT_FEED markup', async () => {
 
   const details = await endpoints.getFeedDetails(backend, 3);
 
-  assert.match(details.pluginHtml, /plugin_setting/);
+  assert.match(details.pluginMarkup, /plugin_setting/);
 });
 
 test('saveFeed posts the plugin fields and cannot be shadowed by them', async () => {

@@ -10,10 +10,30 @@ use PHPUnit\Framework\TestCase;
  */
 final class FeedsHeadlinesBeforeTest extends TestCase {
 
+    /** PluginHost instance that was installed before the test, if any. */
+    private mixed $previous_host = null;
+
+    /**
+     * A PluginHost without its constructor: it opens a database handle, which
+     * the hook machinery itself never needs.
+     */
+    private function install_host_without_db(): PluginHost {
+        $instance = new ReflectionProperty(PluginHost::class, 'instance');
+        $this->previous_host = $instance->getValue();
+        $host = (new ReflectionClass(PluginHost::class))->newInstanceWithoutConstructor();
+        $instance->setValue(null, $host);
+
+        return $host;
+    }
+
+    private function restore_host(): void {
+        $instance = new ReflectionProperty(PluginHost::class, 'instance');
+        $instance->setValue(null, $this->previous_host);
+    }
+
     public function test_collects_plugin_markup_on_the_first_page(): void {
         $plugin = new class extends Plugin {
-            // Skip Plugin::__construct(), which opens a database handle the
-            // hook itself never needs.
+            // Skip Plugin::__construct(), which opens a database handle too.
             public function __construct() {}
 
             public function init($host) {}
@@ -27,6 +47,7 @@ final class FeedsHeadlinesBeforeTest extends TestCase {
             }
         };
 
+        $this->install_host_without_db();
         PluginHost::getInstance()->add_hook(PluginHost::HOOK_HEADLINES_BEFORE, $plugin);
 
         try {
@@ -35,19 +56,11 @@ final class FeedsHeadlinesBeforeTest extends TestCase {
                 Feeds::headlines_before(1, false, null, true)
             );
         } finally {
-            $this->forgetHeadlinesBeforeHook();
+            $this->restore_host();
         }
     }
 
     public function test_later_pages_do_not_repeat_the_markup(): void {
         $this->assertSame('', Feeds::headlines_before(1, false, null, false));
-    }
-
-    private function forgetHeadlinesBeforeHook(): void {
-        $host = PluginHost::getInstance();
-        $property = new ReflectionProperty(PluginHost::class, 'hooks');
-        $hooks = $property->getValue($host);
-        unset($hooks[PluginHost::HOOK_HEADLINES_BEFORE]);
-        $property->setValue($host, $hooks);
     }
 }
