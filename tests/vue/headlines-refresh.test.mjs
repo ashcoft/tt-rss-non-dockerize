@@ -57,6 +57,57 @@ test('a background refresh that returns the same page keeps the rendered rows', 
   assert.equal(store.headlines.value, rendered);
 });
 
+test('a background refresh applies fields changed in another client', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10), headline(20)];
+  const row = store.headlines.value[0];
+
+  const updated = page([10, 20]);
+  updated.content.headlines[0].is_marked = true;
+  updated.content.headlines[0].title = 'Edited elsewhere';
+  api.getHeadlines = async () => updated;
+
+  await store.loadHeadlines(-3, false, false, { background: true });
+
+  // Merged into the row that is on screen, not into a replacement object.
+  assert.equal(store.headlines.value[0], row);
+  assert.equal(row.is_marked, true);
+  assert.equal(row.title, 'Edited elsewhere');
+});
+
+test('a background refresh keeps the cursor when its row survives', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10), headline(20)];
+  store.setCursor(20);
+
+  api.getHeadlines = async () => page([5, 10, 20]);
+  await store.loadHeadlines(-3, false, false, { background: true });
+
+  assert.equal(store.cursorId.value, 20);
+});
+
+test('a background refresh keeps rows loaded beyond the first page', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10), headline(20), headline(30), headline(40)];
+
+  api.getHeadlines = async () => page([5, 10]);
+  await store.loadHeadlines(-3, false, false, { background: true });
+
+  // Page one is replaced, the rows it no longer carries stay in order behind it.
+  assert.deepEqual(store.headlines.value.map(row => row.id), [5, 10, 20, 30, 40]);
+});
+
+test('an explicit pull-to-refresh bumps the refresh token', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+
+  api.getHeadlines = async () => page([10]);
+  const before = store.refreshToken.value;
+  await store.loadHeadlines(-3, false, true, { background: true });
+
+  assert.equal(store.refreshToken.value, before + 1);
+});
+
 test('a background refresh never blanks the list', async () => {
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -86,7 +137,7 @@ test('a foreground load still shows the loading state', async () => {
   assert.equal(store.loading.value, false);
 });
 
-test('a background refresh that adds rows replaces the list and keeps the surviving selection', async () => {
+test('a background refresh that adds rows keeps the list and the selection', async () => {
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10), headline(20)];
   store.selectedHeadlineIds.value = new Set([10, 20]);
@@ -94,8 +145,9 @@ test('a background refresh that adds rows replaces the list and keeps the surviv
   api.getHeadlines = async () => page([5, 10]);
   await store.loadHeadlines(-3, false, false, { background: true });
 
-  assert.deepEqual(store.headlines.value.map(row => row.id), [5, 10]);
-  assert.deepEqual([...store.selectedHeadlineIds.value], [10]);
+  // The new row leads, the rows that fell off page one stay behind it.
+  assert.deepEqual(store.headlines.value.map(row => row.id), [5, 10, 20]);
+  assert.deepEqual([...store.selectedHeadlineIds.value].sort((a, b) => a - b), [10, 20]);
 });
 
 test('a foreground load still clears the selection', async () => {

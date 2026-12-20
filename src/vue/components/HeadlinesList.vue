@@ -701,6 +701,10 @@ const props = defineProps<{
   viewKey?: string;
   /** Plugin markup rendered above the list (HOOK_HEADLINES_BEFORE). */
   headlinesBefore?: string;
+  /** True while a background refresh is in flight (the rows stay visible). */
+  refreshing?: boolean;
+  /** Bumped after an explicit pull-to-refresh. */
+  refreshToken?: number;
 }>();
 
 const emit = defineEmits<{
@@ -933,6 +937,28 @@ let lastScrollTop = 0;
 const CATCHUP_SCAN_INTERVAL_MS = 120;
 
 let lastCatchupScan = 0;
+let trailingCatchupTimer: ReturnType<typeof setTimeout> | null = null;
+
+const runCatchupScan = () => {
+  const container = listRef.value;
+  if (!container) return;
+  const top = container.getBoundingClientRect().top;
+  const scrollTop = container.scrollTop;
+  const previousScrollTop = lastScrollTop;
+  lastScrollTop = scrollTop;
+  const ids: number[] = [];
+  container
+    .querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]:not(.headline-read)')
+    .forEach((row) => {
+      const rect = row.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const midpointInContent = rect.top + rect.height / 2 - top + scrollTop;
+      if (!passedDuringScroll(midpointInContent, scrollTop, previousScrollTop)) return;
+      const id = Number(row.dataset.headlineId);
+      if (Number.isFinite(id)) ids.push(id);
+    });
+  if (ids.length > 0) emitAutoCatchup(ids);
+};
 
 const autoCatchupOnScroll = () => {
   if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
@@ -940,31 +966,27 @@ const autoCatchupOnScroll = () => {
   requestAnimationFrame(() => {
     catchupScheduled = false;
     // Measuring every row forces layout, so one pass per frame is wasted work
-    // while the user scrolls fast. The IntersectionObserver already covers rows
-    // that come to rest in view; this scan only has to catch rows that flew
-    // past between frames, which a coarse interval does fine.
+    // while the user scrolls fast. Rows that come to rest in view are covered
+    // by the IntersectionObserver; this scan only catches rows that flew past,
+    // which a coarse interval does fine.
     const now = Date.now();
-    if (now - lastCatchupScan < CATCHUP_SCAN_INTERVAL_MS) return;
+    const wait = CATCHUP_SCAN_INTERVAL_MS - (now - lastCatchupScan);
+    if (wait > 0) {
+      // A jump can end inside the window and never scroll again, so schedule
+      // the scan that would otherwise be skipped. `lastScrollTop` is untouched
+      // here, so the trailing pass still sees the whole crossed range.
+      if (trailingCatchupTimer === null) {
+        trailingCatchupTimer = setTimeout(() => {
+          trailingCatchupTimer = null;
+          if (!props.autoCatchup || !props.combined || props.loading) return;
+          lastCatchupScan = Date.now();
+          runCatchupScan();
+        }, wait);
+      }
+      return;
+    }
     lastCatchupScan = now;
-
-    const container = listRef.value;
-    if (!container) return;
-    const top = container.getBoundingClientRect().top;
-    const scrollTop = container.scrollTop;
-    const previousScrollTop = lastScrollTop;
-    lastScrollTop = scrollTop;
-    const ids: number[] = [];
-    container
-      .querySelectorAll<HTMLElement>('.v-list-item[data-headline-id]:not(.headline-read)')
-      .forEach((row) => {
-        const rect = row.getBoundingClientRect();
-        if (rect.height <= 0) return;
-        const midpointInContent = rect.top + rect.height / 2 - top + scrollTop;
-        if (!passedDuringScroll(midpointInContent, scrollTop, previousScrollTop)) return;
-        const id = Number(row.dataset.headlineId);
-        if (Number.isFinite(id)) ids.push(id);
-      });
-    if (ids.length > 0) emitAutoCatchup(ids);
+    runCatchupScan();
   });
 };
 
@@ -1028,6 +1050,11 @@ onMounted(() => {
 const resetForNewView = async () => {
   if (listRef.value) listRef.value.scrollTop = 0;
 
+  if (trailingCatchupTimer !== null) {
+    clearTimeout(trailingCatchupTimer);
+    trailingCatchupTimer = null;
+  }
+  lastCatchupScan = 0;
   pendingCatchup.clear();
   swipedIds.value = new Set();
   observedRows = new WeakSet<Element>();
@@ -1260,6 +1287,23 @@ watch(
     } else {
       stopRefreshing();
     }
+  }
+);
+
+// A background refresh never flips `loading`, so the pull gesture needs its own
+// completion signal; otherwise the spinner runs until the 15s safety timer.
+watch(
+  () => props.refreshing,
+  (busy) => {
+    if (!busy) stopRefreshing();
+  }
+);
+
+// An explicit pull-to-refresh may bring back rows the user swiped away.
+watch(
+  () => props.refreshToken,
+  () => {
+    swipedIds.value = new Set();
   }
 );
 

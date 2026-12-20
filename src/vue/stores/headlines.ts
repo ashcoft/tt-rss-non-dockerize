@@ -141,13 +141,25 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
   }
 }
 
+/** Ids in order, as one string, so no per-index property access is needed. */
+function headlineIdOrder(rows: Headline[]): string {
+  return rows.map(row => row.id).join(',');
+}
+
 /**
- * True when both pages hold the same rows in the same order. Used to skip a
- * background refresh that would only re-render what is already on screen.
+ * Copy the server's fields onto the rows that are already on screen.
+ *
+ * Used when a refresh returns the same articles in the same order: reusing the
+ * row objects keeps the DOM (and the plugin card/image markup) intact, while
+ * still applying edits made elsewhere — a star, a read flag, an edited title.
+ * A pure id comparison would drop those, which is why this merges instead.
  */
-function sameHeadlineOrder(current: Headline[], incoming: Headline[]): boolean {
-  if (current.length !== incoming.length) return false;
-  return current.every((row, index) => row.id === incoming[index].id);
+function mergeHeadlineFields(current: Headline[], incoming: Headline[]): void {
+  const byId = new Map(incoming.map(row => [row.id, row] as const));
+  for (const row of current) {
+    const fresh = byId.get(row.id);
+    if (fresh) Object.assign(row, fresh);
+  }
 }
 
 export const useHeadlinesStore = defineStore('headlines', () => {
@@ -155,6 +167,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const headlines = ref<Headline[]>([]);
   const selectedArticle = ref<Article | null>(null);
   const loading = ref(false);
+  /** True while a background refresh is in flight (the list stays visible). */
+  const refreshing = ref(false);
+  /** Bumped after an explicit pull-to-refresh, so the list can reset its own state. */
+  const refreshToken = ref(0);
   const loadingMore = ref(false);
   const error = ref<string | null>(null);
   /** Empty-state text from Feeds/view (not an error, e.g. "No articles found"). */
@@ -291,10 +307,16 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   /**
    * Load the first page of a feed.
    *
-   * `background` marks a refresh that the user did not ask for (the polling
-   * timer). It leaves `loading` alone so the rendered rows stay on screen, and
-   * it keeps the current list when the server returns the same page, so Vue
-   * does not re-render every row and the plugin card/image DOM survives.
+   * `background` marks a refresh the user did not ask for (the polling timer,
+   * pull-to-refresh). It never touches `loading`, so the rendered rows stay on
+   * screen, and when the server returns the same articles in the same order it
+   * merges their fields into the existing row objects instead of replacing the
+   * array — Vue then patches only what actually changed and the plugin card and
+   * image markup survives.
+   *
+   * A background load also does not take a new sequence number: it must not
+   * discard a foreground load the user just triggered, and it is itself dropped
+   * if a newer load starts while it is in flight.
    */
   async function loadHeadlines(
     feedId: number | string,
@@ -302,16 +324,21 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     forceUpdate: boolean = false,
     options: { background?: boolean } = {}
   ) {
-    const sequence = ++loadSequence;
     const background = options.background === true;
+    const sequence = background ? loadSequence : ++loadSequence;
 
     if (background) {
+      refreshing.value = true;
       error.value = null;
     } else {
       loading.value = true;
       error.value = null;
       notice.value = null;
       skip.value = 0;
+      // The banner belongs to the view that produced it; drop it as soon as the
+      // user moves to another feed so a stale, still-clickable block cannot sit
+      // above the list if the new request fails.
+      headlinesBefore.value = '';
     }
 
     try {
@@ -330,18 +357,37 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
       if (response.status === 0) {
         const incoming = response.content.headlines;
-        const unchanged = background && sameHeadlineOrder(headlines.value, incoming);
 
-        if (!unchanged) {
-          const previousSelection = selectedHeadlineIds.value;
+        if (background) {
+          const samePage = headlineIdOrder(headlines.value) === headlineIdOrder(incoming);
+
+          if (samePage) {
+            mergeHeadlineFields(headlines.value, incoming);
+          } else {
+            // This refresh only re-read the first page. Keep the rows already
+            // loaded that the page no longer carries, otherwise a poll would
+            // truncate a scrolled list back to 30 rows and jump the cursor.
+            const incomingIds = new Set(incoming.map(row => row.id));
+            const tail = headlines.value.filter(row => !incomingIds.has(row.id));
+            const previousSelection = selectedHeadlineIds.value;
+            const previousCursor = cursorId.value;
+
+            headlines.value = [...incoming, ...tail];
+            cursorId.value = headlines.value.some(row => row.id === previousCursor)
+              ? previousCursor
+              : (incoming[0]?.id ?? null);
+            selectedHeadlineIds.value = new Set(
+              [...previousSelection].filter(id => headlines.value.some(row => row.id === id))
+            );
+          }
+
+          skip.value = headlines.value.length;
+        } else {
           headlines.value = incoming;
           fullTextOriginal.clear();
           skip.value = 0;
           cursorId.value = incoming[0]?.id ?? null;
-          // A background refresh keeps the selection for rows that survived it.
-          selectedHeadlineIds.value = background
-            ? new Set([...previousSelection].filter(id => incoming.some(row => row.id === id)))
-            : new Set();
+          selectedHeadlineIds.value = new Set();
         }
 
         // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
@@ -355,6 +401,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         headlinesBefore.value = response.content.headlinesBefore;
         isVfeed.value = response.content.isVfeed;
         firstIdChanged.value = response.content.firstIdChanged;
+
+        // An explicit pull-to-refresh may bring back rows the user swiped away.
+        if (background && forceUpdate) refreshToken.value += 1;
       } else {
         error.value = response.error ?? 'Failed to load headlines';
       }
@@ -364,6 +413,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       console.error('Failed to load headlines:', err);
     } finally {
       if (sequence === loadSequence) loading.value = false;
+      if (background) refreshing.value = false;
     }
   }
 
@@ -371,6 +421,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (loadingMore.value || !hasMore.value) return;
 
     const sequence = loadSequence;
+    // The offset below is computed against this exact array. If a refresh
+    // replaces the list while the page is in flight, appending rows fetched for
+    // the old list would skip the rows the new list introduced.
+    const listVersion = headlines.value;
     loadingMore.value = true;
 
     // Unread-only views drop rows from the result set as they are marked read
@@ -394,6 +448,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       });
 
       if (sequence !== loadSequence) return;
+      if (headlines.value !== listVersion) return;
 
       if (response.status === 0) {
         const newHeadlines = response.content.headlines;
@@ -477,10 +532,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function markAsRead(articleIds: number[]) {
     try {
       await runMutation('mark_read', articleIds, () => api.catchupArticles(articleIds, 0));
-      
+
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
-      
+
       // Update local state and track feed unread changes
       articleIds.forEach(id => {
         const headline = headlines.value.find(h => h.id === id);
@@ -490,7 +545,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
           feedUnreadDeltas.set(headline.feed_id, delta - 1);
         }
       });
-      
+
       // Update feed unread counts
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
@@ -505,10 +560,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function markAsUnread(articleIds: number[]) {
     try {
       await runMutation('mark_unread', articleIds, () => api.catchupArticles(articleIds, 1));
-      
+
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
-      
+
       articleIds.forEach(id => {
         const headline = headlines.value.find(h => h.id === id);
         if (headline?.is_read) {
@@ -517,7 +572,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
           feedUnreadDeltas.set(headline.feed_id, delta + 1);
         }
       });
-      
+
       // Update feed unread counts
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
@@ -537,8 +592,11 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     try {
       await runMutation('toggle_star', [articleId], () => api.markArticles([articleId], newValue ? 2 : 0));
-      headline.is_marked = newValue;
-      
+      // The row may have been replaced by a refresh while the request was in
+      // flight, so apply the flag to whatever row is visible now.
+      const visible = headlines.value.find(row => row.id === articleId) ?? headline;
+      visible.is_marked = newValue;
+
       if (selectedArticle.value?.id === articleId) {
         selectedArticle.value.is_marked = newValue;
       }
@@ -557,7 +615,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     try {
       await runMutation('toggle_publish', [articleId], () => api.publishArticles([articleId], newValue ? 2 : 0));
       headline.is_published = newValue;
-      
+
       if (selectedArticle.value?.id === articleId) {
         selectedArticle.value.is_published = newValue;
       }
@@ -607,21 +665,21 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function deleteArticle(articleId: number) {
     try {
       await runMutation('delete', [articleId], () => api.deleteArticles([articleId]));
-      
+
       const feedsStore = useFeedsStore();
       const headline = headlines.value.find(h => h.id === articleId);
-      
+
       // Update feed unread count if deleting an unread article
       if (headline && !headline.is_read) {
         feedsStore.updateFeedUnread(headline.feed_id, -1);
       }
-      
+
       // Remove from headlines
       const index = headlines.value.findIndex(h => h.id === articleId);
       if (index > -1) {
         headlines.value.splice(index, 1);
       }
-      
+
       // Clear selected if same article
       if (selectedArticle.value?.id === articleId) {
         selectedArticle.value = null;
@@ -724,12 +782,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function updateNote(articleId: number, note: string) {
     try {
       await runMutation('note', [articleId], () => api.updateArticleNote(articleId, note));
-      
+
       const headline = headlines.value.find(h => h.id === articleId);
       if (headline) {
         headline.note = note;
       }
-      
+
       if (selectedArticle.value?.id === articleId) {
         selectedArticle.value.note = note;
       }
@@ -878,6 +936,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     headlines,
     selectedArticle,
     loading,
+    refreshing,
+    refreshToken,
     loadingMore,
     error,
     notice,

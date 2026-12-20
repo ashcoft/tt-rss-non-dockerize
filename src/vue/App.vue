@@ -190,6 +190,8 @@
             :icons-url="feedsStore.iconsUrl"
             :is-vfeed="headlinesStore.isVfeed"
             :headlines-before="headlinesStore.headlinesBefore"
+            :refreshing="headlinesStore.refreshing"
+            :refresh-token="headlinesStore.refreshToken"
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
@@ -861,16 +863,15 @@ const startPolling = () => {
 
   pollTimer = setInterval(() => {
     runDetached((async () => {
-      const unreadBefore = feedsStore.globalUnread;
       await feedsStore.refreshCounters();
 
       // currentFeedId is null when nothing is selected; 0 is the Archived feed.
       if (feedsStore.currentFeedId === null) return;
 
-      // Nothing arrived anywhere, so the rendered list cannot have changed:
-      // leave it alone instead of refetching and re-rendering it every tick.
-      if (feedsStore.globalUnread === unreadBefore) return;
-
+      // Always refresh the view: an unread total that did not move does not
+      // mean the rows did not change (a star, a read flag or a title edited in
+      // another client). The background loader keeps the list in place, so a
+      // tick that finds nothing new costs no visible work.
       await refreshCurrentFeed({ background: true });
     })(), 'polling refresh');
   }, POLL_INTERVAL_MS);
@@ -1121,6 +1122,9 @@ const handleFeedSelect = async (feedId: number | string, isCat: boolean) => {
   activeSavedSearchId.value = null;
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
+  // Drop the checks from the previous feed before the new list starts loading;
+  // a poll refresh finishing first must not leave them applying to new rows.
+  headlinesStore.clearHeadlineSelection();
   feedsStore.selectFeed(feedId, isCat);
   syncFeedHash(feedId, isCat);
   runPluginHook(HOOKS.FEED_SET_ACTIVE, [feedId, isCat]);
