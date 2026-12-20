@@ -5,6 +5,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
+import type { HeadlinesPage } from '../api/legacyEndpoints';
 import { isVideoOnlyArticle } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import { useFeedsStore } from './feeds';
@@ -162,6 +163,29 @@ function mergeHeadlineFields(current: Headline[], incoming: Headline[]): void {
   }
 }
 
+/**
+ * Merge a background page into the list that is on screen.
+ *
+ * A background refresh only re-reads the first page, so the rows loaded after
+ * it are kept behind the page in their original order. Replacing the array
+ * would truncate a scrolled list back to one page and jump the cursor.
+ */
+function applyBackgroundPage(current: Headline[], incoming: Headline[]): Headline[] {
+  if (headlineIdOrder(current) === headlineIdOrder(incoming)) {
+    mergeHeadlineFields(current, incoming);
+    return current;
+  }
+
+  const incomingIds = new Set(incoming.map(row => row.id));
+  return [...incoming, ...current.filter(row => !incomingIds.has(row.id))];
+}
+
+/** Drop ids that are no longer in the list. */
+function keepLoadedSelection(selection: Set<number>, rows: Headline[]): Set<number> {
+  const loaded = new Set(rows.map(row => row.id));
+  return new Set([...selection].filter(id => loaded.has(id)));
+}
+
 export const useHeadlinesStore = defineStore('headlines', () => {
   // State
   const headlines = ref<Headline[]>([]);
@@ -305,14 +329,51 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   let loadSequence = 0;
 
   /**
+   * Write a Feeds/view page into the store.
+   *
+   * A foreground load replaces the list and resets the navigation state. A
+   * background load keeps the rendered rows, merging the page into them and
+   * keeping the cursor and the selection where the user left them.
+   */
+  function applyHeadlinesPage(page: HeadlinesPage, background: boolean): void {
+    const incoming = page.headlines;
+    const previousCursor = cursorId.value;
+
+    if (background) {
+      headlines.value = applyBackgroundPage(headlines.value, incoming);
+      cursorId.value = headlines.value.some(row => row.id === previousCursor)
+        ? previousCursor
+        : (incoming[0]?.id ?? null);
+      selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
+      skip.value = headlines.value.length;
+    } else {
+      headlines.value = incoming;
+      fullTextOriginal.clear();
+      skip.value = 0;
+      cursorId.value = incoming[0]?.id ?? null;
+      selectedHeadlineIds.value = new Set();
+    }
+
+    // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
+    hasMore.value = page.firstIdChanged === false && incoming.length >= pageSize;
+    notice.value = page.message;
+    feedsWithErrors.value = page.feedsWithErrors;
+    feedError.value = page.feedError;
+    feedSiteUrl.value = page.feedSiteUrl;
+    pluginMenuItems.value = page.pluginMenuItems;
+    headlinesBefore.value = page.headlinesBefore;
+    isVfeed.value = page.isVfeed;
+    firstIdChanged.value = page.firstIdChanged;
+  }
+
+  /**
    * Load the first page of a feed.
    *
    * `background` marks a refresh the user did not ask for (the polling timer,
    * pull-to-refresh). It never touches `loading`, so the rendered rows stay on
-   * screen, and when the server returns the same articles in the same order it
-   * merges their fields into the existing row objects instead of replacing the
-   * array — Vue then patches only what actually changed and the plugin card and
-   * image markup survives.
+   * screen, and it merges the page into the existing row objects instead of
+   * replacing the array — Vue then patches only what actually changed and the
+   * plugin card and image markup survives.
    *
    * A background load also does not take a new sequence number: it must not
    * discard a foreground load the user just triggered, and it is itself dropped
@@ -355,58 +416,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
       if (sequence !== loadSequence) return;
 
-      if (response.status === 0) {
-        const incoming = response.content.headlines;
-
-        if (background) {
-          const samePage = headlineIdOrder(headlines.value) === headlineIdOrder(incoming);
-
-          if (samePage) {
-            mergeHeadlineFields(headlines.value, incoming);
-          } else {
-            // This refresh only re-read the first page. Keep the rows already
-            // loaded that the page no longer carries, otherwise a poll would
-            // truncate a scrolled list back to 30 rows and jump the cursor.
-            const incomingIds = new Set(incoming.map(row => row.id));
-            const tail = headlines.value.filter(row => !incomingIds.has(row.id));
-            const previousSelection = selectedHeadlineIds.value;
-            const previousCursor = cursorId.value;
-
-            headlines.value = [...incoming, ...tail];
-            cursorId.value = headlines.value.some(row => row.id === previousCursor)
-              ? previousCursor
-              : (incoming[0]?.id ?? null);
-            selectedHeadlineIds.value = new Set(
-              [...previousSelection].filter(id => headlines.value.some(row => row.id === id))
-            );
-          }
-
-          skip.value = headlines.value.length;
-        } else {
-          headlines.value = incoming;
-          fullTextOriginal.clear();
-          skip.value = 0;
-          cursorId.value = incoming[0]?.id ?? null;
-          selectedHeadlineIds.value = new Set();
-        }
-
-        // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
-        hasMore.value = response.content.firstIdChanged === false
-          && incoming.length >= pageSize;
-        notice.value = response.content.message;
-        feedsWithErrors.value = response.content.feedsWithErrors;
-        feedError.value = response.content.feedError;
-        feedSiteUrl.value = response.content.feedSiteUrl;
-        pluginMenuItems.value = response.content.pluginMenuItems;
-        headlinesBefore.value = response.content.headlinesBefore;
-        isVfeed.value = response.content.isVfeed;
-        firstIdChanged.value = response.content.firstIdChanged;
-
-        // An explicit pull-to-refresh may bring back rows the user swiped away.
-        if (background && forceUpdate) refreshToken.value += 1;
-      } else {
+      if (response.status !== 0) {
         error.value = response.error ?? 'Failed to load headlines';
+        return;
       }
+
+      applyHeadlinesPage(response.content, background);
+
+      // An explicit pull-to-refresh may bring back rows the user swiped away.
+      if (background && forceUpdate) refreshToken.value += 1;
     } catch (err) {
       if (sequence !== loadSequence) return;
       error.value = err instanceof Error ? err.message : 'Unknown error';
