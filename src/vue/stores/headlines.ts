@@ -400,6 +400,51 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * discard a foreground load the user just triggered, and it is itself dropped
    * if a newer load starts while it is in flight.
    */
+  /** Reset the view state for a foreground load, or mark a background one running. */
+  function beginLoad(background: boolean, feedId: number | string): void {
+    error.value = null;
+
+    if (background) {
+      pendingBackground.value += 1;
+      return;
+    }
+
+    activeFeedId = feedId;
+    loading.value = true;
+    notice.value = null;
+    skip.value = 0;
+    // The banner belongs to the view that produced it; drop it as soon as the
+    // user moves to another feed so a stale, still-clickable block cannot sit
+    // above the list if the new request fails.
+    headlinesBefore.value = '';
+  }
+
+  /** Whether a response still belongs to the view that is on screen. */
+  function isCurrentLoad(
+    background: boolean,
+    sequence: number,
+    backgroundOrder: number,
+    feedId: number | string
+  ): boolean {
+    if (sequence !== loadSequence) return false;
+    if (!background) return true;
+    // An older poll must not apply after a newer refresh, and a page for a feed
+    // the user has left must not land in the new feed's list.
+    if (backgroundOrder !== backgroundSequence) return false;
+    return activeFeedId === null || activeFeedId === feedId;
+  }
+
+  /** Release whatever `beginLoad` took. */
+  function endLoad(background: boolean, sequence: number): void {
+    if (background) {
+      pendingBackground.value = Math.max(0, pendingBackground.value - 1);
+      return;
+    }
+    // Only the foreground request owns the loading state; a background load
+    // finishing must not hide the spinner of a feed the user is opening.
+    if (sequence === loadSequence) loading.value = false;
+  }
+
   async function loadHeadlines(
     feedId: number | string,
     isCat: boolean = false,
@@ -409,23 +454,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const background = options.background === true;
     const sequence = background ? loadSequence : ++loadSequence;
     // Background loads do not take a foreground sequence number, so they need
-    // their own ordering: an older poll must not apply after a newer refresh.
+    // their own ordering.
     const backgroundOrder = background ? ++backgroundSequence : 0;
 
-    if (background) {
-      pendingBackground.value += 1;
-      error.value = null;
-    } else {
-      activeFeedId = feedId;
-      loading.value = true;
-      error.value = null;
-      notice.value = null;
-      skip.value = 0;
-      // The banner belongs to the view that produced it; drop it as soon as the
-      // user moves to another feed so a stale, still-clickable block cannot sit
-      // above the list if the new request fails.
-      headlinesBefore.value = '';
-    }
+    beginLoad(background, feedId);
 
     try {
       const response = await api.getHeadlines(feedId, {
@@ -439,10 +471,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         forceUpdate,
       });
 
-      if (sequence !== loadSequence) return;
-      if (background && backgroundOrder !== backgroundSequence) return;
-      // The user moved on while this ran: its rows belong to another feed.
-      if (background && activeFeedId !== null && activeFeedId !== feedId) return;
+      if (!isCurrentLoad(background, sequence, backgroundOrder, feedId)) return;
 
       if (response.status !== 0) {
         error.value = response.error ?? 'Failed to load headlines';
@@ -458,10 +487,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       error.value = err instanceof Error ? err.message : 'Unknown error';
       console.error('Failed to load headlines:', err);
     } finally {
-      // Only the foreground request owns the loading state; a background load
-      // finishing must not hide the spinner of a feed the user is opening.
-      if (!background && sequence === loadSequence) loading.value = false;
-      if (background) pendingBackground.value = Math.max(0, pendingBackground.value - 1);
+      endLoad(background, sequence);
     }
   }
 
