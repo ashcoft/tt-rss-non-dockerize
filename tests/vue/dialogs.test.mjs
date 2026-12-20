@@ -47,6 +47,18 @@ const LOCAL_SOURCES = {
   '../utils/autoCatchup': '../../src/vue/utils/autoCatchup.ts',
 };
 
+/** The plugin surface only renders plugin markup; a placeholder is enough here. */
+const pluginSurfaceStub = {
+  default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }),
+};
+
+/** Resolve a component a dialog imports: plugin markup is stubbed, siblings compile. */
+function loadDialogComponent(id) {
+  if (id.endsWith('PluginSurface.vue')) return pluginSurfaceStub;
+  const name = id.replace(/^\.\//, '');
+  return { default: compileComponent(`../../src/vue/components/dialogs/${name}`) };
+}
+
 function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
   const filename = fileURLToPath(new URL(relativePath, import.meta.url));
   const { descriptor, errors } = parse(readFileSync(filename, 'utf8'), { filename });
@@ -147,19 +159,11 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
     if (id === '../../stores' || id === '../stores') {
       return { useFeedsStore: () => ({ feeds: [], categories: [] }) };
     }
-    // The feed editor renders HOOK_PREFS_EDIT_FEED markup through the plugin
-    // surface; the render tests only need a placeholder element for it.
-    if (id === './PluginSurface.vue' || id === '../PluginSurface.vue') {
-      return { default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }) };
-    }
     // Sibling dialogs import each other; compile them on demand.
     if (id === './ArticleAttachments') {
       return { default: defineComponent({ setup: () => () => h('div') }) };
     }
-    if (id.endsWith('.vue')) {
-      const name = id.replace(/^\.\//, '');
-      return { default: compileComponent(`../../src/vue/components/dialogs/${name}`) };
-    }
+    if (id.endsWith('.vue')) return loadDialogComponent(id);
     // Local .ts sources the components import are compiled on demand; the
     // allowlist in requireModule only covers third-party packages.
     const local = LOCAL_SOURCES[id];

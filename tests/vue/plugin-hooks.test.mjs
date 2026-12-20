@@ -8,54 +8,10 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { createStoreLoader } from './helpers/store-loader.mjs';
 
-const SRC_VUE = fileURLToPath(new URL('../../src/vue/', import.meta.url));
-
-const vueStub = {
-  ref: (value) => ({ value }),
-  computed: (fn) => ({ get value() { return fn(); } }),
-  reactive: (obj) => obj,
-};
-const piniaStub = { defineStore: (_id, setup) => setup };
-const dompurifyStub = {
-  sanitize: (value) => value,
-  addHook: () => {},
-  removeHook: () => {},
-};
-
-function loadTsModule(specifier, cache = new Map()) {
-  if (specifier === 'vue') return vueStub;
-  if (specifier === 'pinia') return piniaStub;
-  if (specifier === 'dompurify') return dompurifyStub;
-
-  const base = specifier.startsWith('/') ? `file://${specifier}` : new URL(specifier, `file://${SRC_VUE}`).href;
-  const resolved = base.endsWith('.ts') ? fileURLToPath(base) : fileURLToPath(`${base}.ts`);
-  if (cache.has(resolved)) return cache.get(resolved);
-
-  const source = readFileSync(resolved, 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-
-  const module = { exports: {} };
-  cache.set(resolved, module.exports);
-
-  const localRequire = (id) => {
-    if (id.startsWith('.')) {
-      const target = fileURLToPath(new URL(id, new URL(`file://${resolved}`)));
-      return loadTsModule(target, cache);
-    }
-    return loadTsModule(id, cache);
-  };
-
-  // Executes the compiled local module, not remote or user-supplied code.
-  new Function('require', 'module', 'exports', outputText)(localRequire, module, module.exports);
-  return module.exports;
-}
+const loadTsModule = createStoreLoader();
 
 /** Install a legacy plugin registry that records every dispatch. */
 function installPluginHost() {
