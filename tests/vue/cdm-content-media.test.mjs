@@ -9,75 +9,13 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { parse, compileStyle } from 'vue/compiler-sfc';
+import { compileScopedCss, componentPath, rules, withoutMediaQueries } from './helpers/sfc-style.mjs';
 
-const filename = fileURLToPath(new URL('../../src/vue/components/HeadlinesList.vue', import.meta.url));
-const SOURCE = readFileSync(filename, 'utf8');
-
-function compiledScopedCss() {
-  const { descriptor, errors } = parse(SOURCE, { filename });
-  assert.deepEqual(errors, []);
-
-  const scoped = descriptor.styles.filter((style) => style.scoped);
-  assert.equal(scoped.length, 1, 'HeadlinesList.vue should own one scoped style block');
-
-  const { code, errors: styleErrors } = compileStyle({
-    source: scoped[0].content,
-    filename,
-    id: 'data-v-test',
-    scoped: true,
-  });
-  assert.deepEqual(styleErrors, []);
-
-  return code;
-}
-
-function withoutMediaQueries(css) {
-  // Drop balanced `@media { ... }` blocks so a rule can be checked as one that
-  // applies at every width.
-  let out = '';
-  let i = 0;
-  while (i < css.length) {
-    if (!css.startsWith('@media', i)) {
-      out += css[i];
-      i += 1;
-      continue;
-    }
-    let depth = 0;
-    let j = css.indexOf('{', i);
-    for (; j < css.length; j += 1) {
-      if (css[j] === '{') depth += 1;
-      else if (css[j] === '}') {
-        depth -= 1;
-        if (depth === 0) break;
-      }
-    }
-    i = j + 1;
-  }
-  return out;
-}
-
-function rules(css) {
-  // Flat scan of top-level rules; the style block has no nesting here.
-  const out = [];
-  let i = 0;
-  while (i < css.length) {
-    const open = css.indexOf('{', i);
-    if (open === -1) break;
-    const close = css.indexOf('}', open);
-    if (close === -1) break;
-    out.push({ selector: css.slice(i, open).trim(), body: css.slice(open + 1, close) });
-    i = close + 1;
-  }
-  return out;
-}
+const CSS = withoutMediaQueries(compileScopedCss(componentPath('HeadlinesList.vue')));
 
 test('a width-attributed table inside an expanded row is capped at the column', () => {
-  const css = withoutMediaQueries(compiledScopedCss());
-  const tableRules = rules(css).filter(
+  const tableRules = rules(CSS).filter(
     (rule) => rule.selector.includes('cdm-content-inner') && /\btable\b/.test(rule.selector)
   );
 
@@ -90,8 +28,7 @@ test('a width-attributed table inside an expanded row is capped at the column', 
 });
 
 test('the image itself keeps the Bootstrap-style cap', () => {
-  const css = withoutMediaQueries(compiledScopedCss());
-  const imageRules = rules(css).filter(
+  const imageRules = rules(CSS).filter(
     (rule) => rule.selector.includes('cdm-content-inner') && /\bimg\b/.test(rule.selector)
   );
 
