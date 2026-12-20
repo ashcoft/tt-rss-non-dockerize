@@ -40,6 +40,8 @@ export const HOOK_HEADLINE_TOOLBAR_SELECT_MENU_ITEM2 = HOOKS.HEADLINE_TOOLBAR_SE
 export const HOOK_RUNTIME_INFO_LOADED = HOOKS.RUNTIME_INFO_LOADED;
 
 function pluginHost(): LegacyPluginHost | null {
+  // No DOM (unit tests, SSR): there is no legacy registry to call.
+  if (typeof window === 'undefined') return null;
   const host = (window as unknown as { PluginHost?: LegacyPluginHost }).PluginHost;
   return host && typeof host.run === 'function' ? host : null;
 }
