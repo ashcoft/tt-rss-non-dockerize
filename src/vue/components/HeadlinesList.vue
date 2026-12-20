@@ -1908,6 +1908,13 @@ const sanitizePreview = (headline: Headline): string => {
   height: auto;
 }
 
+/* Newsletter markup ships images inside width-attributed tables. The image is
+   then 98% of the table, not of the column, so it never shrinks with the pane
+   and the row overflows. Cap the table and the image follows the column. */
+.cdm-content-inner :deep(table) {
+  max-width: 100%;
+}
+
 .cdm-content-inner :deep(video),
 .cdm-content-inner :deep(iframe) {
   max-width: 100%;
