@@ -711,7 +711,7 @@ export async function getHeadlines(
   const feedSiteUrl = asString(toolbar.site_url);
   const firstIdChanged = headlines.first_id_changed === true;
   const pluginMenuItems = adaptPluginSelectMenu(asString(toolbar.plugin_menu_items));
-  const headlinesBefore = asString(body.headlines_before);
+  const headlinesBefore = asString(headlines.headlines_before);
   const isVfeed = asBoolean(headlines.is_vfeed);
   const feedsWithErrors = asNumber(headlines.feeds_with_errors);
 

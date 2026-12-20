@@ -929,11 +929,24 @@ let catchupScheduled = false;
 // Scroll offset the last fallback run observed, so a jump can tell the rows it
 // crossed from the rows that were already above the viewport.
 let lastScrollTop = 0;
+/** How often the scroll scan may measure every row, in milliseconds. */
+const CATCHUP_SCAN_INTERVAL_MS = 120;
+
+let lastCatchupScan = 0;
+
 const autoCatchupOnScroll = () => {
   if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
   catchupScheduled = true;
   requestAnimationFrame(() => {
     catchupScheduled = false;
+    // Measuring every row forces layout, so one pass per frame is wasted work
+    // while the user scrolls fast. The IntersectionObserver already covers rows
+    // that come to rest in view; this scan only has to catch rows that flew
+    // past between frames, which a coarse interval does fine.
+    const now = Date.now();
+    if (now - lastCatchupScan < CATCHUP_SCAN_INTERVAL_MS) return;
+    lastCatchupScan = now;
+
     const container = listRef.value;
     if (!container) return;
     const top = container.getBoundingClientRect().top;

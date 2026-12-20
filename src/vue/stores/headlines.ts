@@ -141,6 +141,15 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
   }
 }
 
+/**
+ * True when both pages hold the same rows in the same order. Used to skip a
+ * background refresh that would only re-render what is already on screen.
+ */
+function sameHeadlineOrder(current: Headline[], incoming: Headline[]): boolean {
+  if (current.length !== incoming.length) return false;
+  return current.every((row, index) => row.id === incoming[index].id);
+}
+
 export const useHeadlinesStore = defineStore('headlines', () => {
   // State
   const headlines = ref<Headline[]>([]);
@@ -279,12 +288,31 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   // only the newest request may write the list.
   let loadSequence = 0;
 
-  async function loadHeadlines(feedId: number | string, isCat: boolean = false, forceUpdate: boolean = false) {
+  /**
+   * Load the first page of a feed.
+   *
+   * `background` marks a refresh that the user did not ask for (the polling
+   * timer). It leaves `loading` alone so the rendered rows stay on screen, and
+   * it keeps the current list when the server returns the same page, so Vue
+   * does not re-render every row and the plugin card/image DOM survives.
+   */
+  async function loadHeadlines(
+    feedId: number | string,
+    isCat: boolean = false,
+    forceUpdate: boolean = false,
+    options: { background?: boolean } = {}
+  ) {
     const sequence = ++loadSequence;
-    loading.value = true;
-    error.value = null;
-    notice.value = null;
-    skip.value = 0;
+    const background = options.background === true;
+
+    if (background) {
+      error.value = null;
+    } else {
+      loading.value = true;
+      error.value = null;
+      notice.value = null;
+      skip.value = 0;
+    }
 
     try {
       const response = await api.getHeadlines(feedId, {
@@ -301,14 +329,24 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       if (sequence !== loadSequence) return;
 
       if (response.status === 0) {
-        headlines.value = response.content.headlines;
-        fullTextOriginal.clear();
-        // A fresh page invalidates any previous cursor position and selection.
-        cursorId.value = headlines.value[0]?.id ?? null;
-        selectedHeadlineIds.value = new Set();
+        const incoming = response.content.headlines;
+        const unchanged = background && sameHeadlineOrder(headlines.value, incoming);
+
+        if (!unchanged) {
+          const previousSelection = selectedHeadlineIds.value;
+          headlines.value = incoming;
+          fullTextOriginal.clear();
+          skip.value = 0;
+          cursorId.value = incoming[0]?.id ?? null;
+          // A background refresh keeps the selection for rows that survived it.
+          selectedHeadlineIds.value = background
+            ? new Set([...previousSelection].filter(id => incoming.some(row => row.id === id)))
+            : new Set();
+        }
+
         // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
         hasMore.value = response.content.firstIdChanged === false
-          && response.content.headlines.length >= pageSize;
+          && incoming.length >= pageSize;
         notice.value = response.content.message;
         feedsWithErrors.value = response.content.feedsWithErrors;
         feedError.value = response.content.feedError;

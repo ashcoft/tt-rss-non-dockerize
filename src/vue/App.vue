@@ -824,11 +824,16 @@ const onSystemThemeChange = () => {
 };
 
 // Polling (Phase 5: real-time updates)
-/** Reload the current feed and its counters. */
-const refreshCurrentFeed = async () => {
+/**
+ * Reload the current feed and its counters.
+ *
+ * `background` is set by the polling timer: the list is refreshed in place
+ * without blanking it, so a tick that finds nothing new costs nothing visible.
+ */
+const refreshCurrentFeed = async (options: { background?: boolean } = {}) => {
   if (feedsStore.currentFeedId === null) return;
 
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat);
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, options);
   await feedsStore.loadFeeds();
 };
 
@@ -836,7 +841,9 @@ const refreshCurrentFeed = async () => {
 const handlePullRefresh = async () => {
   if (feedsStore.currentFeedId === null) return;
   try {
-    await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, true);
+    await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, true, {
+      background: true,
+    });
     await feedsStore.loadFeeds();
   } catch (err) {
     console.error('Pull-to-refresh failed:', err);
@@ -853,11 +860,19 @@ const startPolling = () => {
   runDetached(feedsStore.refreshCounters(), 'counter refresh');
 
   pollTimer = setInterval(() => {
-    runDetached(feedsStore.refreshCounters(), 'counter refresh');
+    runDetached((async () => {
+      const unreadBefore = feedsStore.globalUnread;
+      await feedsStore.refreshCounters();
 
-    // currentFeedId is null when nothing is selected; 0 is the Archived feed.
-    if (feedsStore.currentFeedId === null) return;
-    runDetached(refreshCurrentFeed(), 'polling refresh');
+      // currentFeedId is null when nothing is selected; 0 is the Archived feed.
+      if (feedsStore.currentFeedId === null) return;
+
+      // Nothing arrived anywhere, so the rendered list cannot have changed:
+      // leave it alone instead of refetching and re-rendering it every tick.
+      if (feedsStore.globalUnread === unreadBefore) return;
+
+      await refreshCurrentFeed({ background: true });
+    })(), 'polling refresh');
   }, POLL_INTERVAL_MS);
 };
 
