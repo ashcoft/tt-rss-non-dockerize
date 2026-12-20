@@ -23,6 +23,13 @@
       <v-icon v-else size="20">mdi-refresh</v-icon>
     </div>
 
+    <!-- Legacy HOOK_HEADLINES_BEFORE: plugin markup that belongs above the list. -->
+    <PluginSurface
+      v-if="headlinesBefore"
+      :html="headlinesBefore"
+      class="headlines-before"
+    />
+
     <div v-if="loading" class="headlines-loading">
       <v-progress-circular indeterminate color="primary" />
       <span>Loading headlines...</span>
@@ -655,6 +662,7 @@ import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclo
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
+import PluginSurface from './PluginSurface.vue';
 
 const props = defineProps<{
   headlines: Headline[];
@@ -691,6 +699,8 @@ const props = defineProps<{
   isVfeed?: boolean;
   /** Changes when the list is replaced (feed, category or search). */
   viewKey?: string;
+  /** Plugin markup rendered above the list (HOOK_HEADLINES_BEFORE). */
+  headlinesBefore?: string;
 }>();
 
 const emit = defineEmits<{
@@ -867,10 +877,19 @@ const observeStickyRows = () => {
     stickyHeaderObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
+          const row = entry.target.closest<HTMLElement>('[data-headline-id]');
           const header = entry.target.closest('.cdm')?.querySelector<HTMLElement>('.header');
           if (!header) continue;
+          const visible = !entry.isIntersecting;
           if (entry.isIntersecting) delete header.dataset.isStuck;
           else header.dataset.isStuck = 'true';
+          // Upstream declares HOOK_FLOATING_TITLE but never fires it; report the
+          // header going in and out of the pinned state so plugins can react.
+          runPluginHook(HOOKS.FLOATING_TITLE, {
+            visible,
+            id: row ? Number(row.dataset.headlineId) : null,
+            title: header.querySelector('.title')?.textContent?.trim() ?? '',
+          });
         }
       },
       { threshold: [0, 1], root: container }
@@ -938,7 +957,12 @@ const { setupScrollListener, checkNow: checkInfiniteScroll } = useInfiniteScroll
   enabled: computed(() =>
     Boolean(props.hasMore) && !props.loading && !props.loadingMore && !props.firstIdChanged
   ),
-  onScroll: autoCatchupOnScroll,
+  onScroll: () => {
+    // Legacy HOOK_HEADLINES_SCROLL_HANDLER: fired on every scroll of the list,
+    // before the auto-catchup work, with no arguments (as upstream did).
+    runPluginHook(HOOKS.HEADLINES_SCROLL_HANDLER);
+    autoCatchupOnScroll();
+  },
   onLoadMore: () => {
     emit('load-more');
   },
@@ -1361,6 +1385,22 @@ watch(
     if (rowRect.top < containerRect.top || rowRect.bottom > containerRect.bottom) {
       container.scrollTop += rowRect.top - containerRect.top;
     }
+  }
+);
+
+// Legacy HOOK_ARTICLE_EXPANDED / HOOK_ARTICLE_COLLAPSED. Upstream declares both
+// but never fires them; with the Vue client in charge, an inline row opening or
+// closing reports itself (the row element, or null when it is not rendered).
+watch(
+  () => props.activeId,
+  (id, previousId) => {
+    if (!props.combined || props.cdmExpanded) return;
+    const rowFor = (value?: number | null): HTMLElement | null =>
+      value
+        ? (listRef.value?.querySelector<HTMLElement>(`[data-headline-id="${value}"]`) ?? null)
+        : null;
+    if (previousId) runPluginHook(HOOKS.ARTICLE_COLLAPSED, rowFor(previousId));
+    if (id) runPluginHook(HOOKS.ARTICLE_EXPANDED, rowFor(id));
   }
 );
 

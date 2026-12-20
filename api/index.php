@@ -36,6 +36,11 @@
 	// Also set $_REQUEST for backward compatibility
 	$_REQUEST = $requestParams;
 
+	// Plugin hooks such as HOOK_PREFS_SAVE_FEED read submitted values from
+	// $_POST, which the legacy client filled with a form post. Mirror the
+	// JSON payload so the same hooks see the same fields here.
+	$_POST = $requestParams;
+
 	if (!empty($_REQUEST["sid"])) {
 		session_id($_REQUEST["sid"]);
 		session_start();

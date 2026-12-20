@@ -194,10 +194,16 @@ class Feeds extends Handler_Protected {
 
 		$reply['content'] = [];
 
+		// Plugin markup that belongs above the list. It used to be
+		// concatenated onto $reply['content'] while that was still an array
+		// (array-to-string conversion on PHP 8) and was then overwritten by
+		// the row list, so plugins using this hook corrupted the reply.
+		$reply['headlines_before'] = '';
+
 		if ($offset == 0)
 			PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_HEADLINES_BEFORE,
 					function ($result) use (&$reply) {
-						$reply['content'] .= $result;
+						$reply['headlines_before'] .= $result;
 					},
 					$feed, $cat_view, $qfh_ret);
 

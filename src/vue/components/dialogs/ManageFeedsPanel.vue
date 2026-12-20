@@ -202,6 +202,13 @@
                 </v-expansion-panel>
               </v-expansion-panels>
 
+              <!-- HOOK_PREFS_EDIT_FEED: plugin-provided settings for this feed.
+                   Their input values are collected on save and posted with the
+                   rest of the record, so HOOK_PREFS_SAVE_FEED sees them. -->
+              <div v-if="editDetails.pluginHtml" ref="pluginFieldsRef" class="feed-plugin-fields">
+                <PluginSurface :html="editDetails.pluginHtml" />
+              </div>
+
               <div class="d-flex align-center flex-wrap ga-2">
                 <v-btn color="primary" :loading="busy" @click="saveFeedChanges">Save</v-btn>
                 <v-spacer />
@@ -657,6 +664,7 @@ import { feedAutocompleteMatches, filterFeedGroupsByQuery } from '../../utils/fe
 import { inactiveFeedStyle, isInactiveFeed as isInactiveFeedStatus } from '../../utils/feedStatus';
 import api from '../../api/client';
 import FeedChoiceSelect from '../FeedChoiceSelect.vue';
+import PluginSurface from '../PluginSurface.vue';
 import { subscribeFailure } from '../../utils/subscribeFailure';
 import {
   FEED_PUBLISHED,
@@ -1222,6 +1230,28 @@ const resetIcon = async () => {
   }
 };
 
+const pluginFieldsRef = ref<HTMLElement | null>(null);
+
+/**
+ * Read the plugin-provided fields out of the HOOK_PREFS_EDIT_FEED markup.
+ * Checkboxes only appear when checked, matching a normal form post.
+ */
+const collectPluginFields = (): Record<string, string> => {
+  const root = pluginFieldsRef.value;
+  if (!root) return {};
+  const fields: Record<string, string> = {};
+  root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[name]').forEach((field) => {
+    const name = field.getAttribute('name');
+    if (!name) return;
+    if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
+      if (field.checked) fields[name] = field.value || 'on';
+      return;
+    }
+    fields[name] = field.value;
+  });
+  return fields;
+};
+
 const saveFeedChanges = async () => {
   if (!editDetails.value) return;
   const details = editDetails.value;
@@ -1243,7 +1273,7 @@ const saveFeedChanges = async () => {
     mark_unread_on_update: details.mark_unread_on_update,
     include_in_digest: details.include_in_digest,
     always_display_enclosures: details.always_display_enclosures,
-  });
+  }, collectPluginFields());
   busy.value = false;
   notify(ok ? 'Feed saved' : feedStore.error ?? 'Failed to save feed', ok ? 'success' : 'error');
   if (ok) {

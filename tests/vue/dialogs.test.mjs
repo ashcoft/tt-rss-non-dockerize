@@ -147,6 +147,11 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
     if (id === '../../stores' || id === '../stores') {
       return { useFeedsStore: () => ({ feeds: [], categories: [] }) };
     }
+    // The feed editor renders HOOK_PREFS_EDIT_FEED markup through the plugin
+    // surface; the render tests only need a placeholder element for it.
+    if (id === './PluginSurface.vue' || id === '../PluginSurface.vue') {
+      return { default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }) };
+    }
     // Sibling dialogs import each other; compile them on demand.
     if (id === './ArticleAttachments') {
       return { default: defineComponent({ setup: () => () => h('div') }) };

@@ -278,10 +278,11 @@ class ApiClient {
 
   async saveFeed(
     feedId: number,
-    changes: Partial<Omit<endpoints.FeedDetails, 'id'>>
+    changes: Partial<Omit<endpoints.FeedDetails, 'id'>>,
+    pluginFields: Record<string, string> = {}
   ): Promise<ApiResponse<boolean>> {
     return this.wrap(async () => {
-      await endpoints.saveFeed(legacyBackend, feedId, changes);
+      await endpoints.saveFeed(legacyBackend, feedId, changes, pluginFields);
       return true;
     }, false);
   }
@@ -382,6 +383,7 @@ class ApiClient {
       feedSiteUrl: '',
       firstIdChanged: false,
       pluginMenuItems: [],
+      headlinesBefore: '',
       isVfeed: false,
       feedsWithErrors: 0,
     });
@@ -600,7 +602,6 @@ class ApiClient {
       feedTree: '',
       actionItems: '',
       headlineToolbar: '',
-      headlineMenuItems: '',
       customSortMap: {},
     });
   }

@@ -6,6 +6,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
 import { isVideoOnlyArticle } from '../utils/articleMedia';
+import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import { useFeedsStore } from './feeds';
 
 export interface Headline {
@@ -115,9 +116,27 @@ async function suggestTags(search: string): Promise<string[]> {
 /** Assign or unassign a label on a single article. Stateless. */
 async function assignLabel(labelId: number, articleId: number, assign: 0 | 1): Promise<void> {
   try {
-    await api.setLabelForArticles(labelId, [articleId], assign);
+    await runMutation('label', [articleId], () => api.setLabelForArticles(labelId, [articleId], assign));
   } catch (err) {
     console.error('Failed to assign label:', err);
+    throw err;
+  }
+}
+
+/**
+ * Legacy `Headlines.syncModified()` fired HOOK_HEADLINE_MUTATIONS with the
+ * pending rows before the request and HOOK_HEADLINE_MUTATIONS_SYNCED with the
+ * server results after it. The Vue store applies one mutation per call, so each
+ * call reports its action and the ids it touched.
+ */
+async function runMutation<T>(action: string, ids: number[], request: () => Promise<T>): Promise<T> {
+  runPluginHook(HOOKS.HEADLINE_MUTATIONS, { action, ids });
+  try {
+    const result = await request();
+    runPluginHook(HOOKS.HEADLINE_MUTATIONS_SYNCED, { action, ids, ok: true });
+    return result;
+  } catch (err) {
+    runPluginHook(HOOKS.HEADLINE_MUTATIONS_SYNCED, { action, ids, ok: false });
     throw err;
   }
 }
@@ -139,6 +158,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const feedSiteUrl = ref('');
   /** Plugin entries for the headlines Select menu. */
   const pluginMenuItems = ref<Array<{ value: string; title: string; separator: boolean }>>([]);
+  const headlinesBefore = ref('');
   /** True when the list mixes several feeds (a virtual feed). */
   const isVfeed = ref(false);
   /** Feeds/view reports that the first article changed while paging. */
@@ -294,6 +314,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         feedError.value = response.content.feedError;
         feedSiteUrl.value = response.content.feedSiteUrl;
         pluginMenuItems.value = response.content.pluginMenuItems;
+        headlinesBefore.value = response.content.headlinesBefore;
         isVfeed.value = response.content.isVfeed;
         firstIdChanged.value = response.content.firstIdChanged;
       } else {
@@ -417,7 +438,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   async function markAsRead(articleIds: number[]) {
     try {
-      await api.catchupArticles(articleIds, 0);
+      await runMutation('mark_read', articleIds, () => api.catchupArticles(articleIds, 0));
       
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
@@ -445,7 +466,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   async function markAsUnread(articleIds: number[]) {
     try {
-      await api.catchupArticles(articleIds, 1);
+      await runMutation('mark_unread', articleIds, () => api.catchupArticles(articleIds, 1));
       
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
@@ -477,7 +498,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const newValue = !headline.is_marked;
 
     try {
-      await api.markArticles([articleId], newValue ? 2 : 0);
+      await runMutation('toggle_star', [articleId], () => api.markArticles([articleId], newValue ? 2 : 0));
       headline.is_marked = newValue;
       
       if (selectedArticle.value?.id === articleId) {
@@ -496,7 +517,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const newValue = !headline.is_published;
 
     try {
-      await api.publishArticles([articleId], newValue ? 2 : 0);
+      await runMutation('toggle_publish', [articleId], () => api.publishArticles([articleId], newValue ? 2 : 0));
       headline.is_published = newValue;
       
       if (selectedArticle.value?.id === articleId) {
@@ -547,7 +568,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   async function deleteArticle(articleId: number) {
     try {
-      await api.deleteArticles([articleId]);
+      await runMutation('delete', [articleId], () => api.deleteArticles([articleId]));
       
       const feedsStore = useFeedsStore();
       const headline = headlines.value.find(h => h.id === articleId);
@@ -585,8 +606,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const toStar = headlines.value.filter(h => ids.has(h.id) && !h.is_marked).map(h => h.id);
     const toUnstar = headlines.value.filter(h => ids.has(h.id) && h.is_marked).map(h => h.id);
     try {
-      if (toStar.length > 0) await api.markArticles(toStar, 2);
-      if (toUnstar.length > 0) await api.markArticles(toUnstar, 0);
+      if (toStar.length > 0) await runMutation('toggle_star', toStar, () => api.markArticles(toStar, 2));
+      if (toUnstar.length > 0) await runMutation('toggle_star', toUnstar, () => api.markArticles(toUnstar, 0));
       for (const headline of headlines.value) {
         if (ids.has(headline.id)) headline.is_marked = !headline.is_marked;
       }
@@ -606,8 +627,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const toPublish = headlines.value.filter(h => ids.has(h.id) && !h.is_published).map(h => h.id);
     const toUnpublish = headlines.value.filter(h => ids.has(h.id) && h.is_published).map(h => h.id);
     try {
-      if (toPublish.length > 0) await api.publishArticles(toPublish, 2);
-      if (toUnpublish.length > 0) await api.publishArticles(toUnpublish, 0);
+      if (toPublish.length > 0) await runMutation('toggle_publish', toPublish, () => api.publishArticles(toPublish, 2));
+      if (toUnpublish.length > 0) await runMutation('toggle_publish', toUnpublish, () => api.publishArticles(toUnpublish, 0));
       for (const headline of headlines.value) {
         if (ids.has(headline.id)) headline.is_published = !headline.is_published;
       }
@@ -637,7 +658,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   async function deleteArticles(articleIds: number[]): Promise<void> {
     if (articleIds.length === 0) return;
     try {
-      await api.deleteArticles(articleIds);
+      await runMutation('delete', articleIds, () => api.deleteArticles(articleIds));
 
       const feedsStore = useFeedsStore();
       const ids = new Set(articleIds);
@@ -664,7 +685,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   async function updateNote(articleId: number, note: string) {
     try {
-      await api.updateArticleNote(articleId, note);
+      await runMutation('note', [articleId], () => api.updateArticleNote(articleId, note));
       
       const headline = headlines.value.find(h => h.id === articleId);
       if (headline) {
@@ -748,7 +769,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   /** Replace an article's tag list; the backend normalises and returns it. */
   async function updateTags(articleId: number, tags: string[]): Promise<void> {
     try {
-      const response = await api.setArticleTags(articleId, tags);
+      const response = await runMutation('tags', [articleId], () => api.setArticleTags(articleId, tags));
       if (response.status !== 0) throw new Error(response.error ?? 'Failed to update tags');
 
       const saved = response.content;
@@ -767,7 +788,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (articleIds.length === 0) return;
     const ids = new Set(articleIds);
     try {
-      await api.setArticleScore(articleIds, score);
+      await runMutation('score', articleIds, () => api.setArticleScore(articleIds, score));
       for (const headline of headlines.value) {
         if (ids.has(headline.id)) headline.score = score;
       }
@@ -782,7 +803,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   async function setScore(articleId: number, score: number): Promise<void> {
     try {
-      await api.setArticleScore([articleId], score);
+      await runMutation('score', [articleId], () => api.setArticleScore([articleId], score));
       const headline = headlines.value.find(h => h.id === articleId);
       if (headline) headline.score = score;
       if (selectedArticle.value?.id === articleId) selectedArticle.value.score = score;
@@ -804,6 +825,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     notice.value = null;
     feedsWithErrors.value = 0;
     pluginMenuItems.value = [];
+    headlinesBefore.value = '';
     isVfeed.value = false;
     searchQuery.value = '';
     hasMore.value = false;
@@ -825,6 +847,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     feedError,
     feedSiteUrl,
     pluginMenuItems,
+    headlinesBefore,
     isVfeed,
     firstIdChanged,
     viewMode,

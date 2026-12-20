@@ -451,10 +451,11 @@ export const useFeedsStore = defineStore('feeds', () => {
   /** Persist changes to a feed's settings, then refresh the tree. */
   async function saveFeed(
     feedId: number,
-    changes: Partial<Omit<import('../api/legacyEndpoints').FeedDetails, 'id'>>
+    changes: Partial<Omit<import('../api/legacyEndpoints').FeedDetails, 'id'>>,
+    pluginFields: Record<string, string> = {}
   ): Promise<boolean> {
     try {
-      const response = await api.saveFeed(feedId, changes);
+      const response = await api.saveFeed(feedId, changes, pluginFields);
       if (response.status === 0) {
         await loadFeeds();
         return true;
