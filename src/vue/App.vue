@@ -190,6 +190,9 @@
             :icons-url="feedsStore.iconsUrl"
             :is-vfeed="headlinesStore.isVfeed"
             :headlines-before="headlinesStore.headlinesBefore"
+            :refreshing="headlinesStore.refreshing"
+            :refresh-token="headlinesStore.refreshToken"
+            :content-revision="headlinesStore.contentRevision"
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
@@ -824,11 +827,16 @@ const onSystemThemeChange = () => {
 };
 
 // Polling (Phase 5: real-time updates)
-/** Reload the current feed and its counters. */
-const refreshCurrentFeed = async () => {
+/**
+ * Reload the current feed and its counters.
+ *
+ * `background` is set by the polling timer: the list is refreshed in place
+ * without blanking it, so a tick that finds nothing new costs nothing visible.
+ */
+const refreshCurrentFeed = async (options: { background?: boolean } = {}) => {
   if (feedsStore.currentFeedId === null) return;
 
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat);
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, options);
   await feedsStore.loadFeeds();
 };
 
@@ -836,7 +844,9 @@ const refreshCurrentFeed = async () => {
 const handlePullRefresh = async () => {
   if (feedsStore.currentFeedId === null) return;
   try {
-    await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, true);
+    await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, true, {
+      background: true,
+    });
     await feedsStore.loadFeeds();
   } catch (err) {
     console.error('Pull-to-refresh failed:', err);
@@ -853,11 +863,18 @@ const startPolling = () => {
   runDetached(feedsStore.refreshCounters(), 'counter refresh');
 
   pollTimer = setInterval(() => {
-    runDetached(feedsStore.refreshCounters(), 'counter refresh');
+    runDetached((async () => {
+      await feedsStore.refreshCounters();
 
-    // currentFeedId is null when nothing is selected; 0 is the Archived feed.
-    if (feedsStore.currentFeedId === null) return;
-    runDetached(refreshCurrentFeed(), 'polling refresh');
+      // currentFeedId is null when nothing is selected; 0 is the Archived feed.
+      if (feedsStore.currentFeedId === null) return;
+
+      // Always refresh the view: an unread total that did not move does not
+      // mean the rows did not change (a star, a read flag or a title edited in
+      // another client). The background loader keeps the list in place, so a
+      // tick that finds nothing new costs no visible work.
+      await refreshCurrentFeed({ background: true });
+    })(), 'polling refresh');
   }, POLL_INTERVAL_MS);
 };
 
@@ -1063,7 +1080,18 @@ const markFeedRead = async (feedId: number) => {
       ok ? 'Feed marked as read' : feedsStore.error ?? 'Failed to mark feed as read',
       ok ? 'success' : 'error'
     );
-    if (ok) await headlinesStore.loadHeadlines(feedId, false);
+    if (!ok) return;
+
+    // Feeds and categories are separate id spaces, so the category flag has to
+    // match too. Loading another feed here would take the list away from the
+    // feed the user is reading.
+    if (!feedsStore.currentIsCat && feedsStore.currentFeedId === feedId) {
+      await headlinesStore.loadHeadlines(feedId, false);
+    } else if (feedsStore.currentIsCat || (feedsStore.currentFeedId ?? 0) < 0) {
+      // The view on screen can contain this feed's articles (All articles,
+      // Fresh, a category), so refresh it rather than leaving rows unread.
+      await refreshCurrentFeed({ background: true });
+    }
   }
 };
 
@@ -1106,6 +1134,9 @@ const handleFeedSelect = async (feedId: number | string, isCat: boolean) => {
   activeSavedSearchId.value = null;
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
+  // Drop the checks from the previous feed before the new list starts loading;
+  // a poll refresh finishing first must not leave them applying to new rows.
+  headlinesStore.clearHeadlineSelection();
   feedsStore.selectFeed(feedId, isCat);
   syncFeedHash(feedId, isCat);
   runPluginHook(HOOKS.FEED_SET_ACTIVE, [feedId, isCat]);
@@ -2134,7 +2165,11 @@ useKeyboard({
 
 // Card-view plugins read the loaded rows through Headlines.headlines.
 watch(
-  () => [headlinesStore.headlines, headlinesStore.headlines.length] as const,
+  () => [
+    headlinesStore.headlines,
+    headlinesStore.headlines.length,
+    headlinesStore.contentRevision,
+  ] as const,
   (rows) => {
     syncLegacyHeadlines(
       rows[0].map((row) => ({

@@ -2286,10 +2286,16 @@ test('a row without an rv field is a protocol error, not a skipped plugin', asyn
 
 test('getHeadlines carries the HOOK_HEADLINES_BEFORE markup', async () => {
   installGlobals();
+  // Feeds::view builds its reply as {headlines, headlines-info, runtime-info}
+  // and sets headlines_before on the headlines object, so the markup arrives
+  // nested — not at the top level.
   const payload = {
-    headlines: { first_id: 1, content: [] },
+    headlines: {
+      first_id: 1,
+      content: [],
+      headlines_before: '<div class="plugin-banner">Note</div>',
+    },
     'headlines-info': { count: 0 },
-    headlines_before: '<div class="plugin-banner">Note</div>',
   };
   stubFetch([{ text: JSON.stringify(payload) }]);
   const backend = new LegacyBackend();
