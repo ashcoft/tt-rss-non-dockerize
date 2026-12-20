@@ -502,6 +502,8 @@ export interface HeadlinesPage {
   firstIdChanged: boolean;
   /** Plugin entries for the headlines Select menu. */
   pluginMenuItems: AdaptedPluginSelectItem[];
+  /** Plugin markup rendered above the list (HOOK_HEADLINES_BEFORE). */
+  headlinesBefore: string;
   /** True when the list mixes several feeds (a virtual feed). */
   isVfeed: boolean;
   /** Feeds whose last update failed; the empty-state notice links to them. */
@@ -709,12 +711,13 @@ export async function getHeadlines(
   const feedSiteUrl = asString(toolbar.site_url);
   const firstIdChanged = headlines.first_id_changed === true;
   const pluginMenuItems = adaptPluginSelectMenu(asString(toolbar.plugin_menu_items));
+  const headlinesBefore = asString(body.headlines_before);
   const isVfeed = asBoolean(headlines.is_vfeed);
   const feedsWithErrors = asNumber(headlines.feeds_with_errors);
 
   if (typeof content === 'string') {
     // A string body is the legacy empty/error marker.
-    return { headlines: [], count, first_id: firstId, message: stripTags(content), feedError, feedSiteUrl, firstIdChanged, pluginMenuItems, isVfeed, feedsWithErrors };
+    return { headlines: [], count, first_id: firstId, message: stripTags(content), feedError, feedSiteUrl, firstIdChanged, pluginMenuItems, headlinesBefore, isVfeed, feedsWithErrors };
   }
 
   const rows = expectArray(content, 'Feeds/view.headlines.content');
@@ -727,6 +730,7 @@ export async function getHeadlines(
     feedSiteUrl,
     firstIdChanged,
     pluginMenuItems,
+    headlinesBefore,
     isVfeed,
     feedsWithErrors,
   };
@@ -1277,6 +1281,8 @@ export interface FeedDetails {
   include_in_digest: boolean;
   always_display_enclosures: boolean;
   mark_unread_on_update: boolean;
+  /** Value of HOOK_PREFS_EDIT_FEED: extra fields a plugin adds to this dialog. */
+  pluginMarkup: string;
 }
 
 /** `Pref_Feeds/editfeed` returns `{feed: {...}, cats: {...}, intervals: {...}}`. */
@@ -1303,6 +1309,7 @@ export async function getFeedDetails(backend: LegacyBackend, feedId: number): Pr
     include_in_digest: asBoolean(feed.include_in_digest),
     always_display_enclosures: asBoolean(feed.always_display_enclosures),
     mark_unread_on_update: asBoolean(feed.mark_unread_on_update),
+    pluginMarkup: asString(body.plugin_data),
   };
 }
 
@@ -1316,7 +1323,8 @@ export async function getFeedDetails(backend: LegacyBackend, feedId: number): Pr
 export async function saveFeed(
   backend: LegacyBackend,
   feedId: number,
-  changes: Partial<Omit<FeedDetails, 'id'>>
+  changes: Partial<Omit<FeedDetails, 'id'>>,
+  pluginFields: Record<string, string> = {}
 ): Promise<void> {
   const current = await getFeedDetails(backend, feedId);
   const merged: FeedDetails = { ...current, ...changes, id: feedId };
@@ -1325,6 +1333,8 @@ export async function saveFeed(
   // for the literal string "on" and 0 for everything else. Sending 1/0 (or
   // true/false) would silently disable every flag, so the checked value is "on".
   await backend.call('Pref_Feeds', 'editSave', {
+    // HOOK_PREFS_EDIT_FEED fields first, so a plugin cannot shadow a core one.
+    ...pluginFields,
     id: merged.id,
     title: merged.title,
     feed_url: merged.feed_url,
@@ -1719,8 +1729,6 @@ export interface PluginSurfaces {
   actionItems: string;
   /** HTML for HOOK_HEADLINE_TOOLBAR_BUTTON (per-feed headline toolbar). */
   headlineToolbar: string;
-  /** `<option>` markup for HOOK_HEADLINE_TOOLBAR_SELECT_MENU_ITEM2. */
-  headlineMenuItems: string;
   /** Extra sort options from HOOK_HEADLINES_CUSTOM_SORT_MAP. */
   customSortMap: Record<string, string>;
 }
@@ -1757,7 +1765,6 @@ export async function getPluginButtons(
     feedTree: asString(body.feed_tree),
     actionItems: asString(body.action_items),
     headlineToolbar: asString(body.headline_toolbar),
-    headlineMenuItems: asString(body.headline_menu_items),
     customSortMap,
   };
 }

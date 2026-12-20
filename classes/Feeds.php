@@ -194,12 +194,7 @@ class Feeds extends Handler_Protected {
 
 		$reply['content'] = [];
 
-		if ($offset == 0)
-			PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_HEADLINES_BEFORE,
-					function ($result) use (&$reply) {
-						$reply['content'] .= $result;
-					},
-					$feed, $cat_view, $qfh_ret);
+		$reply['headlines_before'] = self::headlines_before((int)$feed, (bool)$cat_view, $qfh_ret, $offset === 0);
 
 		$headlines_count = 0;
 
@@ -470,6 +465,28 @@ class Feeds extends Handler_Protected {
 		$sth->execute([$_SESSION['uid']]);
 
 		print json_encode(["message" => "UPDATE_COUNTERS"]);
+	}
+
+	/**
+	 * Markup plugins render above the headline list (HOOK_HEADLINES_BEFORE).
+	 * Only the first page carries it, so paging does not repeat the block.
+	 *
+	 * @param mixed $qfh_ret query result handle passed through to the hook
+	 */
+	public static function headlines_before(int $feed, bool $cat_view, mixed $qfh_ret, bool $first_page): string {
+		if (!$first_page) {
+			return '';
+		}
+
+		$html = '';
+
+		PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_HEADLINES_BEFORE,
+				function ($result) use (&$html) {
+					$html .= $result;
+				},
+				$feed, $cat_view, $qfh_ret);
+
+		return $html;
 	}
 
 	function view(): void {

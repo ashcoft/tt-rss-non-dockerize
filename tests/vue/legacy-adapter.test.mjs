@@ -774,6 +774,7 @@ test('getFeedDetails maps the editfeed payload', async () => {
     include_in_digest: false,
     always_display_enclosures: false,
     mark_unread_on_update: false,
+    pluginMarkup: '',
   });
 });
 
@@ -1573,7 +1574,6 @@ test('getPluginButtons maps the toolbar HTML fragments', async () => {
     feed_tree: '<div class="plugin-tree">Tree</div>',
     action_items: '<button onclick="Plugins.Foo.baz()">Baz</button>',
     headline_toolbar: '<button onclick="Plugins.Foo.qux()">Qux</button>',
-    headline_menu_items: "<option value='foo_action'>Foo action</option><option></option>",
     custom_sort_map: { relevance: 'Relevance' },
   };
   const calls = stubFetch([{ text: JSON.stringify(payload) }]);
@@ -1590,7 +1590,6 @@ test('getPluginButtons maps the toolbar HTML fragments', async () => {
     feedTree: payload.feed_tree,
     actionItems: payload.action_items,
     headlineToolbar: payload.headline_toolbar,
-    headlineMenuItems: payload.headline_menu_items,
     customSortMap: payload.custom_sort_map,
   });
 });
@@ -2283,4 +2282,67 @@ test('a row without an rv field is a protocol error, not a skipped plugin', asyn
   const backend = new LegacyBackend();
 
   await assert.rejects(() => endpoints.checkForPluginUpdates(backend), LegacyProtocolError);
+});
+
+test('getHeadlines carries the HOOK_HEADLINES_BEFORE markup', async () => {
+  installGlobals();
+  const payload = {
+    headlines: { first_id: 1, content: [] },
+    'headlines-info': { count: 0 },
+    headlines_before: '<div class="plugin-banner">Note</div>',
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, 7);
+
+  assert.equal(page.headlinesBefore, '<div class="plugin-banner">Note</div>');
+});
+
+test('getFeedDetails carries the HOOK_PREFS_EDIT_FEED markup', async () => {
+  installGlobals();
+  const payload = {
+    feed: { id: 3, title: 'Feed', feed_url: 'u', site_url: 's', cat_id: null },
+    cats: { enabled: false, select: '' },
+    intervals: { update: {}, purge: {} },
+    plugin_data: '<input name="plugin_setting" value="x">',
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const details = await endpoints.getFeedDetails(backend, 3);
+
+  assert.match(details.pluginMarkup, /plugin_setting/);
+});
+
+test('saveFeed posts the plugin fields and cannot be shadowed by them', async () => {
+  installGlobals();
+  const details = {
+    feed: {
+      id: 3,
+      title: 'Feed',
+      feed_url: 'u',
+      site_url: 's',
+      cat_id: null,
+      update_interval: 0,
+      purge_interval: 0,
+    },
+    cats: { enabled: false, select: '' },
+    intervals: { update: {}, purge: {} },
+    plugin_data: '',
+  };
+  const calls = stubFetch([
+    { text: JSON.stringify(details) },
+    { text: JSON.stringify({ status: 0 }) },
+  ]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  await endpoints.saveFeed(backend, 3, {}, { plugin_setting: 'abc', title: 'shadowed' });
+
+  const body = decodeURIComponent(calls[1].body);
+  assert.match(body, /plugin_setting=abc/, 'plugin field reaches Pref_Feeds/editSave');
+  assert.match(body, /title=Feed/, 'core fields win over a plugin field of the same name');
 });

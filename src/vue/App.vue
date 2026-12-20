@@ -189,6 +189,7 @@
             :first-id-changed="headlinesStore.firstIdChanged"
             :icons-url="feedsStore.iconsUrl"
             :is-vfeed="headlinesStore.isVfeed"
+            :headlines-before="headlinesStore.headlinesBefore"
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
