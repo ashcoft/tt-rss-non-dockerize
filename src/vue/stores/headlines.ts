@@ -158,19 +158,25 @@ function headlineIdOrder(rows: Headline[]): string {
  * still applying edits made elsewhere — a star, a read flag, an edited title.
  * A pure id comparison would drop those, which is why this merges instead.
  */
-function mergeHeadlineFields(current: Headline[], incoming: Headline[]): void {
+function mergeHeadlineFields(
+  current: Headline[],
+  incoming: Headline[],
+  refreshBodies: boolean,
+  keepBody: (id: number) => boolean
+): void {
   const byId = new Map(incoming.map(row => [row.id, row] as const));
   for (const row of current) {
     const fresh = byId.get(row.id);
     if (!fresh) continue;
-    // The body and the preview are deliberately left alone: they are what
-    // the template renders (the preview feeds the card view), so
-    // replacing it would drop the card-view markup and the extracted full text
-    // the reader plugin put there, and would re-render every article body on
-    // every poll. Metadata (read/star flags, title, counters) still updates.
     const fields: Partial<Headline> = { ...fresh };
-    delete fields.content;
-    delete fields.excerpt;
+    // The body and the preview are what `v-html` renders, so replacing them
+    // re-renders the row and drops the card-view markup. They are only taken
+    // from the server on an explicit refresh, and never while the reader is
+    // showing extracted full text for that article.
+    if (!refreshBodies || keepBody(row.id)) {
+      delete fields.content;
+      delete fields.excerpt;
+    }
     Object.assign(row, fields);
   }
 }
@@ -179,21 +185,29 @@ function mergeHeadlineFields(current: Headline[], incoming: Headline[]): void {
  * Merge a background page into the list that is on screen.
  *
  * A background refresh only re-reads the first page, so the comparison covers
- * exactly that many rows: a list paged past 30 rows can still be "unchanged".
- * Rows loaded by pagination are kept behind the page in their original order.
- * Rows of the old first page that the server no longer returns are dropped, so
- * an article read or deleted elsewhere does not linger.
+ * exactly that many rows: a list paged past 30 rows can still be "unchanged",
+ * and an unchanged page keeps its rows (and their DOM) as they are. When page
+ * one itself moved, the old tail cannot be trusted — a row may have shifted
+ * onto page two — so the new page replaces the list and paging resumes from it.
  */
-function applyBackgroundPage(current: Headline[], incoming: Headline[]): Headline[] {
+function applyBackgroundPage(
+  current: Headline[],
+  incoming: Headline[],
+  refreshBodies: boolean,
+  keepBody: (id: number) => boolean
+): Headline[] {
+  // An empty page means nothing matches the view any more.
+  if (incoming.length === 0) return [];
+
   const head = current.slice(0, incoming.length);
   if (current.length >= incoming.length && headlineIdOrder(head) === headlineIdOrder(incoming)) {
-    mergeHeadlineFields(head, incoming);
+    mergeHeadlineFields(head, incoming, refreshBodies, keepBody);
     return current;
   }
 
-  const incomingIds = new Set(incoming.map(row => row.id));
-  const paginated = current.slice(PAGE_SIZE).filter(row => !incomingIds.has(row.id));
-  return [...incoming, ...paginated];
+  // Page one moved, so start from it. Keeping the old tail would leave a gap
+  // where a row shifted onto page two, and would keep rows the view dropped.
+  return incoming;
 }
 
 /** Drop ids that are no longer in the list. */
@@ -212,6 +226,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const refreshing = computed(() => pendingBackground.value > 0);
   /** Bumped after an explicit pull-to-refresh, so the list can reset its own state. */
   const refreshToken = ref(0);
+  /** Bumped when a refresh replaced article bodies, so render hooks run again. */
+  const contentRevision = ref(0);
   const loadingMore = ref(false);
   const error = ref<string | null>(null);
   /** Empty-state text from Feeds/view (not an error, e.g. "No articles found"). */
@@ -356,17 +372,26 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * background load keeps the rendered rows, merging the page into them and
    * keeping the cursor and the selection where the user left them.
    */
-  function applyHeadlinesPage(page: HeadlinesPage, background: boolean): void {
+  function applyHeadlinesPage(page: HeadlinesPage, background: boolean, refreshBodies: boolean): void {
     const incoming = page.headlines;
     const previousCursor = cursorId.value;
 
     if (background) {
-      headlines.value = applyBackgroundPage(headlines.value, incoming);
-      cursorId.value = headlines.value.some(row => row.id === previousCursor)
+      headlines.value = applyBackgroundPage(
+        headlines.value,
+        incoming,
+        refreshBodies,
+        id => fullTextOriginal.has(id)
+      );
+      // A collapsed reader (null cursor) stays collapsed, and a cursor on a row
+      // that survived stays put; only a cursor pointing at a gone row moves.
+      cursorId.value = previousCursor === null || headlines.value.some(row => row.id === previousCursor)
         ? previousCursor
         : (incoming[0]?.id ?? null);
       selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
       skip.value = headlines.value.length;
+      // Bodies may have been replaced, so the rows need their render hooks again.
+      if (refreshBodies) contentRevision.value += 1;
     } else {
       headlines.value = incoming;
       fullTextOriginal.clear();
@@ -387,19 +412,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     firstIdChanged.value = page.firstIdChanged;
   }
 
-  /**
-   * Load the first page of a feed.
-   *
-   * `background` marks a refresh the user did not ask for (the polling timer,
-   * pull-to-refresh). It never touches `loading`, so the rendered rows stay on
-   * screen, and it merges the page into the existing row objects instead of
-   * replacing the array — Vue then patches only what actually changed and the
-   * plugin card and image markup survives.
-   *
-   * A background load also does not take a new sequence number: it must not
-   * discard a foreground load the user just triggered, and it is itself dropped
-   * if a newer load starts while it is in flight.
-   */
   /** Reset the view state for a foreground load, or mark a background one running. */
   function beginLoad(background: boolean, feedId: number | string): void {
     error.value = null;
@@ -471,6 +483,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         forceUpdate,
       });
 
+      // An explicit pull always signals completion, even when a newer poll
+      // won the race for the list, so the gesture can stop its spinner.
+      if (background && forceUpdate && response.status === 0) refreshToken.value += 1;
+
       if (!isCurrentLoad(background, sequence, backgroundOrder, feedId)) return;
 
       if (response.status !== 0) {
@@ -478,10 +494,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         return;
       }
 
-      applyHeadlinesPage(response.content, background);
-
-      // An explicit pull-to-refresh may bring back rows the user swiped away.
-      if (background && forceUpdate) refreshToken.value += 1;
+      applyHeadlinesPage(response.content, background, forceUpdate);
     } catch (err) {
       if (sequence !== loadSequence) return;
       error.value = err instanceof Error ? err.message : 'Unknown error';
@@ -1012,6 +1025,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     loading,
     refreshing,
     refreshToken,
+    contentRevision,
     loadingMore,
     error,
     notice,

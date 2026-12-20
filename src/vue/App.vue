@@ -192,6 +192,7 @@
             :headlines-before="headlinesStore.headlinesBefore"
             :refreshing="headlinesStore.refreshing"
             :refresh-token="headlinesStore.refreshToken"
+            :content-revision="headlinesStore.contentRevision"
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
@@ -1079,7 +1080,11 @@ const markFeedRead = async (feedId: number) => {
       ok ? 'Feed marked as read' : feedsStore.error ?? 'Failed to mark feed as read',
       ok ? 'success' : 'error'
     );
-    if (ok) await headlinesStore.loadHeadlines(feedId, false);
+    // Only the view on screen needs reloading; loading another feed here would
+    // take the list away from the feed the user is reading.
+    if (ok && feedsStore.currentFeedId === feedId) {
+      await headlinesStore.loadHeadlines(feedId, false);
+    }
   }
 };
 

@@ -107,18 +107,20 @@ test('a background refresh applies fields changed in another client', async () =
   assert.equal(row.content, 'body 10');
 });
 
-test('a background refresh keeps rows loaded beyond the first page', async () => {
+test('a background refresh restarts from page one when the page moves', async () => {
   const ids = range(100, 32);
   const store = storeWith(ids);
 
-  // One new article arrives, so the page shifts and 129 falls off it.
+  // One new article arrives, so page one shifts and 129 falls onto page two.
+  // The old tail cannot be trusted: 129 is not in it, so keeping it would leave
+  // a gap that paging never fetches.
   api.getHeadlines = async () => page([99, ...range(100, 29)]);
   await store.loadHeadlines(FEED, false, false, { background: true });
 
   const after = store.headlines.value.map(row => row.id);
   assert.equal(after[0], 99);
-  assert.deepEqual(after.slice(-2), [130, 131]);
-  assert.ok(!after.includes(129), 'the row the server dropped should be gone');
+  assert.equal(after.length, 30);
+  assert.ok(!after.includes(129), 'paging restarts from the new page one');
 });
 
 test('a background refresh keeps the cursor when its row survives', async () => {
@@ -199,11 +201,48 @@ test('a background refresh keeps the selection of the rows it retains', async ()
   const store = storeWith(ids);
   store.selectedHeadlineIds.value = new Set([100, 130]);
 
-  // A new article arrives; 129 falls off page one, the paginated rows stay.
   api.getHeadlines = async () => page([99, ...range(100, 29)]);
   await store.loadHeadlines(FEED, false, false, { background: true });
 
-  assert.deepEqual([...store.selectedHeadlineIds.value].sort((a, b) => a - b), [100, 130]);
+  // 100 is still on the page, 130 is not.
+  assert.deepEqual([...store.selectedHeadlineIds.value], [100]);
+});
+
+test('a background refresh that returns an empty page clears the list', async () => {
+  const store = storeWith([10, 20]);
+
+  api.getHeadlines = async () => page([]);
+  await store.loadHeadlines(FEED, false, false, { background: true });
+
+  assert.deepEqual(store.headlines.value, []);
+});
+
+test('a background refresh leaves a collapsed reader collapsed', async () => {
+  const store = storeWith([10, 20]);
+  store.setCursor(null);
+
+  api.getHeadlines = async () => page([10, 20]);
+  await store.loadHeadlines(FEED, false, false, { background: true });
+
+  assert.equal(store.cursorId.value, null);
+});
+
+test('only an explicit refresh replaces article bodies', async () => {
+  const store = storeWith([10]);
+  const row = store.headlines.value[0];
+
+  const updated = headline(10);
+  updated.content = 'server body';
+  updated.excerpt = 'server preview';
+  api.getHeadlines = async () => page([updated]);
+
+  await store.loadHeadlines(FEED, false, false, { background: true });
+  assert.equal(row.content, 'body 10', 'a poll must not re-render the body');
+  assert.equal(row.excerpt, undefined);
+
+  await store.loadHeadlines(FEED, false, true, { background: true });
+  assert.equal(row.content, 'server body');
+  assert.equal(row.excerpt, 'server preview');
 });
 
 test('a foreground load still clears the selection', async () => {

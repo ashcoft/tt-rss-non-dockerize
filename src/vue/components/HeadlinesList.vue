@@ -705,6 +705,8 @@ const props = defineProps<{
   refreshing?: boolean;
   /** Bumped after an explicit pull-to-refresh. */
   refreshToken?: number;
+  /** Bumped when a refresh replaced article bodies. */
+  contentRevision?: number;
 }>();
 
 const emit = defineEmits<{
@@ -803,7 +805,14 @@ const dedupeRenderedImages = (row: HTMLElement): void => {
 };
 
 watch(
-  () => [props.headlines, props.combined, props.cdmExpanded, props.activeId, props.headlines.length] as const,
+  () => [
+    props.headlines,
+    props.combined,
+    props.cdmExpanded,
+    props.activeId,
+    props.headlines.length,
+    props.contentRevision,
+  ] as const,
   () => {
     void dispatchRenderHooks();
   },
