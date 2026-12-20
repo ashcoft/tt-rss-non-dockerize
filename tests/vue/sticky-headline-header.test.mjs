@@ -9,67 +9,10 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { parse, compileStyle } from 'vue/compiler-sfc';
+import { compileScopedCss, componentPath, ruleBody, withoutMediaQueries } from './helpers/sfc-style.mjs';
 
-const filename = fileURLToPath(new URL('../../src/vue/components/HeadlinesList.vue', import.meta.url));
-const SOURCE = readFileSync(filename, 'utf8');
-
-function compiledScopedCss() {
-  const { descriptor, errors } = parse(SOURCE, { filename });
-  assert.deepEqual(errors, []);
-
-  const scoped = descriptor.styles.filter((style) => style.scoped);
-  assert.equal(scoped.length, 1, 'HeadlinesList.vue should own one scoped style block');
-
-  const { code, errors: styleErrors } = compileStyle({
-    source: scoped[0].content,
-    filename,
-    id: 'data-v-test',
-    scoped: true,
-  });
-  assert.deepEqual(styleErrors, []);
-
-  return code;
-}
-
-function ruleBody(css, selector) {
-  // Plain string scan: no RegExp is built from a variable here, so nothing can
-  // be flagged as a dynamic pattern.
-  const start = css.indexOf(selector);
-  if (start === -1) return null;
-  const open = css.indexOf('{', start);
-  const close = css.indexOf('}', open);
-  if (open === -1 || close === -1) return null;
-  return css.slice(open + 1, close);
-}
-
-function withoutMediaQueries(css) {
-  // Drop balanced `@media { ... }` blocks so a rule can be checked as one that
-  // applies at every width.
-  let out = '';
-  let i = 0;
-  while (i < css.length) {
-    if (!css.startsWith('@media', i)) {
-      out += css[i];
-      i += 1;
-      continue;
-    }
-    let depth = 0;
-    let j = css.indexOf('{', i);
-    for (; j < css.length; j += 1) {
-      if (css[j] === '{') depth += 1;
-      else if (css[j] === '}') {
-        depth -= 1;
-        if (depth === 0) break;
-      }
-    }
-    i = j + 1;
-  }
-  return out;
-}
+const compiledScopedCss = () => compileScopedCss(componentPath('HeadlinesList.vue'));
 
 function mediaBlock(css, query) {
   // Body of the first `query { ... }` block, or null when the query is absent.
