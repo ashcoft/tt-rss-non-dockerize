@@ -14,23 +14,42 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStoreLoader } from './helpers/store-loader.mjs';
 
-const loadTsModule = createStoreLoader();
+// Pinia keeps one instance per store id; the shared stub creates a new one per
+// call, which would hide the selected feed from the store under test.
+const instances = new Map();
+const piniaStub = {
+  defineStore: (id, setup) => () => {
+    if (!instances.has(id)) instances.set(id, setup());
+    return instances.get(id);
+  },
+};
+
+const loadTsModule = createStoreLoader({ stubs: { pinia: piniaStub } });
 // One shared module cache: the store must see the same `api` instance the test
 // replaces, otherwise the stub never reaches the code under test.
 const moduleCache = new Map();
 const { useHeadlinesStore } = loadTsModule('stores/headlines.ts', moduleCache);
+const { useFeedsStore } = loadTsModule('stores/feeds.ts', moduleCache);
 const { api } = loadTsModule('api/client.ts', moduleCache);
 const { getHeadlines } = loadTsModule('api/legacyEndpoints.ts', moduleCache);
 
-function headline(id) {
-  return { id, title: `Article ${id}`, is_read: false, feed_id: 1 };
+const FEED = -3;
+
+/** Select the feed the store under test refreshes, as the app would. */
+function selectFeed() {
+  useFeedsStore().selectFeed(FEED, false);
 }
 
-function page(ids) {
+function headline(id) {
+  return { id, title: `Article ${id}`, is_read: false, feed_id: 1, content: `body ${id}` };
+}
+
+function page(rows) {
+  const ids = rows.map(row => (typeof row === 'number' ? row : row.id));
   return {
     status: 0,
     content: {
-      headlines: ids.map(headline),
+      headlines: rows.map(row => (typeof row === 'number' ? headline(row) : row)),
       count: ids.length,
       first_id: ids[0] ?? 0,
       message: null,
@@ -45,130 +64,175 @@ function page(ids) {
   };
 }
 
-test('a background refresh that returns the same page keeps the rendered rows', async () => {
+/** Build a store on a selected feed with the given rows already rendered. */
+function storeWith(ids) {
+  selectFeed();
   const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20), headline(30)];
+  store.headlines.value = ids.map(headline);
+  return store;
+}
+
+const range = (start, count) => Array.from({ length: count }, (_, index) => start + index);
+
+test('a background refresh that returns the same page keeps the rendered rows', async () => {
+  const ids = range(100, 32);
+  const store = storeWith(ids);
   const rendered = store.headlines.value;
 
-  api.getHeadlines = async () => page([10, 20, 30]);
-  await store.loadHeadlines(-3, false, false, { background: true });
+  api.getHeadlines = async () => page(ids.slice(0, 30));
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
-  // Same array instance: Vue sees no change and does not re-render the rows.
+  // Same array instance: Vue sees no change and does not re-render the rows,
+  // and the page loaded past row 30 is still there.
   assert.equal(store.headlines.value, rendered);
+  assert.equal(store.headlines.value.length, 32);
 });
 
 test('a background refresh applies fields changed in another client', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20)];
+  const store = storeWith([10, 20]);
   const row = store.headlines.value[0];
 
-  const updated = page([10, 20]);
-  updated.content.headlines[0].is_marked = true;
-  updated.content.headlines[0].title = 'Edited elsewhere';
-  api.getHeadlines = async () => updated;
+  const updated = headline(10);
+  updated.is_marked = true;
+  updated.title = 'Edited elsewhere';
+  updated.content = 'server body';
+  api.getHeadlines = async () => page([updated, headline(20)]);
 
-  await store.loadHeadlines(-3, false, false, { background: true });
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
-  // Merged into the row that is on screen, not into a replacement object.
   assert.equal(store.headlines.value[0], row);
   assert.equal(row.is_marked, true);
   assert.equal(row.title, 'Edited elsewhere');
+  // The body is left alone: it is what the card view and full text render into.
+  assert.equal(row.content, 'body 10');
+});
+
+test('a background refresh keeps rows loaded beyond the first page', async () => {
+  const ids = range(100, 32);
+  const store = storeWith(ids);
+
+  // One new article arrives, so the page shifts and 129 falls off it.
+  api.getHeadlines = async () => page([99, ...range(100, 29)]);
+  await store.loadHeadlines(FEED, false, false, { background: true });
+
+  const after = store.headlines.value.map(row => row.id);
+  assert.equal(after[0], 99);
+  assert.deepEqual(after.slice(-2), [130, 131]);
+  assert.ok(!after.includes(129), 'the row the server dropped should be gone');
 });
 
 test('a background refresh keeps the cursor when its row survives', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20)];
+  const store = storeWith([10, 20]);
   store.setCursor(20);
 
   api.getHeadlines = async () => page([5, 10, 20]);
-  await store.loadHeadlines(-3, false, false, { background: true });
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
   assert.equal(store.cursorId.value, 20);
 });
 
-test('a background refresh keeps rows loaded beyond the first page', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20), headline(30), headline(40)];
-
-  api.getHeadlines = async () => page([5, 10]);
-  await store.loadHeadlines(-3, false, false, { background: true });
-
-  // Page one is replaced, the rows it no longer carries stay in order behind it.
-  assert.deepEqual(store.headlines.value.map(row => row.id), [5, 10, 20, 30, 40]);
-});
-
-test('an explicit pull-to-refresh bumps the refresh token', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10)];
-
-  api.getHeadlines = async () => page([10]);
-  const before = store.refreshToken.value;
-  await store.loadHeadlines(-3, false, true, { background: true });
-
-  assert.equal(store.refreshToken.value, before + 1);
-});
-
 test('a background refresh never blanks the list', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10)];
+  const store = storeWith([10]);
 
   let loadingDuringRequest = null;
   api.getHeadlines = async () => {
     loadingDuringRequest = store.loading.value;
     return page([10]);
   };
-  await store.loadHeadlines(-3, false, false, { background: true });
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
   assert.equal(loadingDuringRequest, false);
   assert.equal(store.loading.value, false);
 });
 
+test('overlapping background refreshes keep refreshing until both finish', async () => {
+  const store = storeWith([10]);
+  const resolvers = [];
+  api.getHeadlines = () => new Promise((resolve) => resolvers.push(resolve));
+
+  const first = store.loadHeadlines(FEED, false, false, { background: true });
+  const second = store.loadHeadlines(FEED, false, false, { background: true });
+  assert.equal(store.refreshing.value, true);
+
+  resolvers[0](page([10]));
+  await first;
+  assert.equal(store.refreshing.value, true);
+
+  resolvers[1](page([10]));
+  await second;
+  assert.equal(store.refreshing.value, false);
+});
+
+test('a background refresh for a feed the user left is ignored', async () => {
+  const store = storeWith([10]);
+  let resolveBackground;
+  api.getHeadlines = () => new Promise((done) => { resolveBackground = done; });
+
+  const pending = store.loadHeadlines(FEED, false, false, { background: true });
+
+  // The user switches feed while the poll is still in flight.
+  api.getHeadlines = async () => page([7]);
+  await store.loadHeadlines(-4);
+
+  resolveBackground(page([99, 98]));
+  await pending;
+
+  assert.deepEqual(store.headlines.value.map(row => row.id), [7]);
+});
+
 test('a foreground load still shows the loading state', async () => {
-  const store = useHeadlinesStore();
+  const store = storeWith([]);
 
   let loadingDuringRequest = null;
   api.getHeadlines = async () => {
     loadingDuringRequest = store.loading.value;
     return page([10, 20]);
   };
-  await store.loadHeadlines(-3);
+  await store.loadHeadlines(FEED);
 
   assert.equal(loadingDuringRequest, true);
   assert.equal(store.loading.value, false);
 });
 
-test('a background refresh that adds rows keeps the list and the selection', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20)];
-  store.selectedHeadlineIds.value = new Set([10, 20]);
+test('a background refresh keeps the selection of the rows it retains', async () => {
+  const ids = range(100, 32);
+  const store = storeWith(ids);
+  store.selectedHeadlineIds.value = new Set([100, 130]);
 
-  api.getHeadlines = async () => page([5, 10]);
-  await store.loadHeadlines(-3, false, false, { background: true });
+  // A new article arrives; 129 falls off page one, the paginated rows stay.
+  api.getHeadlines = async () => page([99, ...range(100, 29)]);
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
-  // The new row leads, the rows that fell off page one stay behind it.
-  assert.deepEqual(store.headlines.value.map(row => row.id), [5, 10, 20]);
-  assert.deepEqual([...store.selectedHeadlineIds.value].sort((a, b) => a - b), [10, 20]);
+  assert.deepEqual([...store.selectedHeadlineIds.value].sort((a, b) => a - b), [100, 130]);
 });
 
 test('a foreground load still clears the selection', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10)];
+  const store = storeWith([10]);
   store.selectedHeadlineIds.value = new Set([10]);
 
   api.getHeadlines = async () => page([10]);
-  await store.loadHeadlines(-3);
+  await store.loadHeadlines(FEED);
 
   assert.deepEqual([...store.selectedHeadlineIds.value], []);
 });
 
 test('a background refresh that changes the page order replaces the list', async () => {
-  const store = useHeadlinesStore();
-  store.headlines.value = [headline(10), headline(20)];
+  const store = storeWith([10, 20]);
 
   api.getHeadlines = async () => page([20, 10]);
-  await store.loadHeadlines(-3, false, false, { background: true });
+  await store.loadHeadlines(FEED, false, false, { background: true });
 
   assert.deepEqual(store.headlines.value.map(row => row.id), [20, 10]);
+});
+
+test('an explicit pull-to-refresh bumps the refresh token', async () => {
+  const store = storeWith([10]);
+
+  api.getHeadlines = async () => page([10]);
+  const before = store.refreshToken.value;
+  await store.loadHeadlines(FEED, false, true, { background: true });
+
+  assert.equal(store.refreshToken.value, before + 1);
 });
 
 test('Feeds/view plugin markup is read from the headlines object', async () => {
@@ -187,7 +251,7 @@ test('Feeds/view plugin markup is read from the headlines object', async () => {
     }),
   };
 
-  const result = await getHeadlines(backend, -3);
+  const result = await getHeadlines(backend, FEED);
 
   assert.equal(result.headlinesBefore, '<p>plugin markup</p>');
 });

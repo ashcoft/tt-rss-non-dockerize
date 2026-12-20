@@ -142,6 +142,9 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
   }
 }
 
+/** Feeds/view returns a fixed page of 30 rows and ignores `limit`. */
+const PAGE_SIZE = 30;
+
 /** Ids in order, as one string, so no per-index property access is needed. */
 function headlineIdOrder(rows: Headline[]): string {
   return rows.map(row => row.id).join(',');
@@ -159,25 +162,38 @@ function mergeHeadlineFields(current: Headline[], incoming: Headline[]): void {
   const byId = new Map(incoming.map(row => [row.id, row] as const));
   for (const row of current) {
     const fresh = byId.get(row.id);
-    if (fresh) Object.assign(row, fresh);
+    if (!fresh) continue;
+    // The body and the preview are deliberately left alone: they are what
+    // the template renders (the preview feeds the card view), so
+    // replacing it would drop the card-view markup and the extracted full text
+    // the reader plugin put there, and would re-render every article body on
+    // every poll. Metadata (read/star flags, title, counters) still updates.
+    const fields: Partial<Headline> = { ...fresh };
+    delete fields.content;
+    delete fields.excerpt;
+    Object.assign(row, fields);
   }
 }
 
 /**
  * Merge a background page into the list that is on screen.
  *
- * A background refresh only re-reads the first page, so the rows loaded after
- * it are kept behind the page in their original order. Replacing the array
- * would truncate a scrolled list back to one page and jump the cursor.
+ * A background refresh only re-reads the first page, so the comparison covers
+ * exactly that many rows: a list paged past 30 rows can still be "unchanged".
+ * Rows loaded by pagination are kept behind the page in their original order.
+ * Rows of the old first page that the server no longer returns are dropped, so
+ * an article read or deleted elsewhere does not linger.
  */
 function applyBackgroundPage(current: Headline[], incoming: Headline[]): Headline[] {
-  if (headlineIdOrder(current) === headlineIdOrder(incoming)) {
-    mergeHeadlineFields(current, incoming);
+  const head = current.slice(0, incoming.length);
+  if (current.length >= incoming.length && headlineIdOrder(head) === headlineIdOrder(incoming)) {
+    mergeHeadlineFields(head, incoming);
     return current;
   }
 
   const incomingIds = new Set(incoming.map(row => row.id));
-  return [...incoming, ...current.filter(row => !incomingIds.has(row.id))];
+  const paginated = current.slice(PAGE_SIZE).filter(row => !incomingIds.has(row.id));
+  return [...incoming, ...paginated];
 }
 
 /** Drop ids that are no longer in the list. */
@@ -191,8 +207,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const headlines = ref<Headline[]>([]);
   const selectedArticle = ref<Article | null>(null);
   const loading = ref(false);
-  /** True while a background refresh is in flight (the list stays visible). */
-  const refreshing = ref(false);
+  /** Number of background refreshes in flight; the list stays visible. */
+  const pendingBackground = ref(0);
+  const refreshing = computed(() => pendingBackground.value > 0);
   /** Bumped after an explicit pull-to-refresh, so the list can reset its own state. */
   const refreshToken = ref(0);
   const loadingMore = ref(false);
@@ -221,7 +238,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const searchLanguage = ref('english');
   const hasMore = ref(false);
   const skip = ref(0);
-  const pageSize = 30;
+  const pageSize = PAGE_SIZE;
   /** Id of the headline under the keyboard cursor, if any. */
   const cursorId = ref<number | null>(null);
   /** Ids checked via the per-row selection checkbox. */
@@ -327,6 +344,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   // Selecting feeds quickly can leave an older Feeds/view request in flight;
   // only the newest request may write the list.
   let loadSequence = 0;
+  // Ordering for background refreshes, which do not consume a loadSequence.
+  let backgroundSequence = 0;
+  // The feed the current view belongs to, set by every foreground load.
+  let activeFeedId: number | string | null = null;
 
   /**
    * Write a Feeds/view page into the store.
@@ -387,11 +408,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   ) {
     const background = options.background === true;
     const sequence = background ? loadSequence : ++loadSequence;
+    // Background loads do not take a foreground sequence number, so they need
+    // their own ordering: an older poll must not apply after a newer refresh.
+    const backgroundOrder = background ? ++backgroundSequence : 0;
 
     if (background) {
-      refreshing.value = true;
+      pendingBackground.value += 1;
       error.value = null;
     } else {
+      activeFeedId = feedId;
       loading.value = true;
       error.value = null;
       notice.value = null;
@@ -415,6 +440,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       });
 
       if (sequence !== loadSequence) return;
+      if (background && backgroundOrder !== backgroundSequence) return;
+      // The user moved on while this ran: its rows belong to another feed.
+      if (background && activeFeedId !== null && activeFeedId !== feedId) return;
 
       if (response.status !== 0) {
         error.value = response.error ?? 'Failed to load headlines';
@@ -430,8 +458,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       error.value = err instanceof Error ? err.message : 'Unknown error';
       console.error('Failed to load headlines:', err);
     } finally {
-      if (sequence === loadSequence) loading.value = false;
-      if (background) refreshing.value = false;
+      // Only the foreground request owns the loading state; a background load
+      // finishing must not hide the spinner of a feed the user is opening.
+      if (!background && sequence === loadSequence) loading.value = false;
+      if (background) pendingBackground.value = Math.max(0, pendingBackground.value - 1);
     }
   }
 
