@@ -108,19 +108,27 @@ test('a background refresh applies fields changed in another client', async () =
 });
 
 test('a background refresh restarts from page one when the page moves', async () => {
+  const store = storeWith([100, 101, 102]);
+
+  // One new article arrives at the top; the reader is still inside page one.
+  api.getHeadlines = async () => page([99, 100, 101]);
+  await store.loadHeadlines(FEED, false, false, { background: true });
+
+  assert.deepEqual(store.headlines.value.map(row => row.id), [99, 100, 101]);
+});
+
+test('a background refresh leaves a paged reader where they are', async () => {
   const ids = range(100, 32);
   const store = storeWith(ids);
+  store.setCursor(110);
 
-  // One new article arrives, so page one shifts and 129 falls onto page two.
-  // The old tail cannot be trusted: 129 is not in it, so keeping it would leave
-  // a gap that paging never fetches.
+  // A new article arrives while the reader is well past page one. Replacing the
+  // list would drop the cursor and the pages they scrolled through.
   api.getHeadlines = async () => page([99, ...range(100, 29)]);
   await store.loadHeadlines(FEED, false, false, { background: true });
 
-  const after = store.headlines.value.map(row => row.id);
-  assert.equal(after[0], 99);
-  assert.equal(after.length, 30);
-  assert.ok(!after.includes(129), 'paging restarts from the new page one');
+  assert.equal(store.headlines.value.length, 32);
+  assert.equal(store.cursorId.value, 110);
 });
 
 test('a background refresh keeps the cursor when its row survives', async () => {
@@ -197,14 +205,13 @@ test('a foreground load still shows the loading state', async () => {
 });
 
 test('a background refresh keeps the selection of the rows it retains', async () => {
-  const ids = range(100, 32);
-  const store = storeWith(ids);
-  store.selectedHeadlineIds.value = new Set([100, 130]);
+  const store = storeWith([100, 101, 102]);
+  store.selectedHeadlineIds.value = new Set([100, 102]);
 
-  api.getHeadlines = async () => page([99, ...range(100, 29)]);
+  api.getHeadlines = async () => page([99, 100, 101]);
   await store.loadHeadlines(FEED, false, false, { background: true });
 
-  // 100 is still on the page, 130 is not.
+  // 100 is still on the page, 102 is not.
   assert.deepEqual([...store.selectedHeadlineIds.value], [100]);
 });
 

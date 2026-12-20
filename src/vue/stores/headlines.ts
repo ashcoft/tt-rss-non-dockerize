@@ -163,11 +163,14 @@ function mergeHeadlineFields(
   incoming: Headline[],
   refreshBodies: boolean,
   keepBody: (id: number) => boolean
-): void {
+): boolean {
   const byId = new Map(incoming.map(row => [row.id, row] as const));
+  let bodiesChanged = false;
+
   for (const row of current) {
     const fresh = byId.get(row.id);
     if (!fresh) continue;
+
     const fields: Partial<Headline> = { ...fresh };
     // The body and the preview are what `v-html` renders, so replacing them
     // re-renders the row and drops the card-view markup. They are only taken
@@ -176,9 +179,14 @@ function mergeHeadlineFields(
     if (!refreshBodies || keepBody(row.id)) {
       delete fields.content;
       delete fields.excerpt;
+    } else if (row.content !== fresh.content || row.excerpt !== fresh.excerpt) {
+      bodiesChanged = true;
     }
+
     Object.assign(row, fields);
   }
+
+  return bodiesChanged;
 }
 
 /**
@@ -195,19 +203,23 @@ function applyBackgroundPage(
   incoming: Headline[],
   refreshBodies: boolean,
   keepBody: (id: number) => boolean
-): Headline[] {
+): { rows: Headline[]; bodiesChanged: boolean } {
   // An empty page means nothing matches the view any more.
-  if (incoming.length === 0) return [];
+  if (incoming.length === 0) return { rows: [], bodiesChanged: false };
 
   const head = current.slice(0, incoming.length);
   if (current.length >= incoming.length && headlineIdOrder(head) === headlineIdOrder(incoming)) {
-    mergeHeadlineFields(head, incoming, refreshBodies, keepBody);
-    return current;
+    const bodiesChanged = mergeHeadlineFields(head, incoming, refreshBodies, keepBody);
+    return { rows: current, bodiesChanged };
   }
+
+  // Page one moved. A reader who paged past it keeps their list: replacing it
+  // would drop their cursor and selection. The next foreground load catches up.
+  if (current.length > incoming.length) return { rows: current, bodiesChanged: false };
 
   // Page one moved, so start from it. Keeping the old tail would leave a gap
   // where a row shifted onto page two, and would keep rows the view dropped.
-  return incoming;
+  return { rows: incoming, bodiesChanged: false };
 }
 
 /** Drop ids that are no longer in the list. */
@@ -377,12 +389,18 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const previousCursor = cursorId.value;
 
     if (background) {
-      headlines.value = applyBackgroundPage(
+      const applied = applyBackgroundPage(
         headlines.value,
         incoming,
         refreshBodies,
         id => fullTextOriginal.has(id)
       );
+      headlines.value = applied.rows;
+      // A row that left the list must not keep its full-text override: the
+      // next load would restore a body that belongs to a different article.
+      for (const id of [...fullTextOriginal.keys()]) {
+        if (!headlines.value.some(row => row.id === id)) fullTextOriginal.delete(id);
+      }
       // A collapsed reader (null cursor) stays collapsed, and a cursor on a row
       // that survived stays put; only a cursor pointing at a gone row moves.
       cursorId.value = previousCursor === null || headlines.value.some(row => row.id === previousCursor)
@@ -390,8 +408,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         : (incoming[0]?.id ?? null);
       selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
       skip.value = headlines.value.length;
-      // Bodies may have been replaced, so the rows need their render hooks again.
-      if (refreshBodies) contentRevision.value += 1;
+      // Re-run the render hooks only when a body actually changed: they pause
+      // videos and rebuild cards, which should not touch untouched rows.
+      if (applied.bodiesChanged) contentRevision.value += 1;
     } else {
       headlines.value = incoming;
       fullTextOriginal.clear();
@@ -483,9 +502,11 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         forceUpdate,
       });
 
-      // An explicit pull always signals completion, even when a newer poll
-      // won the race for the list, so the gesture can stop its spinner.
-      if (background && forceUpdate && response.status === 0) refreshToken.value += 1;
+      // An explicit pull signals completion even when a newer poll won the race
+      // for the list, but only for the view it belongs to: a pull from the feed
+      // the user just left must not reset the new feed's swiped rows.
+      const sameView = activeFeedId === null || activeFeedId === feedId;
+      if (background && forceUpdate && response.status === 0 && sameView) refreshToken.value += 1;
 
       if (!isCurrentLoad(background, sequence, backgroundOrder, feedId)) return;
 

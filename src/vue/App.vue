@@ -1080,10 +1080,17 @@ const markFeedRead = async (feedId: number) => {
       ok ? 'Feed marked as read' : feedsStore.error ?? 'Failed to mark feed as read',
       ok ? 'success' : 'error'
     );
-    // Only the view on screen needs reloading; loading another feed here would
-    // take the list away from the feed the user is reading.
-    if (ok && feedsStore.currentFeedId === feedId) {
+    if (!ok) return;
+
+    // Feeds and categories are separate id spaces, so the category flag has to
+    // match too. Loading another feed here would take the list away from the
+    // feed the user is reading.
+    if (!feedsStore.currentIsCat && feedsStore.currentFeedId === feedId) {
       await headlinesStore.loadHeadlines(feedId, false);
+    } else if (feedsStore.currentIsCat || (feedsStore.currentFeedId ?? 0) < 0) {
+      // The view on screen can contain this feed's articles (All articles,
+      // Fresh, a category), so refresh it rather than leaving rows unread.
+      await refreshCurrentFeed({ background: true });
     }
   }
 };
@@ -2158,7 +2165,11 @@ useKeyboard({
 
 // Card-view plugins read the loaded rows through Headlines.headlines.
 watch(
-  () => [headlinesStore.headlines, headlinesStore.headlines.length] as const,
+  () => [
+    headlinesStore.headlines,
+    headlinesStore.headlines.length,
+    headlinesStore.contentRevision,
+  ] as const,
   (rows) => {
     syncLegacyHeadlines(
       rows[0].map((row) => ({
