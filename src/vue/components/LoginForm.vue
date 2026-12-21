@@ -225,10 +225,16 @@ const submitOtp = async () => {
 .login-title {
   display: flex;
   align-items: center;
-  /* The brand blue was chosen against white; the theme primary is readable on
-     every palette. */
-  color: rgb(var(--v-theme-primary));
+  /* on-surface, not primary: the shared primary (#3399cc) is only ~3.2:1 on the
+     white and sepia surfaces, below the 4.5:1 this 20px heading needs, and it
+     defeats the high-contrast palettes whose on-surface is pure black or white. */
+  color: rgb(var(--v-theme-on-surface));
   font-weight: 600;
+}
+
+/* Keep the brand accent on the icon, where contrast rules do not apply. */
+.login-title :deep(.v-icon) {
+  color: rgb(var(--v-theme-primary));
 }
 
 /* Vuetify dims the subtitle to 60% opacity, which is too faint on the darker
@@ -279,5 +285,18 @@ const submitOtp = async () => {
 .login-plugin-buttons :deep(button),
 .login-plugin-buttons :deep(input[type='submit']) {
   cursor: pointer;
+}
+
+/* Plugin login links (SSO providers) inherit the theme stylesheet's colours,
+   which were chosen against a white card - the night theme's hover colour drops
+   to 1.3:1 once the card follows the dark surface. Pin them to themed colours
+   so both states stay readable on every palette. */
+.login-plugin-buttons :deep(a) {
+  color: rgb(var(--v-theme-primary));
+}
+
+.login-plugin-buttons :deep(a:hover),
+.login-plugin-buttons :deep(a:focus-visible) {
+  color: rgb(var(--v-theme-on-surface));
 }
 </style>

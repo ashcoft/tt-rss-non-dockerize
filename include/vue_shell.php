@@ -84,6 +84,11 @@ if ($authenticated === true) {
 		// it with the installed tag to tell "reload still pending" from "this page
 		// already runs the new files".
 		window.__ttrss_version = "<?= htmlspecialchars((string) Config::get_version()) ?>";
+		// Name of the theme whose stylesheet was loaded above. The Vue app applies
+		// the matching palette from it before the first paint, so a signed-out
+		// visitor follows a dark default theme instead of always rendering the
+		// login screen with the light palette.
+		window.__ttrss_theme = "<?= htmlspecialchars((string) $theme) ?>";
 	</script>
 
 	<?php
