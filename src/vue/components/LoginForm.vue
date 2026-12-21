@@ -199,6 +199,10 @@ const submitOtp = async () => {
 </script>
 
 <style scoped>
+/* The login screen renders inside <v-app>, so the Vuetify theme variables are
+   available. The card used to be hard-coded white on a hard-coded #f4f4f4 page:
+   in the night palettes the theme's on-surface colour is near-white, so every
+   label and the subtitle were light text on a white card and unreadable. */
 .login-wrapper {
   display: flex;
   align-items: center;
@@ -207,21 +211,30 @@ const submitOtp = async () => {
   background:
     radial-gradient(circle at 18% 18%, rgba(51, 153, 204, 0.1), transparent 38%),
     radial-gradient(circle at 82% 82%, rgba(102, 187, 85, 0.1), transparent 38%),
-    #f4f4f4;
+    rgb(var(--v-theme-background));
 }
 
 .login-card {
   width: 380px;
   border-top: 3px solid #3399cc;
   border-radius: 8px;
-  background: #fff;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .login-title {
   display: flex;
   align-items: center;
-  color: #257aa7;
+  /* The brand blue was chosen against white; the theme primary is readable on
+     every palette. */
+  color: rgb(var(--v-theme-primary));
   font-weight: 600;
+}
+
+/* Vuetify dims the subtitle to 60% opacity, which is too faint on the darker
+   palettes; keep it readable while staying secondary. */
+.login-card :deep(.v-card-subtitle) {
+  opacity: 0.85;
 }
 
 .login-options {
