@@ -146,8 +146,18 @@ class LoginChallenge {
                 @unlink(self::throttle_file());
         }
 
-        /** @return array{ok: bool, error?: string} */
-        public static function verify_request(): array {
+        /**
+         * @param bool $allowOtpSecondFactor accept the OTP step without a bot proof
+         *
+         * Only the second step of a sign-in may set this false-negative: the OTP
+         * field is a *substitute* for the challenge because the first step already
+         * passed it. An endpoint that authenticates no second factor must call
+         * this with the flag off, or a caller can post any `otp` value and skip
+         * the challenge entirely.
+         *
+         * @return array{ok: bool, error?: string}
+         */
+        public static function verify_request(bool $allowOtpSecondFactor = true): array {
                 self::ensure_session();
 
                 if (Config::get(Config::SINGLE_USER_MODE)) {
@@ -164,7 +174,7 @@ class LoginChallenge {
                 }
 
                 // The OTP step is already gated by the second factor.
-                if (!empty($_POST['otp'])) {
+                if ($allowOtpSecondFactor === true && empty($_POST['otp']) === false) {
                         return ['ok' => true];
                 }
 
