@@ -22,6 +22,7 @@
           />
           <v-text-field
             v-if="!authStore.otpRequired"
+            ref="loginUserRef"
             v-model="user"
             label="Username"
             prepend-inner-icon="mdi-account"
@@ -121,6 +122,7 @@
           />
           <template v-if="regDone === null">
             <v-text-field
+              ref="regLoginRef"
               v-model="regLogin"
               label="Username"
               prepend-inner-icon="mdi-account"
@@ -176,7 +178,7 @@
               {{ regError }}
             </v-alert>
             <v-btn type="submit" color="primary" block :loading="regBusy">Create account</v-btn>
-            <v-btn variant="text" block class="mt-1" :disabled="regBusy" @click="mode = 'login'">
+            <v-btn variant="text" block class="mt-1" :disabled="regBusy" @click="backToLogin">
               Back to sign in
             </v-btn>
           </template>
@@ -184,7 +186,7 @@
             {{ regDone.needsApproval
               ? 'Account created. An administrator has to enable it before you can sign in.'
               : 'Account created. You can sign in now.' }}
-            <v-btn variant="text" block class="mt-2" @click="mode = 'login'">Back to sign in</v-btn>
+            <v-btn variant="text" block class="mt-2" @click="backToLogin">Back to sign in</v-btn>
           </v-alert>
         </v-form>
       </v-card-text>
@@ -193,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import DOMPurify from 'dompurify';
 import 'altcha/external';
 import 'altcha/altcha.css';
@@ -248,10 +250,28 @@ const regError = ref('');
 const regBusy = ref(false);
 const regDone = ref<{ needsApproval: boolean } | null>(null);
 
-const startRegistration = (): void => {
+type FocusableField = { focus: () => void } | null;
+
+const loginUserRef = ref<FocusableField>(null);
+const regLoginRef = ref<FocusableField>(null);
+
+/**
+ * Swapping the form unmounts the button that was activated, which drops focus to
+ * the document body. Move it to the first field of the new view so keyboard and
+ * screen-reader users land somewhere deterministic.
+ */
+const startRegistration = async (): Promise<void> => {
   regError.value = '';
   regDone.value = null;
   mode.value = 'register';
+  await nextTick();
+  regLoginRef.value?.focus();
+};
+
+const backToLogin = async (): Promise<void> => {
+  mode.value = 'login';
+  await nextTick();
+  loginUserRef.value?.focus();
 };
 
 const submitRegistration = async (): Promise<void> => {

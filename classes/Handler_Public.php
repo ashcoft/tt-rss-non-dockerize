@@ -405,11 +405,29 @@ class Handler_Public extends Handler {
      * Off unless an administrator turns it on, and it makes no sense in the
      * modes where there is no login form or no internal password store.
      */
-    private static function registration_enabled(): bool {
-        return (bool) Config::get(Config::ENABLE_REGISTRATION)
-            && !Config::get(Config::SINGLE_USER_MODE)
-            && !Config::get(Config::DISABLE_LOGIN_FORM)
-            && str_contains(Config::get(Config::PLUGINS), "auth_internal");
+    private static function _registration_enabled(): bool {
+        if (!Config::get(Config::ENABLE_REGISTRATION)
+            || Config::get(Config::SINGLE_USER_MODE)
+            || Config::get(Config::DISABLE_LOGIN_FORM)) {
+            return false;
+        }
+
+        // Ask the plugin host what actually loaded rather than searching the
+        // configured names: the loader is case-insensitive, and a name that
+        // merely contains "auth_internal" is not the module.
+        $modules = [];
+
+        foreach (PluginHost::getInstance()->get_plugins() as $plugin) {
+            if (implements_interface($plugin, 'IAuthModule')) {
+                $modules[] = strtolower($plugin::class);
+            }
+        }
+
+        // A local password is only meaningful when auth_internal is the *only*
+        // way in. With an external module loaded, Auth_Base::auto_create_user()
+        // links identities by username, so a self-registered account could be
+        // taken over by whoever controls that identity at the provider.
+        return count($modules) === 1 && $modules[0] === 'auth_internal';
     }
 
     /**
@@ -423,7 +441,7 @@ class Handler_Public extends Handler {
         header('Content-Type: application/json');
 
         print json_encode([
-            'enabled' => self::registration_enabled(),
+            'enabled' => self::_registration_enabled(),
             'needs_approval' => (bool) Config::get(Config::REGISTRATION_NEEDS_APPROVAL),
             'min_password_length' => self::REGISTRATION_MIN_PASSWORD,
         ]);
@@ -442,7 +460,7 @@ class Handler_Public extends Handler {
     public function register(): void {
         header('Content-Type: application/json');
 
-        if (!self::registration_enabled()) {
+        if (!self::_registration_enabled()) {
             http_response_code(403);
             print json_encode(['error' => __('Registration is disabled.')]);
             return;
@@ -455,7 +473,9 @@ class Handler_Public extends Handler {
             return;
         }
 
-        $challenge = LoginChallenge::verify_request();
+        // false: this endpoint has no second factor, so an `otp` field must not
+        // stand in for the proof of work.
+        $challenge = LoginChallenge::verify_request(false);
 
         if (!$challenge['ok']) {
             http_response_code(429);
@@ -467,17 +487,7 @@ class Handler_Public extends Handler {
         $password = (string) ($_POST['password'] ?? '');
         $email = trim((string) clean($_POST['email'] ?? ''));
 
-        $error = self::validate_registration($login, $password, $email);
-
-        if ($error === null && $email !== '') {
-            $taken = ORM::for_table('ttrss_users')
-                ->where('email', $email)
-                ->count();
-
-            if ($taken > 0) {
-                $error = __('That email address is already registered.');
-            }
-        }
+        $error = self::_validate_registration($login, $password, $email);
 
         if ($error !== null) {
             LoginChallenge::record_failure();
@@ -510,7 +520,9 @@ class Handler_Public extends Handler {
             }
         }
 
-        LoginChallenge::clear_failures();
+        // Deliberately not clear_failures(): a successful registration proves
+        // nothing about the caller, and clearing would let an attacker reset the
+        // per-IP throttle by registering once between bursts of attempts.
 
         print json_encode([
             'ok' => true,
@@ -519,7 +531,7 @@ class Handler_Public extends Handler {
     }
 
     /** @return string|null translated message, or null when the input is usable */
-    private static function validate_registration(string $login, string $password, string $email): ?string {
+    private static function _validate_registration(string $login, string $password, string $email): ?string {
         $login_length = mb_strlen($login);
 
         if ($login_length < 3 || $login_length > 120) {
