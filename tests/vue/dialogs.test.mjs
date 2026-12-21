@@ -310,6 +310,36 @@ test('every preference the dialog lists is exposed by RPC/sanityCheck', () => {
   assert.deepEqual(missing, [], `these dialog preferences are not in init-params: ${missing.join(', ')}`);
 });
 
+/** Minimal headline the list can render: the row template reads all of these. */
+function articleFixture(overrides = {}) {
+  return {
+    id: 1,
+    guid: 'article-1',
+    title: 'Article',
+    link: 'https://example.com/a',
+    content: '<p>Body</p>',
+    excerpt: '',
+    updated: 'now',
+    updated_long: 'now',
+    is_marked: false,
+    is_read: false,
+    is_published: false,
+    tags: [],
+    labels: [],
+    feed_id: 1,
+    feed_title: 'Feed',
+    comments_count: 0,
+    comments_link: '',
+    author: '',
+    score: 0,
+    note: '',
+    feed_has_icon: false,
+    pluginLeftButtons: [],
+    pluginButtons: [],
+    ...overrides,
+  };
+}
+
 function findClass(nodes, className) {
   for (const node of nodes) {
     const classes = String(node.class ?? '').split(/\s+/);
@@ -335,7 +365,7 @@ test('HeadlinesList offers next unread when there are no headlines', async () =>
     await nextTick();
     const link = findClass(mounted.root.children, 'headlines-end-next-unread');
     assert.ok(link, 'the empty state should still offer the next unread feed');
-    assert.equal(link.tag, 'a', 'the action must be a link');
+    assert.equal(link.tag, 'button', 'the action must be a button');
     assert.equal(typeof link.onClick, 'function', 'the action must be clickable');
     link.onClick({ preventDefault() {} });
     assert.equal(next, 1, 'clicking the link must emit next-unread');
@@ -370,6 +400,99 @@ test('HeadlinesList offers reload when new articles need a reload', async () => 
     );
   } finally {
     mounted.app.unmount();
+  }
+});
+
+test('HeadlinesList keeps the next unread link at the end while pages remain', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const headline = articleFixture();
+
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  let next = 0;
+  const mounted = mount(Component, {
+    headlines: [headline],
+    loading: false,
+    combined: false,
+    hasMore: true,
+    loadingMore: false,
+    firstIdChanged: false,
+    selectedIds: new Set(),
+    'onNext-unread': () => { next++; },
+  });
+
+  try {
+    await nextTick();
+    const link = findClass(mounted.root.children, 'headlines-end-next-unread');
+    assert.ok(link, 'the end link must be offered while more pages remain');
+    assert.equal(link.tag, 'button');
+    assert.equal(typeof link.onClick, 'function');
+    link.onClick({ preventDefault() {} });
+    assert.equal(next, 1, 'clicking the link must emit next-unread');
+
+    const footer = findClass(mounted.root.children, 'headlines-end');
+    assert.ok(footer, 'the link must sit in the end-of-list footer');
+    assert.ok(
+      String(footer.class ?? '').split(/\s+/).includes('headlines-end--inline'),
+      'the footer must drop its trailing spacer while pages remain',
+    );
+  } finally {
+    mounted.app.unmount();
+    globalThis.IntersectionObserver = originalIO;
+    globalThis.ResizeObserver = originalRO;
+  }
+});
+
+test('HeadlinesList hides the end link while a page is loading', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  // The store shares loading/loadingMore across feeds, so switching feeds while
+  // a page is in flight would leave the destination unable to page.
+  const mounted = mount(Component, {
+    headlines: [articleFixture()],
+    loading: true,
+    combined: false,
+    hasMore: true,
+    loadingMore: true,
+    firstIdChanged: false,
+    selectedIds: new Set(),
+    'onNext-unread': () => { throw new Error('must not be reachable while loading'); },
+  });
+
+  try {
+    await nextTick();
+    assert.equal(
+      findClass(mounted.root.children, 'headlines-end-next-unread'),
+      undefined,
+      'the end link must not render while a page is in flight',
+    );
+  } finally {
+    mounted.app.unmount();
+    globalThis.IntersectionObserver = originalIO;
+    globalThis.ResizeObserver = originalRO;
   }
 });
 
@@ -439,14 +562,7 @@ test('an end-region swipe advances a one-article feed', async () => {
     });
     let next = 0;
     const mounted = mount(Component, {
-      headlines: [{
-        id: 1, guid: 'article-1', title: 'Article', link: 'https://example.com/a',
-        content: '', excerpt: '', updated: 'now', updated_long: 'now',
-        is_marked: false, is_read: false, is_published: false, tags: [], labels: [],
-        feed_id: 1, feed_title: 'Feed', comments_count: 0, comments_link: '',
-        author: '', score: 0, note: '', feed_has_icon: false,
-        pluginLeftButtons: [], pluginButtons: [],
-      }],
+      headlines: [articleFixture()],
       loading: false,
       combined: true,
       hasMore: false,
@@ -481,31 +597,7 @@ test('an end-region swipe advances a one-article feed', async () => {
 
 test('an expanded combined row exposes a close control', async () => {
   const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
-  const headline = {
-    id: 1,
-    guid: 'article-1',
-    title: 'Article',
-    link: 'https://example.com/a',
-    content: '<p>Body</p>',
-    excerpt: '',
-    updated: 'now',
-    updated_long: 'now',
-    is_marked: false,
-    is_read: true,
-    is_published: false,
-    tags: [],
-    labels: [],
-    feed_id: 1,
-    feed_title: 'Feed',
-    comments_count: 0,
-    comments_link: '',
-    author: '',
-    score: 0,
-    note: '',
-    feed_has_icon: false,
-    pluginLeftButtons: [],
-    pluginButtons: [],
-  };
+  const headline = articleFixture({ is_read: true });
 
   const originalIO = globalThis.IntersectionObserver;
   const originalRO = globalThis.ResizeObserver;
