@@ -139,6 +139,22 @@
 					return;
 				}
 			} else {
+				// A bad token is usually a stale tab: the session expired, the page kept
+				// polling, and the token it sends belongs to a session that no longer
+				// exists. Looking for a token in the session cannot tell that apart - in
+				// SINGLE_USER_MODE the auto-login re-authenticates before dispatch and
+				// issues a fresh one. The request origin can: a same-origin request is that
+				// stale tab, anything else is worth a warning.
+				$origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '');
+				$same_origin = $origin !== '' && Config::matchesSelfUrl($origin);
+
+				if ($same_origin === true) {
+					header("Content-Type: application/json");
+					print Errors::to_json(Errors::E_UNAUTHORIZED, ["info" => "session expired"]);
+
+					return;
+				}
+
 				user_error("Refusing to invoke method $method of handler $op with invalid CSRF token.", E_USER_WARNING);
 				header("Content-Type: application/json");
 				print Errors::to_json(Errors::E_UNAUTHORIZED);
