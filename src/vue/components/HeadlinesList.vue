@@ -1069,12 +1069,57 @@ onMounted(() => {
 });
 
 /**
+ * How long the list is held at the top after a view change.
+ *
+ * A feed switch is usually triggered by an upward swipe. The browser keeps
+ * applying that gesture's momentum after the rows are replaced, so a single
+ * `scrollTop = 0` is immediately scrolled away again and the new feed opens
+ * partway down instead of at its first article. Holding the offset for a short
+ * window lets the momentum decay; a fresh touch cancels it at once, so the
+ * reader is never fought once they take over.
+ */
+const SCROLL_PIN_MS = 500;
+
+const pinScrollToTop = (element: HTMLElement): void => {
+  const until = performance.now() + SCROLL_PIN_MS;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const release = (): void => {
+    element.removeEventListener('scroll', enforce);
+    element.removeEventListener('touchstart', release);
+    element.removeEventListener('wheel', release);
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const enforce = (): void => {
+    if (performance.now() >= until) {
+      release();
+      return;
+    }
+    if (element.scrollTop !== 0) element.scrollTop = 0;
+  };
+
+  element.addEventListener('scroll', enforce, { passive: true });
+  element.addEventListener('touchstart', release, { passive: true });
+  element.addEventListener('wheel', release, { passive: true });
+  // Never leave the listeners attached if nothing scrolls again.
+  timer = setTimeout(release, SCROLL_PIN_MS + 200);
+  enforce();
+};
+
+/**
  * A new feed/category/search replaces the rows but keeps the scroll container
  * position. Without rewinding it, the new top rows sit above the viewport and
  * read-on-scroll marks them read immediately, even though nobody scrolled.
  */
 const resetForNewView = async () => {
-  if (listRef.value) listRef.value.scrollTop = 0;
+  if (listRef.value) {
+    listRef.value.scrollTop = 0;
+    pinScrollToTop(listRef.value);
+  }
 
   if (trailingCatchupTimer !== null) {
     clearTimeout(trailingCatchupTimer);
@@ -1095,6 +1140,9 @@ const resetForNewView = async () => {
   stickyContentObserver = null;
 
   await nextTick();
+  // The rows were swapped after the offset was reset; rewind again so a taller
+  // list cannot leave the reader below the first article.
+  if (listRef.value) listRef.value.scrollTop = 0;
   observeAutoCatchupRows();
   checkInfiniteScroll();
   observeStickyRows();
