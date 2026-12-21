@@ -1637,6 +1637,12 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* Rows mirror the legacy .hl / .cdm header: compact, separated by rules, not
    cards. */
+.headlines-list-content {
+  /* Measure the list, not the viewport: in wide-screen mode the article pane
+     takes half the width, so a row can be far narrower than the window. */
+  container-type: inline-size;
+}
+
 .headlines-list-content > .v-list-item {
   display: grid;
   grid-template-areas:
@@ -1654,6 +1660,23 @@ const sanitizePreview = (headline: Headline): string => {
   background: transparent;
   box-shadow: none;
   cursor: pointer;
+}
+
+/* Only the title track flexes, so once the fixed columns (controls, feed pill,
+   date, actions) fill the row the headline is the first thing squeezed out: it
+   collapses to zero while the rest of the row still looks fine. Stack the row
+   instead, the shape the phone layout already uses. */
+@container (max-width: 560px) {
+  .headlines-list-content > .v-list-item,
+  .headlines-list-content > .cdm > .header {
+    grid-template-areas:
+      'left updated updated updated'
+      'feed feed feed feed'
+      'title title title title'
+      'tags tags tags tags';
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto auto;
+  }
 }
 
 .headlines-list-content > .v-list-item:hover {
