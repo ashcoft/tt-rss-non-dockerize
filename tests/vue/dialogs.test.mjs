@@ -454,6 +454,48 @@ test('HeadlinesList keeps the next unread link at the end while pages remain', a
   }
 });
 
+test('HeadlinesList hides the end link while a page is loading', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  // The store shares loading/loadingMore across feeds, so switching feeds while
+  // a page is in flight would leave the destination unable to page.
+  const mounted = mount(Component, {
+    headlines: [articleFixture()],
+    loading: true,
+    combined: false,
+    hasMore: true,
+    loadingMore: true,
+    firstIdChanged: false,
+    selectedIds: new Set(),
+    'onNext-unread': () => { throw new Error('must not be reachable while loading'); },
+  });
+
+  try {
+    await nextTick();
+    assert.equal(
+      findClass(mounted.root.children, 'headlines-end-next-unread'),
+      undefined,
+      'the end link must not render while a page is in flight',
+    );
+  } finally {
+    mounted.app.unmount();
+    globalThis.IntersectionObserver = originalIO;
+    globalThis.ResizeObserver = originalRO;
+  }
+});
+
 test('HeadlinesList emits next-unread on an upward swipe with no headlines', async () => {
   const originalWindow = globalThis.window;
   globalThis.window = {

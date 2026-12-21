@@ -626,10 +626,13 @@
 
       <!-- The end-of-list affordance is always the last thing in the list, so
            the next unread feed is reachable without paging through the whole
-           feed first. While more pages remain it is a footer, not the tall
-           trailing spacer the final page needs. -->
+           feed first. It stays hidden while a page is in flight: the store
+           shares `loading`/`loadingMore` across feeds, so switching feeds
+           mid-request leaves the destination unable to page. While more pages
+           remain it is a footer, not the tall trailing spacer the final page
+           needs. -->
       <div
-        v-if="headlines.length > 0"
+        v-if="headlines.length > 0 && !loading"
         class="headlines-end"
         :class="{ 'headlines-end--inline': hasMore }"
       >
@@ -2298,8 +2301,10 @@ const sanitizePreview = (headline: Headline): string => {
   transition: background-color var(--ttrss-motion-fast, 120ms) ease;
 }
 
-/* With pages still to load the link is a footer under the Load more button,
-   so it keeps its height but drops the trailing spacer. */
+/* With pages still to load the link is a footer under the Load more button, so
+   it drops the trailing spacer. The auto-catchup rule below excludes this
+   variant for the same reason: a full-viewport spacer between pages is a screen
+   of blank space the reader can scroll into. */
 .headlines-end--inline {
   min-height: 0;
 }
@@ -2312,7 +2317,7 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* Auto-catchup needs a full viewport of trailing space so the final row can
    scroll above the list top and be marked read. */
-.headlines-list[data-auto-catchup='true'] .headlines-end {
+.headlines-list[data-auto-catchup='true'] .headlines-end:not(.headlines-end--inline) {
   min-height: calc(100vh - var(--app-header-height, 44px));
 }
 
