@@ -174,7 +174,7 @@ class LoginChallenge {
                 }
 
                 // The OTP step is already gated by the second factor.
-                if ($allowOtpSecondFactor === true && !empty($_POST['otp'])) {
+                if ($allowOtpSecondFactor === true && empty($_POST['otp']) === false) {
                         return ['ok' => true];
                 }
 
