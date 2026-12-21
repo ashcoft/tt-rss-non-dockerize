@@ -210,6 +210,20 @@ class Config {
 	/** disables login form controls except HOOK_LOGINFORM_ADDITIONAL_BUTTONS (for SSO providers), also prevents logging in through auth_internal */
 	const DISABLE_LOGIN_FORM = "DISABLE_LOGIN_FORM";
 
+	/**
+	 * Let visitors create their own account from the login screen
+	 * (TTRSS_ENABLE_REGISTRATION). Off by default: enabling it turns the login
+	 * page into a sign-up form, so it should be a deliberate choice.
+	 */
+	const ENABLE_REGISTRATION = "ENABLE_REGISTRATION";
+
+	/**
+	 * New self-registered accounts start disabled and cannot sign in until an
+	 * administrator enables them in Preferences -> Users
+	 * (TTRSS_REGISTRATION_NEEDS_APPROVAL, on by default).
+	 */
+	const REGISTRATION_NEEDS_APPROVAL = "REGISTRATION_NEEDS_APPROVAL";
+
 	/** optional key to transparently encrypt sensitive data (currently limited to sessions and feed passwords),
 	 * key is a 32 byte hex string which may be generated using `update.php --gen-encryption-key` */
 	const ENCRYPTION_KEY = "ENCRYPTION_KEY";
@@ -307,6 +321,8 @@ class Config {
 																					Config::T_STRING ],
 		Config::HTTP_429_THROTTLE_INTERVAL => [ 3600,				Config::T_INT ],
 		Config::DISABLE_LOGIN_FORM => [ "",								Config::T_BOOL ],
+		Config::ENABLE_REGISTRATION => [ "false",						Config::T_BOOL ],
+		Config::REGISTRATION_NEEDS_APPROVAL => [ "true",					Config::T_BOOL ],
 		Config::ENCRYPTION_KEY => [ "",                  			Config::T_STRING ],
 		Config::SCHEDULE_PURGE_ORPHANS => ["@daily", 				Config::T_STRING],
 		Config::SCHEDULE_DISK_CACHE_EXPIRE_ALL => ["@daily", 		Config::T_STRING],

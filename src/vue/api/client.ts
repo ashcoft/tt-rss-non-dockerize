@@ -611,6 +611,21 @@ class ApiClient {
     return this.wrap(() => endpoints.getLoginFormButtons(), '');
   }
 
+  /** Registration policy for the login screen. */
+  async getRegistrationPolicy(): Promise<ApiResponse<endpoints.RegistrationPolicy>> {
+    return this.wrap(
+      () => endpoints.getRegistrationPolicy(),
+      { enabled: false, needs_approval: true, min_password_length: 8 }
+    );
+  }
+
+  /** Create an account from the login screen. */
+  async register(
+    input: endpoints.RegisterAccountInput
+  ): Promise<ApiResponse<endpoints.RegisterAccountResult>> {
+    return this.wrap(() => endpoints.registerAccount(input), { ok: false, needs_approval: true });
+  }
+
   /** Plugin-provided preferences section HTML. */
   async getPluginPrefsSection(section: string): Promise<ApiResponse<string>> {
     return this.wrap(() => endpoints.getPluginPrefsSection(legacyBackend, section), '');

@@ -8,7 +8,7 @@
       <v-card-subtitle>Sign in to continue</v-card-subtitle>
 
       <v-card-text>
-        <v-form @submit.prevent="authStore.otpRequired ? submitOtp() : submit()">
+        <v-form v-if="mode === 'login'" @submit.prevent="authStore.otpRequired ? submitOtp() : submit()">
           <!-- Honeypot: hidden from humans, attractive to bots. -->
           <input
             v-model="website"
@@ -22,6 +22,7 @@
           />
           <v-text-field
             v-if="!authStore.otpRequired"
+            ref="loginUserRef"
             v-model="user"
             label="Username"
             prepend-inner-icon="mdi-account"
@@ -94,9 +95,99 @@
           >
             Back
           </v-btn>
+          <v-btn
+            v-if="registrationEnabled && !authStore.otpRequired"
+            variant="text"
+            block
+            class="mt-1"
+            @click="startRegistration"
+          >
+            Create account
+          </v-btn>
           <!-- HOOK_LOGINFORM_ADDITIONAL_BUTTONS (SSO providers and similar).
                Native forms/links keep working; the fragment is sanitized. -->
           <div v-if="pluginButtonsHtml" class="login-plugin-buttons" v-html="pluginButtonsHtml" />
+        </v-form>
+
+        <v-form v-else @submit.prevent="submitRegistration">
+          <input
+            v-model="website"
+            class="login-honeypot"
+            type="text"
+            name="website"
+            tabindex="-1"
+            autocomplete="off"
+            aria-hidden="true"
+            aria-label="Leave this field empty"
+          />
+          <template v-if="regDone === null">
+            <v-text-field
+              ref="regLoginRef"
+              v-model="regLogin"
+              label="Username"
+              prepend-inner-icon="mdi-account"
+              autocomplete="username"
+              :disabled="regBusy"
+              required
+            />
+            <v-text-field
+              v-model="regEmail"
+              label="Email (optional)"
+              prepend-inner-icon="mdi-email-outline"
+              type="email"
+              autocomplete="email"
+              :disabled="regBusy"
+            />
+            <v-text-field
+              v-model="regPassword"
+              label="Password"
+              prepend-inner-icon="mdi-lock"
+              type="password"
+              autocomplete="new-password"
+              :disabled="regBusy"
+              :hint="`At least ${registrationPolicy.min_password_length} characters`"
+              persistent-hint
+              required
+            />
+            <v-text-field
+              v-model="regConfirm"
+              label="Repeat password"
+              prepend-inner-icon="mdi-lock-check"
+              type="password"
+              autocomplete="new-password"
+              :disabled="regBusy"
+              class="mt-2"
+              required
+            />
+            <altcha-widget
+              ref="altchaRef"
+              class="login-altcha"
+              challenge="public.php?op=loginchallenge"
+              name="altcha"
+              auto="onload"
+              :hidefooter="true"
+              @statechange="onAltchaStateChange"
+            ></altcha-widget>
+            <v-alert
+              v-if="regError"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-2"
+            >
+              {{ regError }}
+            </v-alert>
+            <v-btn type="submit" color="primary" block :loading="regBusy">Create account</v-btn>
+            <v-btn variant="text" block class="mt-1" :disabled="regBusy" @click="backToLogin">
+              Back to sign in
+            </v-btn>
+          </template>
+          <v-alert v-else type="success" variant="tonal" density="compact">
+            {{ regDone.needsApproval
+              ? 'Account created. An administrator has to enable it before you can sign in.'
+              : 'Account created. You can sign in now.' }}
+            <v-btn variant="text" block class="mt-2" @click="backToLogin">Back to sign in</v-btn>
+          </v-alert>
         </v-form>
       </v-card-text>
     </v-card>
@@ -104,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import DOMPurify from 'dompurify';
 import 'altcha/external';
 import 'altcha/altcha.css';
@@ -139,6 +230,92 @@ const pluginButtonsHtml = ref('');
 const altchaRef = ref<AltchaWidget | null>(null);
 const altchaPayload = ref('');
 
+type LoginMode = 'login' | 'register';
+
+const mode = ref<LoginMode>('login');
+
+/**
+ * Whether the server offers self-registration at all. Off unless an
+ * administrator enabled it, so the sign-up entry point stays hidden by default
+ * and the form is never shown for an endpoint that would refuse it.
+ */
+const registrationPolicy = ref({ enabled: false, needs_approval: true, min_password_length: 8 });
+const registrationEnabled = computed(() => registrationPolicy.value.enabled);
+
+const regLogin = ref('');
+const regEmail = ref('');
+const regPassword = ref('');
+const regConfirm = ref('');
+const regError = ref('');
+const regBusy = ref(false);
+const regDone = ref<{ needsApproval: boolean } | null>(null);
+
+type FocusableField = { focus: () => void } | null;
+
+const loginUserRef = ref<FocusableField>(null);
+const regLoginRef = ref<FocusableField>(null);
+
+/**
+ * Swapping the form unmounts the button that was activated, which drops focus to
+ * the document body. Move it to the first field of the new view so keyboard and
+ * screen-reader users land somewhere deterministic.
+ */
+const startRegistration = async (): Promise<void> => {
+  regError.value = '';
+  regDone.value = null;
+  mode.value = 'register';
+  await nextTick();
+  regLoginRef.value?.focus();
+};
+
+const backToLogin = async (): Promise<void> => {
+  mode.value = 'login';
+  await nextTick();
+  loginUserRef.value?.focus();
+};
+
+const submitRegistration = async (): Promise<void> => {
+  if (regBusy.value) return;
+
+  regError.value = '';
+
+  if (regPassword.value !== regConfirm.value) {
+    regError.value = 'The passwords do not match.';
+    return;
+  }
+
+  if (regPassword.value.length < registrationPolicy.value.min_password_length) {
+    regError.value = `Use at least ${registrationPolicy.value.min_password_length} characters.`;
+    return;
+  }
+
+  regBusy.value = true;
+
+  try {
+    const response = await api.register({
+      login: regLogin.value.trim(),
+      password: regPassword.value,
+      email: regEmail.value.trim() || undefined,
+      honeypot: website.value,
+      altcha: altchaPayload.value || undefined,
+    });
+
+    if (response.status === 0 && response.content.ok) {
+      regDone.value = { needsApproval: response.content.needs_approval };
+      regPassword.value = '';
+      regConfirm.value = '';
+    } else {
+      regError.value = response.error || 'Could not create the account.';
+      resetAltcha();
+    }
+  } catch (err) {
+    regError.value = err instanceof Error ? err.message : 'Could not create the account.';
+    resetAltcha();
+  } finally {
+    regBusy.value = false;
+  }
+};
+
 const onAltchaStateChange = (event: Event) => {
   const detail = (event as CustomEvent<unknown>).detail;
 
@@ -168,6 +345,15 @@ onMounted(async () => {
     }
   } catch (err) {
     console.warn('Could not load plugin login buttons:', err);
+  }
+
+  try {
+    const response = await api.getRegistrationPolicy();
+    if (response.status === 0) {
+      registrationPolicy.value = response.content;
+    }
+  } catch (err) {
+    console.warn('Could not load the registration policy:', err);
   }
 });
 

@@ -1789,6 +1789,82 @@ export async function getLoginFormButtons(): Promise<string> {
   return asString(body.html);
 }
 
+/** Registration policy for the login screen (`public.php?op=registration`). */
+export interface RegistrationPolicy {
+  enabled: boolean;
+  needs_approval: boolean;
+  min_password_length: number;
+}
+
+export async function getRegistrationPolicy(): Promise<RegistrationPolicy> {
+  const response = await fetch('public.php?op=registration', {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new LegacyProtocolError(`public.php answered ${response.status}`);
+  }
+
+  const body = (await response.json()) as Record<string, unknown>;
+  const minLength = body.min_password_length;
+
+  return {
+    enabled: body.enabled === true,
+    needs_approval: body.needs_approval === true,
+    min_password_length: typeof minLength === 'number' && minLength > 0 ? minLength : 8,
+  };
+}
+
+export interface RegisterAccountInput {
+  login: string;
+  password: string;
+  email?: string;
+  honeypot?: string;
+  altcha?: string;
+}
+
+export interface RegisterAccountResult {
+  ok: boolean;
+  needs_approval: boolean;
+}
+
+/**
+ * Create an account through `public.php?op=register`.
+ *
+ * The endpoint is unauthenticated, so the proof-of-work payload and the
+ * honeypot travel with the request; the server rejects the call when either is
+ * missing. A rejected registration throws so the caller can show the reason.
+ */
+export async function registerAccount(input: RegisterAccountInput): Promise<RegisterAccountResult> {
+  const form = new URLSearchParams();
+  form.set('login', input.login);
+  form.set('password', input.password);
+  if (input.email) form.set('email', input.email);
+  if (input.honeypot) form.set('website', input.honeypot);
+  if (input.altcha) form.set('altcha', input.altcha);
+
+  const response = await fetch('public.php?op=register', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: form.toString(),
+  });
+
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (!response.ok || body.ok !== true) {
+    throw new LegacyProtocolError(
+      asString(body.error) || `Registration failed (${response.status})`
+    );
+  }
+
+  return { ok: true, needs_approval: body.needs_approval === true };
+}
+
 /** Fetch one plugin-provided preferences section (`HOOK_PREFS_TAB_SECTION`). */
 export async function getPluginPrefsSection(
   backend: LegacyBackend,
