@@ -365,7 +365,7 @@ test('HeadlinesList offers next unread when there are no headlines', async () =>
     await nextTick();
     const link = findClass(mounted.root.children, 'headlines-end-next-unread');
     assert.ok(link, 'the empty state should still offer the next unread feed');
-    assert.equal(link.tag, 'a', 'the action must be a link');
+    assert.equal(link.tag, 'button', 'the action must be a button');
     assert.equal(typeof link.onClick, 'function', 'the action must be clickable');
     link.onClick({ preventDefault() {} });
     assert.equal(next, 1, 'clicking the link must emit next-unread');
@@ -436,7 +436,7 @@ test('HeadlinesList keeps the next unread link at the end while pages remain', a
     await nextTick();
     const link = findClass(mounted.root.children, 'headlines-end-next-unread');
     assert.ok(link, 'the end link must be offered while more pages remain');
-    assert.equal(link.tag, 'a');
+    assert.equal(link.tag, 'button');
     assert.equal(typeof link.onClick, 'function');
     link.onClick({ preventDefault() {} });
     assert.equal(next, 1, 'clicking the link must emit next-unread');

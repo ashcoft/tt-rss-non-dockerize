@@ -43,12 +43,15 @@
         class="headlines-empty-action headlines-empty-reload"
         @click.prevent="emit('reload-current')"
       >New articles found, reload feed to continue.</a>
-      <a
+      <button
         v-else-if="!hasMore && !loading"
-        href="#"
+        type="button"
         class="headlines-empty-action headlines-end-next-unread"
-        @click.prevent="emit('next-unread')"
-      >Click to open next unread feed.</a>
+        @click="emit('next-unread')"
+      >
+        <span>Click to open next unread feed.</span>
+        <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
+      </button>
     </div>
 
     <div v-else>
@@ -636,7 +639,10 @@
         class="headlines-end"
         :class="{ 'headlines-end--inline': hasMore }"
       >
-        <a href="#" class="headlines-end-next-unread" @click.prevent="emit('next-unread')">Click to open next unread feed.</a>
+        <button type="button" class="headlines-end-next-unread" @click="emit('next-unread')">
+          <span>Click to open next unread feed.</span>
+          <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
+        </button>
       </div>
     </div>
 
@@ -2293,12 +2299,34 @@ const sanitizePreview = (headline: Headline): string => {
   text-align: center;
 }
 
-.headlines-end a {
-  padding: var(--ttrss-space-1, 4px) var(--ttrss-space-3, 12px);
+/* The end affordance is a button, not a line of text: it is the only way out of
+   the feed without paging, so it has to read as something you can press. */
+.headlines-end-next-unread {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ttrss-space-1, 4px);
+  padding: var(--ttrss-space-2, 8px) var(--ttrss-space-4, 16px);
+  border: 1px solid rgba(var(--v-theme-primary), 0.4);
   border-radius: var(--ttrss-radius-pill, 999px);
+  background: rgba(var(--v-theme-primary), 0.08);
   color: rgb(var(--v-theme-primary));
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color var(--ttrss-motion-fast, 120ms) ease,
+    border-color var(--ttrss-motion-fast, 120ms) ease;
+}
+
+/* The empty state centres a plain action link; keep the pill there too. */
+.headlines-empty .headlines-end-next-unread {
   text-decoration: none;
-  transition: background-color var(--ttrss-motion-fast, 120ms) ease;
+}
+
+/* The chevron marks the upward swipe on a phone. Desktop has no swipe, so it
+   stays out of the way there. */
+.headlines-end-arrow {
+  display: none;
 }
 
 /* With pages still to load the link is a footer under the Load more button, so
@@ -2309,10 +2337,15 @@ const sanitizePreview = (headline: Headline): string => {
   min-height: 0;
 }
 
-.headlines-end a:hover,
-.headlines-end a:focus-visible {
-  background: rgba(var(--v-theme-primary), 0.08);
-  text-decoration: underline;
+.headlines-end-next-unread:hover,
+.headlines-end-next-unread:focus-visible {
+  background: rgba(var(--v-theme-primary), 0.16);
+  border-color: rgb(var(--v-theme-primary));
+  outline: none;
+}
+
+.headlines-end-next-unread:focus-visible {
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.35);
 }
 
 /* Auto-catchup needs a full viewport of trailing space so the final row can
@@ -2484,9 +2517,33 @@ const sanitizePreview = (headline: Headline): string => {
   }
 }
 
+/* Phones: show the chevron and make it bob, so the end of the list reads as
+   "swipe up" rather than only as a button. */
+@media (max-width: 900px) {
+  .headlines-end-arrow {
+    display: inline-flex;
+    animation: headlines-end-arrow-bob 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes headlines-end-arrow-bob {
+  0%,
+  100% {
+    transform: translateY(2px);
+  }
+
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .headlines-end a {
+  .headlines-end-next-unread {
     transition: none;
+  }
+
+  .headlines-end-arrow {
+    animation: none;
   }
 }
 </style>
