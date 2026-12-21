@@ -393,6 +393,160 @@ class Handler_Public extends Handler {
             print json_encode(['html' => $html]);
     }
 
+    /**
+     * Shortest password a self-registered account may use. Deliberately higher
+     * than the login form needs: nobody is here yet to vouch for the account.
+     */
+    private const REGISTRATION_MIN_PASSWORD = 8;
+
+    /**
+     * Whether self-service registration is available at all.
+     *
+     * Off unless an administrator turns it on, and it makes no sense in the
+     * modes where there is no login form or no internal password store.
+     */
+    private static function registration_enabled(): bool {
+        return (bool) Config::get(Config::ENABLE_REGISTRATION)
+            && !Config::get(Config::SINGLE_USER_MODE)
+            && !Config::get(Config::DISABLE_LOGIN_FORM)
+            && str_contains(Config::get(Config::PLUGINS), "auth_internal");
+    }
+
+    /**
+     * Registration policy for the login screen.
+     *
+     * Unauthenticated by design: the login page has to know whether to offer a
+     * sign-up form before anyone has a session. It exposes the policy only, not
+     * any account data.
+     */
+    public function registration(): void {
+        header('Content-Type: application/json');
+
+        print json_encode([
+            'enabled' => self::registration_enabled(),
+            'needs_approval' => (bool) Config::get(Config::REGISTRATION_NEEDS_APPROVAL),
+            'min_password_length' => self::REGISTRATION_MIN_PASSWORD,
+        ]);
+    }
+
+    /**
+     * Self-service account creation.
+     *
+     * Everything is gated. Registration is off unless an administrator enables
+     * it; the same honeypot, proof-of-work challenge and per-IP failure throttle
+     * that protect the login form protect this endpoint, so a script cannot
+     * cheaply mass-create accounts; and the new account is created *disabled*
+     * unless approval is explicitly turned off, so it cannot read anything
+     * until a human enables it.
+     */
+    public function register(): void {
+        header('Content-Type: application/json');
+
+        if (!self::registration_enabled()) {
+            http_response_code(403);
+            print json_encode(['error' => __('Registration is disabled.')]);
+            return;
+        }
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            print json_encode(['error' => __('Method not allowed.')]);
+            return;
+        }
+
+        $challenge = LoginChallenge::verify_request();
+
+        if (!$challenge['ok']) {
+            http_response_code(429);
+            print json_encode(['error' => $challenge['error'] ?? __('Security check failed.')]);
+            return;
+        }
+
+        $login = trim((string) clean($_POST['login'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $email = trim((string) clean($_POST['email'] ?? ''));
+
+        $error = self::validate_registration($login, $password, $email);
+
+        if ($error === null && $email !== '') {
+            $taken = ORM::for_table('ttrss_users')
+                ->where('email', $email)
+                ->count();
+
+            if ($taken > 0) {
+                $error = __('That email address is already registered.');
+            }
+        }
+
+        if ($error !== null) {
+            LoginChallenge::record_failure();
+            http_response_code(400);
+            print json_encode(['error' => $error]);
+            return;
+        }
+
+        $needs_approval = (bool) Config::get(Config::REGISTRATION_NEEDS_APPROVAL);
+
+        $level = $needs_approval
+            ? UserHelper::ACCESS_LEVEL_DISABLED
+            : UserHelper::ACCESS_LEVEL_USER;
+
+        if (!UserHelper::user_add($login, $password, $level)) {
+            LoginChallenge::record_failure();
+            http_response_code(409);
+            print json_encode(['error' => __('That username is already taken.')]);
+            return;
+        }
+
+        if ($email !== '') {
+            $user = ORM::for_table('ttrss_users')
+                ->where_raw('LOWER(login) = LOWER(?)', [$login])
+                ->find_one();
+
+            if ($user) {
+                $user->email = $email;
+                $user->save();
+            }
+        }
+
+        LoginChallenge::clear_failures();
+
+        print json_encode([
+            'ok' => true,
+            'needs_approval' => $needs_approval,
+        ]);
+    }
+
+    /** @return string|null translated message, or null when the input is usable */
+    private static function validate_registration(string $login, string $password, string $email): ?string {
+        $login_length = mb_strlen($login);
+
+        if ($login_length < 3 || $login_length > 120) {
+            return __('Username must be between 3 and 120 characters.');
+        }
+
+        // The column is varchar(120); keep it to characters that survive a URL
+        // and a log line unchanged. \z, not $: PCRE's $ also matches before a
+        // trailing newline, which would let "admin\n" through.
+        if (!preg_match('/^[A-Za-z0-9._@+-]+\z/', $login)) {
+            return __('Username may only contain letters, digits and . _ @ + -');
+        }
+
+        if (mb_strlen($password) < self::REGISTRATION_MIN_PASSWORD) {
+            return sprintf(
+                __('Password must be at least %d characters.'),
+                self::REGISTRATION_MIN_PASSWORD
+            );
+        }
+
+        if ($email !== '' && (mb_strlen($email) > 250 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            return __('That email address is not valid.');
+        }
+
+        return null;
+    }
+
     /** Legacy self-hosted proof-of-work fallback for clients without Altcha. */
     public function loginpowchallenge(): void {
             header('Content-Type: application/json');
