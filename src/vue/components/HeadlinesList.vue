@@ -1069,12 +1069,76 @@ onMounted(() => {
 });
 
 /**
+ * How long the list is held at the top after a view change.
+ *
+ * A feed switch is usually triggered by an upward swipe. The browser keeps
+ * applying that gesture's momentum after the rows are replaced, so a single
+ * `scrollTop = 0` is immediately scrolled away again and the new feed opens
+ * partway down instead of at its first article. Holding the offset for a short
+ * window lets the momentum decay; a fresh touch cancels it at once, so the
+ * reader is never fought once they take over.
+ */
+const SCROLL_PIN_MS = 500;
+
+/**
+ * Set while a next-unread gesture is being followed by a feed switch.
+ *
+ * Only a swipe needs the pin: momentum is a gesture artefact. Pinning every view
+ * change would fight a desktop reader who picks a feed and immediately presses
+ * Page Down or drags the scrollbar inside the window.
+ */
+let pinAfterViewChange = false;
+
+const pinScrollToTop = (element: HTMLElement): void => {
+  const until = performance.now() + SCROLL_PIN_MS;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const release = (): void => {
+    element.removeEventListener('scroll', enforce);
+    element.removeEventListener('touchstart', release);
+    element.removeEventListener('pointerdown', release);
+    element.removeEventListener('wheel', release);
+    // The reading shortcuts listen on document, so focus may be outside the
+    // list; capture phase sees the key before anything consumes it.
+    window.removeEventListener('keydown', release, true);
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const enforce = (): void => {
+    if (performance.now() >= until) {
+      release();
+      return;
+    }
+    if (element.scrollTop !== 0) element.scrollTop = 0;
+  };
+
+  element.addEventListener('scroll', enforce, { passive: true });
+  element.addEventListener('touchstart', release, { passive: true });
+  // A scrollbar drag or a mouse-drag scroll fires neither touchstart nor wheel.
+  element.addEventListener('pointerdown', release, { passive: true });
+  element.addEventListener('wheel', release, { passive: true });
+  window.addEventListener('keydown', release, true);
+  // Never leave the listeners attached if nothing scrolls again.
+  timer = setTimeout(release, SCROLL_PIN_MS + 200);
+  enforce();
+};
+
+/**
  * A new feed/category/search replaces the rows but keeps the scroll container
  * position. Without rewinding it, the new top rows sit above the viewport and
  * read-on-scroll marks them read immediately, even though nobody scrolled.
  */
 const resetForNewView = async () => {
-  if (listRef.value) listRef.value.scrollTop = 0;
+  const fromSwipe = pinAfterViewChange;
+  pinAfterViewChange = false;
+
+  if (listRef.value) {
+    listRef.value.scrollTop = 0;
+    if (fromSwipe) pinScrollToTop(listRef.value);
+  }
 
   if (trailingCatchupTimer !== null) {
     clearTimeout(trailingCatchupTimer);
@@ -1095,6 +1159,9 @@ const resetForNewView = async () => {
   stickyContentObserver = null;
 
   await nextTick();
+  // The rows were swapped after the offset was reset; rewind again so a taller
+  // list cannot leave the reader below the first article.
+  if (listRef.value) listRef.value.scrollTop = 0;
   observeAutoCatchupRows();
   checkInfiniteScroll();
   observeStickyRows();
@@ -1300,7 +1367,12 @@ const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
   },
   nextUnreadReady,
   nextUnreadViewKey: () => props.viewKey,
-  onNextUnread: () => emit('next-unread'),
+  onNextUnread: () => {
+    // The view is about to change; hold the new list at the top until the
+    // gesture's momentum decays.
+    pinAfterViewChange = true;
+    emit('next-unread');
+  },
 });
 
 useLongPressContextMenu(listRef);
