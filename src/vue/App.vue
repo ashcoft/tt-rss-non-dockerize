@@ -606,6 +606,18 @@ const articleWidthBounds = computed<PaneBounds>(() => ({
 const articlePaneBounds = computed<PaneBounds>(() =>
   feedsStore.wideScreen ? articleWidthBounds.value : articleBounds.value);
 
+/**
+ * The stored width clamped to the ceiling for the *current* window. The value
+ * in localStorage was saved at whatever width the window had then, so a pane
+ * dragged wide on a large screen would otherwise survive a resize or a reload
+ * on a smaller one and squeeze the list past its minimum. The stored value is
+ * kept, so widening the window again restores the reader's chosen size.
+ */
+const effectiveArticleWidth = computed<number>(() =>
+  articleWidth.value > 0
+    ? clampPaneSize(articleWidth.value, articleWidthBounds.value)
+    : 0);
+
 /** Viewport and pane sizes change with the window; re-read them together. */
 const measurePanes = (): void => {
   windowWidth.value = window.innerWidth;
@@ -621,7 +633,8 @@ const measurePanes = (): void => {
 /** Size the drag starts from when nothing has been dragged yet. */
 const currentSidebarWidth = (): number => sidebarWidth.value || measuredSidebarWidth.value || 300;
 const currentArticleHeight = (): number => articleHeight.value || measuredArticleHeight.value || 400;
-const currentArticleWidth = (): number => articleWidth.value || measuredArticleWidth.value || 480;
+const currentArticleWidth = (): number =>
+  effectiveArticleWidth.value || measuredArticleWidth.value || 480;
 
 /** Whichever edge the current layout drags: the pane height, or its width. */
 const currentArticlePaneSize = (): number =>
@@ -655,9 +668,16 @@ const onSidebarSplitterKey = (event: KeyboardEvent): void => {
 
 const onArticleSplitterKey = (event: KeyboardEvent): void => {
   const wide = feedsStore.wideScreen;
+  // Beside the list the handle sits on the pane's left edge, so ArrowLeft has
+  // to widen the pane. The feed tree handle is on the right edge of its pane,
+  // where ArrowLeft shrinks it, so the keys are swapped here rather than
+  // teaching the geometry helper two conventions.
+  const key = wide
+    ? { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' }[event.key] ?? event.key
+    : event.key;
   const next = keyboardPaneSize(
     currentArticlePaneSize(),
-    event.key,
+    key,
     event.shiftKey,
     articlePaneBounds.value,
     wide ? 'vertical' : 'horizontal',
@@ -729,7 +749,9 @@ const articleStyle = computed(() => {
   // Wide-screen puts the pane beside the list, so the stored size is a width
   // there and a height when the list sits above it.
   if (feedsStore.wideScreen) {
-    return articleWidth.value > 0 ? { flexBasis: `${articleWidth.value}px` } : {};
+    return effectiveArticleWidth.value > 0
+      ? { flexBasis: `${effectiveArticleWidth.value}px` }
+      : {};
   }
   return articleHeight.value > 0 ? { flexBasis: `${articleHeight.value}px` } : {};
 });
