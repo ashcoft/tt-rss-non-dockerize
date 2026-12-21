@@ -139,11 +139,16 @@
 					return;
 				}
 			} else {
-				// No token in the session at all means the session expired or was never
-				// established - a normal sign-out, which the client answers by showing the
-				// login screen. Only a token that exists and does not match is worth a
-				// warning; otherwise every poll from a signed-out tab fills the error log.
-				if (empty($_SESSION['csrf_token'])) {
+				// A bad token is usually a stale tab: the session expired, the page kept
+				// polling, and the token it sends belongs to a session that no longer
+				// exists. Looking for a token in the session cannot tell that apart - in
+				// SINGLE_USER_MODE the auto-login re-authenticates before dispatch and
+				// issues a fresh one. The request origin can: a same-origin request is that
+				// stale tab, anything else is worth a warning.
+				$origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '');
+				$same_origin = $origin !== '' && Config::matchesSelfUrl($origin);
+
+				if ($same_origin === true) {
 					header("Content-Type: application/json");
 					print Errors::to_json(Errors::E_UNAUTHORIZED, ["info" => "session expired"]);
 
