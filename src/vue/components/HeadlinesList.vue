@@ -1612,6 +1612,9 @@ const sanitizePreview = (headline: Headline): string => {
 }
 
 .headlines-list-content {
+  /* Measure the list, not the viewport: in wide-screen mode the article pane
+     takes half the width, so a row can be far narrower than the window. */
+  container-type: inline-size;
   background: transparent;
   padding: 0;
 }
@@ -1637,12 +1640,6 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* Rows mirror the legacy .hl / .cdm header: compact, separated by rules, not
    cards. */
-.headlines-list-content {
-  /* Measure the list, not the viewport: in wide-screen mode the article pane
-     takes half the width, so a row can be far narrower than the window. */
-  container-type: inline-size;
-}
-
 .headlines-list-content > .v-list-item {
   display: grid;
   grid-template-areas:
