@@ -211,17 +211,18 @@
           v-if="headlinesStore.selectedArticle && !feedsStore.combinedMode"
           id="content-insert_splitter"
           class="article-splitter"
+          :class="{ 'article-splitter--vertical': feedsStore.wideScreen }"
           role="separator"
-          aria-orientation="horizontal"
+          :aria-orientation="feedsStore.wideScreen ? 'vertical' : 'horizontal'"
           aria-label="Resize article pane"
-          :aria-valuemin="articleBounds.min"
-          :aria-valuemax="articleBounds.max"
-          :aria-valuenow="articleHeight || measuredArticleHeight || undefined"
+          :aria-valuemin="articlePaneBounds.min"
+          :aria-valuemax="articlePaneBounds.max"
+          :aria-valuenow="currentArticlePaneSize() || undefined"
           tabindex="0"
           title="Drag or use the arrow keys to resize the article pane; double-click resets"
           @pointerdown="startArticleResize"
           @keydown="onArticleSplitterKey"
-          @dblclick="resetArticleHeight"
+          @dblclick="resetArticlePaneSize"
         />
         <Transition name="article-panel">
           <aside
@@ -230,7 +231,7 @@
             ref="articlePanelRef"
             class="article-panel content-insert"
             tabindex="-1"
-            :style="feedsStore.wideScreen ? {} : articleStyle"
+            :style="articleStyle"
           >
             <ArticleView
               :article="headlinesStore.selectedArticle"
@@ -558,11 +559,14 @@ onUnmounted(() => {
 // Splitter sizes are persisted locally, mirroring the legacy draggable panes.
 const SIDEBAR_WIDTH_KEY = 'ttrss.sidebarWidth';
 const ARTICLE_HEIGHT_KEY = 'ttrss.articleHeight';
+const ARTICLE_WIDTH_KEY = 'ttrss.articleWidth';
 /** Matches the legacy client: 200px floor, never more than half the viewport. */
 const SIDEBAR_BOUNDS: PaneBounds = { min: 200, max: 600 };
 const ARTICLE_MIN_HEIGHT = 150;
+const ARTICLE_MIN_WIDTH = 280;
 const sidebarWidth = ref(Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || 0);
 const articleHeight = ref(Number(localStorage.getItem(ARTICLE_HEIGHT_KEY)) || 0);
+const articleWidth = ref(Number(localStorage.getItem(ARTICLE_WIDTH_KEY)) || 0);
 
 // The bounds depend on the viewport, and window.innerWidth is not reactive, so
 // the size is tracked in refs that the resize listener refreshes.
@@ -572,6 +576,7 @@ const windowHeight = ref(window.innerHeight);
 /** Size measured from the DOM, for the ARIA value before anything is stored. */
 const measuredSidebarWidth = ref(0);
 const measuredArticleHeight = ref(0);
+const measuredArticleWidth = ref(0);
 
 const sidebarBounds = computed<PaneBounds>(() => ({
   min: SIDEBAR_BOUNDS.min,
@@ -583,6 +588,24 @@ const articleBounds = computed<PaneBounds>(() => ({
   max: Math.max(ARTICLE_MIN_HEIGHT, windowHeight.value - ARTICLE_MIN_HEIGHT),
 }));
 
+/**
+ * The article pane is stacked below the list, or beside it in wide-screen mode,
+ * so the same handle resizes a height or a width. Both need their own bounds.
+ *
+ * The width ceiling keeps a usable list beside the pane: the row is a five
+ * column grid whose title track is the only flexible one, so a pane dragged
+ * over the list squeezes the headline out of the row before anything else.
+ */
+const ARTICLE_MIN_LIST_WIDTH = 420;
+
+const articleWidthBounds = computed<PaneBounds>(() => ({
+  min: ARTICLE_MIN_WIDTH,
+  max: Math.max(ARTICLE_MIN_WIDTH, windowWidth.value - ARTICLE_MIN_LIST_WIDTH),
+}));
+
+const articlePaneBounds = computed<PaneBounds>(() =>
+  feedsStore.wideScreen ? articleWidthBounds.value : articleBounds.value);
+
 /** Viewport and pane sizes change with the window; re-read them together. */
 const measurePanes = (): void => {
   windowWidth.value = window.innerWidth;
@@ -591,11 +614,18 @@ const measurePanes = (): void => {
     document.getElementById('feeds-holder')?.getBoundingClientRect().width ?? 0);
   measuredArticleHeight.value = Math.round(
     document.getElementById('content-insert')?.getBoundingClientRect().height ?? 0);
+  measuredArticleWidth.value = Math.round(
+    document.getElementById('content-insert')?.getBoundingClientRect().width ?? 0);
 };
 
 /** Size the drag starts from when nothing has been dragged yet. */
 const currentSidebarWidth = (): number => sidebarWidth.value || measuredSidebarWidth.value || 300;
 const currentArticleHeight = (): number => articleHeight.value || measuredArticleHeight.value || 400;
+const currentArticleWidth = (): number => articleWidth.value || measuredArticleWidth.value || 480;
+
+/** Whichever edge the current layout drags: the pane height, or its width. */
+const currentArticlePaneSize = (): number =>
+  feedsStore.wideScreen ? currentArticleWidth() : currentArticleHeight();
 
 const setSidebarWidth = (width: number, persist = true): void => {
   sidebarWidth.value = clampPaneSize(width, sidebarBounds.value);
@@ -605,6 +635,11 @@ const setSidebarWidth = (width: number, persist = true): void => {
 const setArticleHeight = (height: number, persist = true): void => {
   articleHeight.value = clampPaneSize(height, articleBounds.value);
   if (persist) localStorage.setItem(ARTICLE_HEIGHT_KEY, String(articleHeight.value));
+};
+
+const setArticleWidth = (width: number, persist = true): void => {
+  articleWidth.value = clampPaneSize(width, articleWidthBounds.value);
+  if (persist) localStorage.setItem(ARTICLE_WIDTH_KEY, String(articleWidth.value));
 };
 
 /** Arrow keys resize a focused handle; Shift makes the step coarser. */
@@ -619,13 +654,20 @@ const onSidebarSplitterKey = (event: KeyboardEvent): void => {
 };
 
 const onArticleSplitterKey = (event: KeyboardEvent): void => {
+  const wide = feedsStore.wideScreen;
   const next = keyboardPaneSize(
-    currentArticleHeight(), event.key, event.shiftKey, articleBounds.value, 'horizontal');
+    currentArticlePaneSize(),
+    event.key,
+    event.shiftKey,
+    articlePaneBounds.value,
+    wide ? 'vertical' : 'horizontal',
+  );
   if (next === null) return;
   event.preventDefault();
   // ArrowUp/ArrowDown are also "previous/next article" in the reading shortcuts.
   event.stopPropagation();
-  setArticleHeight(next);
+  if (wide) setArticleWidth(next);
+  else setArticleHeight(next);
 };
 
 /** Double-click forgets the stored size and returns to the theme's default. */
@@ -637,6 +679,16 @@ const resetSidebarWidth = (): void => {
 const resetArticleHeight = (): void => {
   articleHeight.value = 0;
   localStorage.removeItem(ARTICLE_HEIGHT_KEY);
+};
+
+const resetArticleWidth = (): void => {
+  articleWidth.value = 0;
+  localStorage.removeItem(ARTICLE_WIDTH_KEY);
+};
+
+const resetArticlePaneSize = (): void => {
+  if (feedsStore.wideScreen) resetArticleWidth();
+  else resetArticleHeight();
 };
 
 /**
@@ -673,9 +725,14 @@ watch(
   () => { sidebarOpen.value = false; },
   { flush: 'sync' }
 );
-const articleStyle = computed(() =>
-  articleHeight.value > 0 ? { flexBasis: `${articleHeight.value}px` } : {}
-);
+const articleStyle = computed(() => {
+  // Wide-screen puts the pane beside the list, so the stored size is a width
+  // there and a height when the list sits above it.
+  if (feedsStore.wideScreen) {
+    return articleWidth.value > 0 ? { flexBasis: `${articleWidth.value}px` } : {};
+  }
+  return articleHeight.value > 0 ? { flexBasis: `${articleHeight.value}px` } : {};
+});
 
 const startSidebarResize = (event: PointerEvent) => {
   // A drawer has no splitter to drag, even if a stale overlay or theme rule
@@ -707,15 +764,23 @@ const startSidebarResize = (event: PointerEvent) => {
 
 const startArticleResize = (event: PointerEvent) => {
   event.preventDefault();
-  const startY = event.clientY;
-  const startHeight = currentArticleHeight();
+  // Beside the list the handle drags a width, and dragging left widens the
+  // pane; stacked below it drags a height, which grows upwards.
+  const wide = feedsStore.wideScreen;
+  const startPos = wide ? event.clientX : event.clientY;
+  const startSize = wide ? currentArticleWidth() : currentArticleHeight();
   let dragged = false;
   const onMove = (moveEvent: PointerEvent) => {
     dragged = true;
-    setArticleHeight(startHeight - (moveEvent.clientY - startY), false);
+    const delta = (wide ? moveEvent.clientX : moveEvent.clientY) - startPos;
+    if (wide) setArticleWidth(startSize - delta, false);
+    else setArticleHeight(startSize - delta, false);
   };
   const onUp = () => {
-    if (dragged) setArticleHeight(articleHeight.value);
+    if (dragged) {
+      if (wide) setArticleWidth(articleWidth.value);
+      else setArticleHeight(articleHeight.value);
+    }
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
     document.removeEventListener('pointercancel', onUp);
@@ -2346,6 +2411,11 @@ onUnmounted(() => {
   cursor: row-resize;
 }
 
+/* Beside the list the same handle runs vertically, so it drags a width. */
+.article-splitter--vertical {
+  cursor: col-resize;
+}
+
 .sidebar-splitter::after,
 .article-splitter::after {
   content: '';
@@ -2377,6 +2447,20 @@ onUnmounted(() => {
 .article-splitter:focus-visible::after {
   height: 2px;
   background: rgb(var(--v-theme-primary));
+}
+
+/* A vertical handle paints a vertical grip, so it thickens in width instead. */
+.article-splitter--vertical::after {
+  inset: 0 auto 0 50%;
+  width: 1px;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.article-splitter--vertical:hover::after,
+.article-splitter--vertical:focus-visible::after {
+  width: 2px;
+  height: auto;
 }
 
 .sidebar-splitter:focus-visible,
@@ -2457,16 +2541,13 @@ onUnmounted(() => {
 
 .wide-screen .content {
   flex: 1 1 50%;
+  min-width: 0;
 }
 
 .wide-screen .article-panel {
   flex: 0 0 50%;
   border-top: 0;
   border-left: 1px solid rgba(var(--v-theme-on-background), 0.12);
-}
-
-.wide-screen .article-splitter {
-  display: none;
 }
 
 /* Status alerts must keep their height; the list below takes the rest. */
