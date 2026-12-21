@@ -139,6 +139,17 @@
 					return;
 				}
 			} else {
+				// No token in the session at all means the session expired or was never
+				// established - a normal sign-out, which the client answers by showing the
+				// login screen. Only a token that exists and does not match is worth a
+				// warning; otherwise every poll from a signed-out tab fills the error log.
+				if (empty($_SESSION['csrf_token'])) {
+					header("Content-Type: application/json");
+					print Errors::to_json(Errors::E_UNAUTHORIZED, ["info" => "session expired"]);
+
+					return;
+				}
+
 				user_error("Refusing to invoke method $method of handler $op with invalid CSRF token.", E_USER_WARNING);
 				header("Content-Type: application/json");
 				print Errors::to_json(Errors::E_UNAUTHORIZED);
