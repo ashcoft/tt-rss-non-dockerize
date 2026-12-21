@@ -904,6 +904,16 @@ const applyThemePalette = () => {
   theme.global.name.value = vuetifyThemeFor(feedsStore.currentTheme);
 };
 
+// The signed-out shell has already loaded the configured theme's stylesheet, so
+// the palette has to match it before the login form paints. Without this the
+// login screen rendered with the default light palette on a dark page, because
+// applyThemePalette() only runs once the user's preferences have loaded.
+const bootThemeName = (window as unknown as { __ttrss_theme?: unknown }).__ttrss_theme;
+
+if (typeof bootThemeName === 'string' && bootThemeName !== '') {
+  theme.global.name.value = vuetifyThemeFor(bootThemeName);
+}
+
 const systemThemeQueries =
   typeof window !== 'undefined'
     ? [window.matchMedia('(prefers-color-scheme: dark)'), window.matchMedia('(prefers-contrast: more)')]

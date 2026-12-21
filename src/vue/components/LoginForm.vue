@@ -199,6 +199,10 @@ const submitOtp = async () => {
 </script>
 
 <style scoped>
+/* The login screen renders inside <v-app>, so the Vuetify theme variables are
+   available. The card used to be hard-coded white on a hard-coded #f4f4f4 page:
+   in the night palettes the theme's on-surface colour is near-white, so every
+   label and the subtitle were light text on a white card and unreadable. */
 .login-wrapper {
   display: flex;
   align-items: center;
@@ -207,21 +211,36 @@ const submitOtp = async () => {
   background:
     radial-gradient(circle at 18% 18%, rgba(51, 153, 204, 0.1), transparent 38%),
     radial-gradient(circle at 82% 82%, rgba(102, 187, 85, 0.1), transparent 38%),
-    #f4f4f4;
+    rgb(var(--v-theme-background));
 }
 
 .login-card {
   width: 380px;
   border-top: 3px solid #3399cc;
   border-radius: 8px;
-  background: #fff;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .login-title {
   display: flex;
   align-items: center;
-  color: #257aa7;
+  /* on-surface, not primary: the shared primary (#3399cc) is only ~3.2:1 on the
+     white and sepia surfaces, below the 4.5:1 this 20px heading needs, and it
+     defeats the high-contrast palettes whose on-surface is pure black or white. */
+  color: rgb(var(--v-theme-on-surface));
   font-weight: 600;
+}
+
+/* Keep the brand accent on the icon, where contrast rules do not apply. */
+.login-title :deep(.v-icon) {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* Vuetify dims the subtitle to 60% opacity, which is too faint on the darker
+   palettes; keep it readable while staying secondary. */
+.login-card :deep(.v-card-subtitle) {
+  opacity: 0.85;
 }
 
 .login-options {
@@ -266,5 +285,18 @@ const submitOtp = async () => {
 .login-plugin-buttons :deep(button),
 .login-plugin-buttons :deep(input[type='submit']) {
   cursor: pointer;
+}
+
+/* Plugin login links (SSO providers) inherit the theme stylesheet's colours,
+   which were chosen against a white card - the night theme's hover colour drops
+   to 1.3:1 once the card follows the dark surface. Pin them to themed colours
+   so both states stay readable on every palette. */
+.login-plugin-buttons :deep(a) {
+  color: rgb(var(--v-theme-primary));
+}
+
+.login-plugin-buttons :deep(a:hover),
+.login-plugin-buttons :deep(a:focus-visible) {
+  color: rgb(var(--v-theme-on-surface));
 }
 </style>
