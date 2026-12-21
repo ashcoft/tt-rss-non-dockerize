@@ -1080,6 +1080,15 @@ onMounted(() => {
  */
 const SCROLL_PIN_MS = 500;
 
+/**
+ * Set while a next-unread gesture is being followed by a feed switch.
+ *
+ * Only a swipe needs the pin: momentum is a gesture artefact. Pinning every view
+ * change would fight a desktop reader who picks a feed and immediately presses
+ * Page Down or drags the scrollbar inside the window.
+ */
+let pinAfterViewChange = false;
+
 const pinScrollToTop = (element: HTMLElement): void => {
   const until = performance.now() + SCROLL_PIN_MS;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -1087,7 +1096,11 @@ const pinScrollToTop = (element: HTMLElement): void => {
   const release = (): void => {
     element.removeEventListener('scroll', enforce);
     element.removeEventListener('touchstart', release);
+    element.removeEventListener('pointerdown', release);
     element.removeEventListener('wheel', release);
+    // The reading shortcuts listen on document, so focus may be outside the
+    // list; capture phase sees the key before anything consumes it.
+    window.removeEventListener('keydown', release, true);
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
@@ -1104,7 +1117,10 @@ const pinScrollToTop = (element: HTMLElement): void => {
 
   element.addEventListener('scroll', enforce, { passive: true });
   element.addEventListener('touchstart', release, { passive: true });
+  // A scrollbar drag or a mouse-drag scroll fires neither touchstart nor wheel.
+  element.addEventListener('pointerdown', release, { passive: true });
   element.addEventListener('wheel', release, { passive: true });
+  window.addEventListener('keydown', release, true);
   // Never leave the listeners attached if nothing scrolls again.
   timer = setTimeout(release, SCROLL_PIN_MS + 200);
   enforce();
@@ -1116,9 +1132,12 @@ const pinScrollToTop = (element: HTMLElement): void => {
  * read-on-scroll marks them read immediately, even though nobody scrolled.
  */
 const resetForNewView = async () => {
+  const fromSwipe = pinAfterViewChange;
+  pinAfterViewChange = false;
+
   if (listRef.value) {
     listRef.value.scrollTop = 0;
-    pinScrollToTop(listRef.value);
+    if (fromSwipe) pinScrollToTop(listRef.value);
   }
 
   if (trailingCatchupTimer !== null) {
@@ -1348,7 +1367,12 @@ const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
   },
   nextUnreadReady,
   nextUnreadViewKey: () => props.viewKey,
-  onNextUnread: () => emit('next-unread'),
+  onNextUnread: () => {
+    // The view is about to change; hold the new list at the top until the
+    // gesture's momentum decays.
+    pinAfterViewChange = true;
+    emit('next-unread');
+  },
 });
 
 useLongPressContextMenu(listRef);
