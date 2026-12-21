@@ -613,10 +613,6 @@
         <a href="#" @click.prevent="emit('reload-current')">New articles found, reload feed to continue.</a>
       </div>
 
-      <div v-if="!hasMore && !loading && headlines.length > 0" class="headlines-end">
-        <a href="#" class="headlines-end-next-unread" @click.prevent="emit('next-unread')">Click to open next unread feed.</a>
-      </div>
-
       <div v-if="hasMore && !loading" class="load-more">
         <v-btn
           color="primary"
@@ -626,6 +622,18 @@
         >
           Load more
         </v-btn>
+      </div>
+
+      <!-- The end-of-list affordance is always the last thing in the list, so
+           the next unread feed is reachable without paging through the whole
+           feed first. While more pages remain it is a footer, not the tall
+           trailing spacer the final page needs. -->
+      <div
+        v-if="headlines.length > 0"
+        class="headlines-end"
+        :class="{ 'headlines-end--inline': hasMore }"
+      >
+        <a href="#" class="headlines-end-next-unread" @click.prevent="emit('next-unread')">Click to open next unread feed.</a>
       </div>
     </div>
 
@@ -2288,6 +2296,12 @@ const sanitizePreview = (headline: Headline): string => {
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
   transition: background-color var(--ttrss-motion-fast, 120ms) ease;
+}
+
+/* With pages still to load the link is a footer under the Load more button,
+   so it keeps its height but drops the trailing spacer. */
+.headlines-end--inline {
+  min-height: 0;
 }
 
 .headlines-end a:hover,

@@ -373,6 +373,81 @@ test('HeadlinesList offers reload when new articles need a reload', async () => 
   }
 });
 
+test('HeadlinesList keeps the next unread link at the end while pages remain', async () => {
+  const Component = compileComponent('../../src/vue/components/HeadlinesList.vue');
+  const headline = {
+    id: 1,
+    guid: 'article-1',
+    title: 'Article',
+    link: 'https://example.com/a',
+    content: '<p>Body</p>',
+    excerpt: '',
+    updated: 'now',
+    updated_long: 'now',
+    is_marked: false,
+    is_read: false,
+    is_published: false,
+    tags: [],
+    labels: [],
+    feed_id: 1,
+    feed_title: 'Feed',
+    comments_count: 0,
+    comments_link: '',
+    author: '',
+    score: 0,
+    note: '',
+    feed_has_icon: false,
+    pluginLeftButtons: [],
+    pluginButtons: [],
+  };
+
+  const originalIO = globalThis.IntersectionObserver;
+  const originalRO = globalThis.ResizeObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+
+  let next = 0;
+  const mounted = mount(Component, {
+    headlines: [headline],
+    loading: false,
+    combined: false,
+    hasMore: true,
+    loadingMore: false,
+    firstIdChanged: false,
+    selectedIds: new Set(),
+    'onNext-unread': () => { next++; },
+  });
+
+  try {
+    await nextTick();
+    const link = findClass(mounted.root.children, 'headlines-end-next-unread');
+    assert.ok(link, 'the end link must be offered while more pages remain');
+    assert.equal(link.tag, 'a');
+    assert.equal(typeof link.onClick, 'function');
+    link.onClick({ preventDefault() {} });
+    assert.equal(next, 1, 'clicking the link must emit next-unread');
+
+    const footer = findClass(mounted.root.children, 'headlines-end');
+    assert.ok(footer, 'the link must sit in the end-of-list footer');
+    assert.ok(
+      String(footer.class ?? '').split(/\s+/).includes('headlines-end--inline'),
+      'the footer must drop its trailing spacer while pages remain',
+    );
+  } finally {
+    mounted.app.unmount();
+    globalThis.IntersectionObserver = originalIO;
+    globalThis.ResizeObserver = originalRO;
+  }
+});
+
 test('HeadlinesList emits next-unread on an upward swipe with no headlines', async () => {
   const originalWindow = globalThis.window;
   globalThis.window = {
