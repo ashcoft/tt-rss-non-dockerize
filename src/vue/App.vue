@@ -95,6 +95,7 @@
             :feed-info="feedsStore.currentFeed"
             :feed-is-cat="feedsStore.currentIsCat"
             :feed-count="currentCategoryFeedCount"
+            :feed-count-unread="currentCategoryUnreadFeedCount"
             :feed-error="headlinesStore.feedError"
             :icons-url="feedsStore.iconsUrl"
             :model-view-mode="headlinesStore.viewMode"
@@ -728,6 +729,18 @@ const currentCategoryFeedCount = computed(() => {
   const ids = feedsStore.categorySubtreeIds(rootId);
   return feedsStore.feeds.filter(
     feed => feed.cat_id !== null && ids.has(feed.cat_id)
+  ).length;
+});
+
+/** Feeds in the selected category that still have unread articles. */
+const currentCategoryUnreadFeedCount = computed(() => {
+  if (!feedsStore.currentIsCat || feedsStore.currentFeedId == null) return 0;
+  const rootId = Number(feedsStore.currentFeedId);
+  if (!Number.isFinite(rootId)) return 0;
+
+  const ids = feedsStore.categorySubtreeIds(rootId);
+  return feedsStore.feeds.filter(
+    feed => feed.cat_id !== null && ids.has(feed.cat_id) && feed.unread > 0
   ).length;
 });
 

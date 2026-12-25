@@ -296,3 +296,66 @@ test('recently read shows the loaded rows instead of a bare zero', async () => {
   }
 });
 
+
+// The `N feeds` badge follows the view too: in the unread view it counts the
+// feeds that still have unread articles, so it drops as they are cleared.
+test('the feeds badge counts feeds with unread in the unread view', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 3, title: 'Category', unread: 40 },
+    feedIsCat: true,
+    feedCount: 12,
+    feedCountUnread: 4,
+    modelViewMode: 'unread',
+  });
+
+  try {
+    await nextTick();
+    const badge = elements.find(element => element.props.class === 'toolbar-feed-count');
+    assert.ok(badge, 'expected a feeds badge');
+    assert.equal(textOf(badge), '4 feeds');
+    assert.equal(badge.props.title, '4 feeds with unread in this category');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the feeds badge is the plain category size in other views', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 3, title: 'Category', unread: 40 },
+    feedIsCat: true,
+    feedCount: 12,
+    feedCountUnread: 4,
+    modelViewMode: 'adaptive',
+  });
+
+  try {
+    await nextTick();
+    const badge = elements.find(element => element.props.class === 'toolbar-feed-count');
+    assert.ok(badge, 'expected a feeds badge');
+    assert.equal(textOf(badge), '12 feeds');
+    assert.equal(badge.props.title, '12 feeds in this category');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the feeds badge disappears when no feed has unread left', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 3, title: 'Category', unread: 0 },
+    feedIsCat: true,
+    feedCount: 12,
+    feedCountUnread: 0,
+    modelViewMode: 'unread',
+  });
+
+  try {
+    await nextTick();
+    assert.equal(
+      elements.find(element => element.props.class === 'toolbar-feed-count'),
+      undefined,
+      'a category of 12 feeds must not read "0 feeds"',
+    );
+  } finally {
+    app.unmount();
+  }
+});

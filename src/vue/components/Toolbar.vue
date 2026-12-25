@@ -14,10 +14,10 @@
         <v-icon v-else icon="mdi-rss" size="18" class="feed-icon" />
         <span class="toolbar-feed-title">{{ feedInfo.title }}</span>
         <span
-          v-if="feedIsCat && (feedCount ?? 0) > 0"
+          v-if="feedBadge"
           class="toolbar-feed-count"
-          :title="`${feedCount} feeds in this category`"
-        >{{ feedCount }} {{ feedCount === 1 ? 'feed' : 'feeds' }}</span>
+          :title="feedBadge.title"
+        >{{ feedBadge.value }} {{ feedBadge.value === 1 ? 'feed' : 'feeds' }}</span>
       </template>
       <span
         v-if="counter"
@@ -242,6 +242,8 @@ interface Props {
   feedIsCat?: boolean;
   /** Feeds in the selected category, including subcategories. */
   feedCount?: number;
+  /** Feeds in the selected category that still have unread articles. */
+  feedCountUnread?: number;
   /** The current feed's last update error, shown as an icon when set. */
   feedError?: string | null;
   modelViewMode?: string;
@@ -298,6 +300,7 @@ const props = withDefaults(defineProps<Props>(), {
   pluginUpdates: false,
   cdmExpanded: true,
   selectedCount: 0,
+  feedCountUnread: 0,
   searchQuery: '',
   wideScreen: false,
   viewCount: null,
@@ -347,6 +350,25 @@ watch(
 // local selects must follow the props instead of only initialising from them.
 watch(() => props.modelViewMode, (value) => { viewMode.value = value; });
 watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
+
+/**
+ * The `N feeds` badge. In the unread view it counts the feeds that still have
+ * unread articles, so it drops as the reader clears them; otherwise it is the
+ * plain size of the category.
+ */
+const feedBadge = computed<{ value: number; title: string } | null>(() => {
+  if (!props.feedIsCat) return null;
+
+  if (props.modelViewMode === 'unread') {
+    const unreadFeeds = props.feedCountUnread ?? 0;
+    if (unreadFeeds <= 0) return null;
+    return { value: unreadFeeds, title: `${unreadFeeds} feeds with unread in this category` };
+  }
+
+  const total = props.feedCount ?? 0;
+  if (total <= 0) return null;
+  return { value: total, title: `${total} feeds in this category` };
+});
 
 /** View modes the server does not count per feed; the loaded rows describe them. */
 const SELECTION_MODES = new Set(['marked', 'published', 'has_note']);

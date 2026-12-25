@@ -665,10 +665,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const feedUnreadDeltas = new Map<number, number>();
 
       // Update local state and track feed unread changes
+      let markedRead = 0;
       articleIds.forEach(id => {
         const headline = headlines.value.find(h => h.id === id);
         if (headline && !headline.is_read) {
           headline.is_read = true;
+          markedRead += 1;
           const delta = feedUnreadDeltas.get(headline.feed_id) || 0;
           feedUnreadDeltas.set(headline.feed_id, delta - 1);
         }
@@ -678,6 +680,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
+      // Virtual feeds (All articles, Fresh...) have no per-feed counter to
+      // decrement above, so their badge would wait for the server poll.
+      const virtualId = feedsStore.currentFeedId;
+      if (markedRead > 0 && typeof virtualId === 'number' && virtualId < 0) {
+        feedsStore.updateSpecialUnread(virtualId, -markedRead);
+      }
       void feedsStore.refreshCounters();
     } catch (err) {
       console.error('Failed to mark as read:', err);
@@ -692,10 +700,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
 
+      let markedUnread = 0;
       articleIds.forEach(id => {
         const headline = headlines.value.find(h => h.id === id);
         if (headline?.is_read) {
           headline.is_read = false;
+          markedUnread += 1;
           const delta = feedUnreadDeltas.get(headline.feed_id) || 0;
           feedUnreadDeltas.set(headline.feed_id, delta + 1);
         }
@@ -705,6 +715,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
+      const virtualId = feedsStore.currentFeedId;
+      if (markedUnread > 0 && typeof virtualId === 'number' && virtualId < 0) {
+        feedsStore.updateSpecialUnread(virtualId, markedUnread);
+      }
       void feedsStore.refreshCounters();
     } catch (err) {
       console.error('Failed to mark as unread:', err);

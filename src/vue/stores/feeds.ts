@@ -343,6 +343,18 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
+  /**
+   * Adjust a virtual feed's counter (All articles, Fresh, Starred...). Their
+   * counters only arrive from `getAllCounters()`, so without this the badge
+   * would sit still while catch-up marks rows read in that view.
+   */
+  function updateSpecialUnread(feedId: number, delta: number) {
+    const current = specialCounters.value[feedId] ?? 0;
+    const next = Math.max(0, current + delta);
+    if (next === current) return;
+    specialCounters.value = { ...specialCounters.value, [feedId]: next };
+  }
+
   function updateCategoryUnread(catId: number, delta: number) {
     const cat = categories.value.find(c => c.id === catId);
     if (cat) {
@@ -923,6 +935,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     categorySubtreeIds,
     updateFeedUnread,
     updateCategoryUnread,
+    updateSpecialUnread,
     refreshCounters,
     addFeed,
     loadFeedDetails,
