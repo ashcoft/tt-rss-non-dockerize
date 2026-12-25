@@ -354,13 +354,13 @@ watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
  * before the first page arrives.
  */
 const counter = computed<{ value: number; title: string } | null>(() => {
-  if (props.viewCount !== null && props.viewCount !== undefined) {
+  if (props.viewCount !== null) {
     const unit = {
       unread: 'unread',
       marked: 'starred',
       published: 'published',
       has_note: 'with a note',
-    }[props.modelViewMode ?? ''] ?? 'articles';
+    }[props.modelViewMode] ?? 'articles';
     return { value: props.viewCount, title: `${props.viewCount} ${unit}` };
   }
 

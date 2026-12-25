@@ -295,7 +295,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       case 'published':
         return headlines.value.filter(h => h.is_published).length;
       case 'has_note':
-        return headlines.value.filter(h => Boolean(h.note?.trim())).length;
+        return headlines.value.filter(h => Boolean(h.note.trim())).length;
       default:
         return headlines.value.length;
     }
