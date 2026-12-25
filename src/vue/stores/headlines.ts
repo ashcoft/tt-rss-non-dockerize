@@ -657,14 +657,13 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
-  /**
-   * Virtual feeds (All articles, Fresh...) have no per-feed counter to adjust,
-   * so catch-up would leave their badge waiting for the server poll.
-   */
-  function adjustVirtualFeedUnread(feedsStore: ReturnType<typeof useFeedsStore>, delta: number) {
-    const feedId = feedsStore.currentFeedId;
-    if (delta === 0 || typeof feedId !== 'number' || feedId >= 0) return;
-    feedsStore.updateSpecialUnread(feedId, delta);
+  /** True when a virtual feed's list would hold this headline. */
+  function virtualFeedLists(feedId: number, headline: Headline): boolean {
+    if (feedId === -1) return headline.is_marked;
+    if (feedId === -2) return headline.is_published;
+    // Recently read lists articles that are already read, so it has no unread
+    // queue to keep in step.
+    return feedId !== -6;
   }
 
   /**
@@ -673,29 +672,35 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * counter, so catch-up would otherwise wait for the server poll).
    */
   async function applyReadState(articleIds: number[], read: boolean) {
+    const feedsStore = useFeedsStore();
+    // Captured before the request: the reader may switch views while it runs.
+    const virtualFeedId = feedsStore.currentIsCat ? null : feedsStore.currentFeedId;
     const action = read ? 'mark_read' : 'mark_unread';
 
     try {
       await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
 
-      const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
       const step = read ? -1 : 1;
-      let changed = 0;
+      let virtualChanged = 0;
 
       for (const id of articleIds) {
         const headline = headlines.value.find(h => h.id === id);
         if (!headline || headline.is_read === read) continue;
 
         headline.is_read = read;
-        changed += 1;
         feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
+        if (typeof virtualFeedId === 'number' && virtualFeedLists(virtualFeedId, headline)) {
+          virtualChanged += 1;
+        }
       }
 
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
-      adjustVirtualFeedUnread(feedsStore, step * changed);
+      if (typeof virtualFeedId === 'number' && virtualChanged > 0) {
+        feedsStore.updateSpecialUnread(virtualFeedId, step * virtualChanged);
+      }
       void feedsStore.refreshCounters();
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
