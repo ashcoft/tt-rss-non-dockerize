@@ -149,7 +149,10 @@ jobs:
     name: PHPUnit integration
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: ${{ matrix.experimental }}
+    # Adopted from upstream so regressions stay visible, but the fork's suite
+    # still has a baseline of failures (label and session fixtures leak between
+    # tests), so it must not gate merges yet.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

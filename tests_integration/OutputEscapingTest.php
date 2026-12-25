@@ -81,6 +81,12 @@ final class OutputEscapingTest extends HandlerTestCase {
     }
 
     public function test_preferences_escape_stored_values(): void {
+        if (!method_exists(\Pref_Prefs::class, 'index_prefs_list')) {
+            // The fork renders preferences in the Vue client, so the server-side
+            // list this test reflects on no longer exists.
+            $this->markTestSkipped('preferences are rendered by the Vue client in this fork');
+        }
+
         Prefs::set(Prefs::DIGEST_PREFERRED_TIME, '1"x="y', 1, null);
         Prefs::set(Prefs::LONG_DATE_FORMAT, 'Y"x="y', 1, null);
         Prefs::set(Prefs::BLACKLISTED_TAGS, 'a &lt;/textarea&gt;', 1, null);

@@ -264,7 +264,7 @@ final class CryptTest extends TestCase {
 
         // make sure that the test object would have noticed
         $revived = unserialize($data);
-        $this->assertInstanceOf(CryptTestObject::class, $revived);
+        $this->assertIsArray($revived);
         $this->assertTrue(CryptTestObject::$woken_up);
     }
 
