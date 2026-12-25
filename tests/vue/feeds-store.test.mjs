@@ -276,21 +276,16 @@ test('currentFeed carries the archived total when nothing is unread', () => {
 // Virtual feed counters (All articles, Fresh, Starred...) only arrive from
 // getAllCounters, so catch-up has to lower them locally or the toolbar badge
 // sits still while the reader scrolls.
-test('a virtual feed counter can be lowered and never goes negative', () => {
+test('a virtual feed counter follows the catch-up deltas', () => {
   const store = loadFeedsStore({});
   store.specialCounters.value = { [-4]: 7 };
 
   store.updateSpecialUnread(-4, -2);
-  assert.equal(store.specialCounters.value[-4], 5);
+  assert.equal(store.specialCounters.value[-4], 5, 'two rows read lower it by two');
 
   store.updateSpecialUnread(-4, -10);
   assert.equal(store.specialCounters.value[-4], 0, 'the counter stops at zero');
-});
-
-test('an unknown virtual feed is not pushed below zero', () => {
-  const store = loadFeedsStore({});
 
   store.updateSpecialUnread(-3, -1);
-
   assert.equal(store.specialCounters.value[-3], undefined, 'a no-op must not invent an entry');
 });

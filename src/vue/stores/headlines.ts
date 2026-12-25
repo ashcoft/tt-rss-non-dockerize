@@ -667,66 +667,44 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     feedsStore.updateSpecialUnread(feedId, delta);
   }
 
-  async function markAsRead(articleIds: number[]) {
+  /**
+   * Move rows to the requested read state, then keep the counters in step: the
+   * source feeds, and the virtual feed the reader is in (which has no per-feed
+   * counter, so catch-up would otherwise wait for the server poll).
+   */
+  async function applyReadState(articleIds: number[], read: boolean) {
+    const action = read ? 'mark_read' : 'mark_unread';
+
     try {
-      await runMutation('mark_read', articleIds, () => api.catchupArticles(articleIds, 0));
+      await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
 
       const feedsStore = useFeedsStore();
       const feedUnreadDeltas = new Map<number, number>();
+      const step = read ? -1 : 1;
+      let changed = 0;
 
-      // Update local state and track feed unread changes
-      let markedRead = 0;
-      articleIds.forEach(id => {
+      for (const id of articleIds) {
         const headline = headlines.value.find(h => h.id === id);
-        if (headline && !headline.is_read) {
-          headline.is_read = true;
-          markedRead += 1;
-          const delta = feedUnreadDeltas.get(headline.feed_id) || 0;
-          feedUnreadDeltas.set(headline.feed_id, delta - 1);
-        }
-      });
+        if (!headline || headline.is_read === read) continue;
 
-      // Update feed unread counts
+        headline.is_read = read;
+        changed += 1;
+        feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
+      }
+
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
-      adjustVirtualFeedUnread(feedsStore, -markedRead);
+      adjustVirtualFeedUnread(feedsStore, step * changed);
       void feedsStore.refreshCounters();
     } catch (err) {
-      console.error('Failed to mark as read:', err);
+      console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     }
   }
 
-  async function markAsUnread(articleIds: number[]) {
-    try {
-      await runMutation('mark_unread', articleIds, () => api.catchupArticles(articleIds, 1));
-
-      const feedsStore = useFeedsStore();
-      const feedUnreadDeltas = new Map<number, number>();
-
-      let markedUnread = 0;
-      articleIds.forEach(id => {
-        const headline = headlines.value.find(h => h.id === id);
-        if (headline?.is_read) {
-          headline.is_read = false;
-          markedUnread += 1;
-          const delta = feedUnreadDeltas.get(headline.feed_id) || 0;
-          feedUnreadDeltas.set(headline.feed_id, delta + 1);
-        }
-      });
-
-      // Update feed unread counts
-      feedUnreadDeltas.forEach((delta, feedId) => {
-        feedsStore.updateFeedUnread(feedId, delta);
-      });
-      adjustVirtualFeedUnread(feedsStore, markedUnread);
-      void feedsStore.refreshCounters();
-    } catch (err) {
-      console.error('Failed to mark as unread:', err);
-      throw err;
-    }
-  }
+  const markAsRead = (articleIds: number[]) => applyReadState(articleIds, true);
+  const markAsUnread = (articleIds: number[]) => applyReadState(articleIds, false);
 
   async function toggleStar(articleId: number) {
     const headline = headlines.value.find(h => h.id === articleId);

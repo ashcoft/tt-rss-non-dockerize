@@ -180,182 +180,108 @@ test('the toolbar prefers the unread count over the virtual feed total', async (
   }
 });
 
-// The badge follows the active view: the unread and adaptive views show the
-// feed's unread total (catch-up lowers it row by row), the selections the
-// server does not count per feed use the loaded rows, and labels get a badge
-// even though they report no feed info.
-test('the unread view shows the feed unread total', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: 1, title: 'Feed', unread: 42, aux: 900 },
-    modelViewMode: 'unread',
-    viewCount: 30,
-  });
+/** Mount the toolbar, settle the render, and hand back its two badges. */
+async function badges(props) {
+  const { app, elements } = mountToolbar(props);
+  await nextTick();
+  return {
+    app,
+    counter: elements.find(element => element.props.class === 'toolbar-counter'),
+    feeds: elements.find(element => element.props.class === 'toolbar-feed-count'),
+  };
+}
 
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'expected a toolbar counter');
-    assert.equal(textOf(counter), '42', 'the feed total wins over the loaded page');
-    assert.equal(counter.props.title, '42 unread');
-  } finally {
-    app.unmount();
+// The badge above the articles follows the view: unread shows the feed's queue
+// (which catch-up lowers row by row), the selections the server does not count
+// per feed use the loaded rows, and a load keeps the feed counters as fallback.
+test('the counter follows the active view', async () => {
+  const cases = [
+    {
+      name: 'unread uses the feed total, not the loaded page',
+      props: { feedInfo: { id: 1, title: 'Feed', unread: 42, aux: 900 }, modelViewMode: 'unread', viewCount: 30 },
+      text: '42',
+      title: '42 unread',
+    },
+    {
+      name: 'an emptied unread view still shows zero',
+      props: { feedInfo: { id: 1, title: 'Feed', unread: 0, aux: 900 }, modelViewMode: 'unread', viewCount: 0 },
+      text: '0',
+      title: '0 unread',
+    },
+    {
+      name: 'starred counts the loaded rows',
+      props: { feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 }, modelViewMode: 'marked', viewCount: 3 },
+      text: '3',
+      title: '3 starred',
+    },
+    {
+      name: 'a label without feed info uses the loaded rows',
+      props: { feedInfo: null, modelViewMode: 'unread', viewCount: 12 },
+      text: '12',
+      title: '12 unread',
+    },
+    {
+      name: 'a selection view falls back to the feed counters while loading',
+      props: { feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 }, modelViewMode: 'marked', viewCount: null },
+      text: '90',
+      title: '90 articles',
+    },
+    {
+      name: 'recently read ignores the unread filter',
+      props: { feedInfo: { id: -6, title: 'Recently read', unread: 0, aux: 0 }, modelViewMode: 'unread', viewCount: 30 },
+      text: '30',
+      title: '30 unread',
+    },
+  ];
+
+  for (const entry of cases) {
+    const { app, counter } = await badges(entry.props);
+    try {
+      assert.ok(counter, `${entry.name}: expected a toolbar counter`);
+      assert.equal(textOf(counter), entry.text, entry.name);
+      assert.equal(counter.props.title, entry.title, entry.name);
+    } finally {
+      app.unmount();
+    }
   }
 });
-
-test('the badge names the starred view from the loaded rows', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
-    modelViewMode: 'marked',
-    viewCount: 3,
-  });
-
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'expected a toolbar counter');
-    assert.equal(textOf(counter), '3');
-    assert.equal(counter.props.title, '3 starred');
-  } finally {
-    app.unmount();
-  }
-});
-
-test('an emptied unread view still shows zero', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: 1, title: 'Feed', unread: 0, aux: 900 },
-    modelViewMode: 'unread',
-    viewCount: 0,
-  });
-
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'zero is a count, not a missing counter');
-    assert.equal(textOf(counter), '0');
-    assert.equal(counter.props.title, '0 unread');
-  } finally {
-    app.unmount();
-  }
-});
-
-test('a label without feed info still shows the loaded count', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: null,
-    modelViewMode: 'unread',
-    viewCount: 12,
-  });
-
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'labels have no feed info, so the loaded rows are the only source');
-    assert.equal(textOf(counter), '12');
-    assert.equal(counter.props.title, '12 unread');
-  } finally {
-    app.unmount();
-  }
-});
-
-// While a foreground load runs the loaded rows belong to the previous view, so
-// the badge must fall back to the feed counters instead of labelling the new
-// selection with the old page.
-test('a selection view falls back to the feed counters while loading', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
-    modelViewMode: 'marked',
-    viewCount: null,
-  });
-
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'expected a toolbar counter');
-    assert.equal(textOf(counter), '90', 'the feed total stands in for the missing page');
-  } finally {
-    app.unmount();
-  }
-});
-
-// Recently read ignores the unread filter server-side, so "0 unread" beside a
-// full list would be wrong; the loaded rows describe that view.
-test('recently read shows the loaded rows instead of a bare zero', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: -6, title: 'Recently read', unread: 0, aux: 0 },
-    modelViewMode: 'unread',
-    viewCount: 30,
-  });
-
-  try {
-    await nextTick();
-    const counter = elements.find(element => element.props.class === 'toolbar-counter');
-    assert.ok(counter, 'expected a toolbar counter');
-    assert.equal(textOf(counter), '30');
-    assert.equal(counter.props.title, '30 unread');
-  } finally {
-    app.unmount();
-  }
-});
-
 
 // The `N feeds` badge follows the view too: in the unread view it counts the
 // feeds that still have unread articles, so it drops as they are cleared.
-test('the feeds badge counts feeds with unread in the unread view', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: 3, title: 'Category', unread: 40 },
-    feedIsCat: true,
-    feedCount: 12,
-    feedCountUnread: 4,
-    modelViewMode: 'unread',
-  });
+test('the feeds badge follows the active view', async () => {
+  const cases = [
+    {
+      name: 'unread counts feeds with unread',
+      props: { feedInfo: { id: 3, title: 'Category', unread: 40 }, feedIsCat: true, feedCount: 12, feedCountUnread: 4, modelViewMode: 'unread' },
+      text: '4 feeds',
+      title: '4 feeds with unread in this category',
+    },
+    {
+      name: 'other views count every feed',
+      props: { feedInfo: { id: 3, title: 'Category', unread: 40 }, feedIsCat: true, feedCount: 12, feedCountUnread: 4, modelViewMode: 'adaptive' },
+      text: '12 feeds',
+      title: '12 feeds in this category',
+    },
+    {
+      name: 'no badge once every feed is read',
+      props: { feedInfo: { id: 3, title: 'Category', unread: 0 }, feedIsCat: true, feedCount: 12, feedCountUnread: 0, modelViewMode: 'unread' },
+      text: null,
+      title: null,
+    },
+  ];
 
-  try {
-    await nextTick();
-    const badge = elements.find(element => element.props.class === 'toolbar-feed-count');
-    assert.ok(badge, 'expected a feeds badge');
-    assert.equal(textOf(badge), '4 feeds');
-    assert.equal(badge.props.title, '4 feeds with unread in this category');
-  } finally {
-    app.unmount();
-  }
-});
-
-test('the feeds badge is the plain category size in other views', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: 3, title: 'Category', unread: 40 },
-    feedIsCat: true,
-    feedCount: 12,
-    feedCountUnread: 4,
-    modelViewMode: 'adaptive',
-  });
-
-  try {
-    await nextTick();
-    const badge = elements.find(element => element.props.class === 'toolbar-feed-count');
-    assert.ok(badge, 'expected a feeds badge');
-    assert.equal(textOf(badge), '12 feeds');
-    assert.equal(badge.props.title, '12 feeds in this category');
-  } finally {
-    app.unmount();
-  }
-});
-
-test('the feeds badge disappears when no feed has unread left', async () => {
-  const { app, elements } = mountToolbar({
-    feedInfo: { id: 3, title: 'Category', unread: 0 },
-    feedIsCat: true,
-    feedCount: 12,
-    feedCountUnread: 0,
-    modelViewMode: 'unread',
-  });
-
-  try {
-    await nextTick();
-    assert.equal(
-      elements.find(element => element.props.class === 'toolbar-feed-count'),
-      undefined,
-      'a category of 12 feeds must not read "0 feeds"',
-    );
-  } finally {
-    app.unmount();
+  for (const entry of cases) {
+    const { app, feeds } = await badges(entry.props);
+    try {
+      if (entry.text === null) {
+        assert.equal(feeds, undefined, `${entry.name}: a category of 12 feeds must not read "0 feeds"`);
+      } else {
+        assert.ok(feeds, `${entry.name}: expected a feeds badge`);
+        assert.equal(textOf(feeds), entry.text, entry.name);
+        assert.equal(feeds.props.title, entry.title, entry.name);
+      }
+    } finally {
+      app.unmount();
+    }
   }
 });
