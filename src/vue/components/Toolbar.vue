@@ -360,7 +360,7 @@ const feedBadge = computed<{ value: number; title: string } | null>(() => {
   if (!props.feedIsCat) return null;
 
   if (props.modelViewMode === 'unread') {
-    const unreadFeeds = props.feedCountUnread ?? 0;
+    const unreadFeeds = props.feedCountUnread;
     if (unreadFeeds <= 0) return null;
     return { value: unreadFeeds, title: `${unreadFeeds} feeds with unread in this category` };
   }

@@ -657,6 +657,16 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
+  /**
+   * Virtual feeds (All articles, Fresh...) have no per-feed counter to adjust,
+   * so catch-up would leave their badge waiting for the server poll.
+   */
+  function adjustVirtualFeedUnread(feedsStore: ReturnType<typeof useFeedsStore>, delta: number) {
+    const feedId = feedsStore.currentFeedId;
+    if (delta === 0 || typeof feedId !== 'number' || feedId >= 0) return;
+    feedsStore.updateSpecialUnread(feedId, delta);
+  }
+
   async function markAsRead(articleIds: number[]) {
     try {
       await runMutation('mark_read', articleIds, () => api.catchupArticles(articleIds, 0));
@@ -680,12 +690,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
-      // Virtual feeds (All articles, Fresh...) have no per-feed counter to
-      // decrement above, so their badge would wait for the server poll.
-      const virtualId = feedsStore.currentFeedId;
-      if (markedRead > 0 && typeof virtualId === 'number' && virtualId < 0) {
-        feedsStore.updateSpecialUnread(virtualId, -markedRead);
-      }
+      adjustVirtualFeedUnread(feedsStore, -markedRead);
       void feedsStore.refreshCounters();
     } catch (err) {
       console.error('Failed to mark as read:', err);
@@ -715,10 +720,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       feedUnreadDeltas.forEach((delta, feedId) => {
         feedsStore.updateFeedUnread(feedId, delta);
       });
-      const virtualId = feedsStore.currentFeedId;
-      if (markedUnread > 0 && typeof virtualId === 'number' && virtualId < 0) {
-        feedsStore.updateSpecialUnread(virtualId, markedUnread);
-      }
+      adjustVirtualFeedUnread(feedsStore, markedUnread);
       void feedsStore.refreshCounters();
     } catch (err) {
       console.error('Failed to mark as unread:', err);

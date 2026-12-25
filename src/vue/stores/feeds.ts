@@ -349,10 +349,15 @@ export const useFeedsStore = defineStore('feeds', () => {
    * would sit still while catch-up marks rows read in that view.
    */
   function updateSpecialUnread(feedId: number, delta: number) {
-    const current = specialCounters.value[feedId] ?? 0;
+    const entries = Object.entries(specialCounters.value);
+    const current = entries.find(([key]) => Number(key) === feedId)?.[1] ?? 0;
     const next = Math.max(0, current + delta);
     if (next === current) return;
-    specialCounters.value = { ...specialCounters.value, [feedId]: next };
+
+    specialCounters.value = Object.fromEntries([
+      ...entries.filter(([key]) => Number(key) !== feedId),
+      [String(feedId), next],
+    ]);
   }
 
   function updateCategoryUnread(catId: number, delta: number) {
