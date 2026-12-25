@@ -94,7 +94,8 @@
           <Toolbar
             :feed-info="feedsStore.currentFeed"
             :feed-is-cat="feedsStore.currentIsCat"
-            :feed-count="currentCategoryFeedCount"
+            :feed-count="currentCategoryFeedCounts.total"
+            :feed-count-unread="currentCategoryFeedCounts.unread"
             :feed-error="headlinesStore.feedError"
             :icons-url="feedsStore.iconsUrl"
             :model-view-mode="headlinesStore.viewMode"
@@ -719,16 +720,22 @@ const resetArticlePaneSize = (): void => {
  */
 const treeIsDrawer = computed(() => feedsStore.wideScreen && !feedsStore.combinedMode);
 
-/** Feeds in the selected category, including its subcategories. */
-const currentCategoryFeedCount = computed(() => {
-  if (!feedsStore.currentIsCat || feedsStore.currentFeedId == null) return 0;
+/**
+ * The selected category's feeds, including its subcategories: the total and how
+ * many still have unread articles.
+ */
+const currentCategoryFeedCounts = computed(() => {
+  const counts = { total: 0, unread: 0 };
+  if (!feedsStore.currentIsCat || feedsStore.currentFeedId == null) return counts;
   const rootId = Number(feedsStore.currentFeedId);
-  if (!Number.isFinite(rootId)) return 0;
+  if (!Number.isFinite(rootId)) return counts;
 
   const ids = feedsStore.categorySubtreeIds(rootId);
-  return feedsStore.feeds.filter(
-    feed => feed.cat_id !== null && ids.has(feed.cat_id)
-  ).length;
+  const feeds = feedsStore.feeds.filter(feed => feed.cat_id !== null && ids.has(feed.cat_id));
+  return {
+    total: feeds.length,
+    unread: feeds.filter(feed => feed.unread > 0).length,
+  };
 });
 
 const sidebarStyle = computed(() => {
