@@ -351,6 +351,9 @@ watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
 /** View modes the server does not count per feed; the loaded rows describe them. */
 const SELECTION_MODES = new Set(['marked', 'published', 'has_note']);
 
+/** Virtual feeds whose list ignores the unread filter, so "0 unread" would lie. */
+const UNFILTERED_FEED_IDS = new Set([-6]);
+
 const COUNTER_UNITS = new Map<string, string>([
   ['unread', 'unread'],
   ['marked', 'starred'],
@@ -371,26 +374,33 @@ const COUNTER_UNITS = new Map<string, string>([
 const counter = computed<{ value: number; title: string } | null>(() => {
   const info = props.feedInfo;
   const mode = props.modelViewMode;
+  // null while a foreground load runs, so a stale page never labels the new view.
+  const loaded = props.viewCount;
 
-  if (info && mode === 'unread') {
+  // The unread view shows the queue the reader is working through, which
+  // catch-up lowers row by row. Feeds that ignore the unread filter would
+  // report a meaningless zero here.
+  if (info && mode === 'unread' && !UNFILTERED_FEED_IDS.has(info.id)) {
     return { value: info.unread, title: `${info.unread} unread` };
   }
 
-  if (info && mode === 'adaptive' && info.unread > 0) {
-    return { value: info.unread, title: `${info.unread} unread` };
-  }
-
-  if (info && !SELECTION_MODES.has(mode) && (info.aux ?? 0) > 0) {
-    return { value: info.aux, title: `${info.aux} articles` };
-  }
-
-  if (props.viewCount !== null) {
+  // Starred, published and with-note have no per-feed counter, so the loaded
+  // rows are the only source; labels report no feed info at all.
+  if (SELECTION_MODES.has(mode) && loaded !== null) {
     const unit = COUNTER_UNITS.get(mode) ?? 'articles';
-    return { value: props.viewCount, title: `${props.viewCount} ${unit}` };
+    return { value: loaded, title: `${loaded} ${unit}` };
   }
 
   if (info && info.unread > 0) return { value: info.unread, title: `${info.unread} unread` };
+  // Starred/published/archived have no unread counter once read; show their
+  // total so the count above the articles is not blank.
   if (info && (info.aux ?? 0) > 0) return { value: info.aux, title: `${info.aux} articles` };
+
+  if (loaded !== null) {
+    const unit = COUNTER_UNITS.get(mode) ?? 'articles';
+    return { value: loaded, title: `${loaded} ${unit}` };
+  }
+
   return null;
 });
 

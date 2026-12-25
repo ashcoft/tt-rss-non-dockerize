@@ -255,3 +255,43 @@ test('a label without feed info still shows the loaded count', async () => {
     app.unmount();
   }
 });
+
+// While a foreground load runs the loaded rows belong to the previous view, so
+// the badge must fall back to the feed counters instead of labelling the new
+// selection with the old page.
+test('a selection view falls back to the feed counters while loading', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
+    modelViewMode: 'marked',
+    viewCount: null,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '90', 'the feed total stands in for the missing page');
+  } finally {
+    app.unmount();
+  }
+});
+
+// Recently read ignores the unread filter server-side, so "0 unread" beside a
+// full list would be wrong; the loaded rows describe that view.
+test('recently read shows the loaded rows instead of a bare zero', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -6, title: 'Recently read', unread: 0, aux: 0 },
+    modelViewMode: 'unread',
+    viewCount: 30,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '30');
+    assert.equal(counter.props.title, '30 unread');
+  } finally {
+    app.unmount();
+  }
+});

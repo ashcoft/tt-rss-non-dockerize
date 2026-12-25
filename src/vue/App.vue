@@ -108,7 +108,7 @@
             :plugin-updates="pluginUpdatesAvailable"
             :cdm-expanded="feedsStore.cdmExpanded"
             :selected-count="headlinesStore.selectionCount"
-            :view-count="headlinesStore.viewCount"
+            :view-count="headlinesStore.loading ? null : headlinesStore.viewCount"
             :search-query="headlinesStore.searchQuery"
             :wide-screen="feedsStore.wideScreen"
             :plugin-menu-items="headlinesStore.pluginMenuItems"
