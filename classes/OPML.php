@@ -20,6 +20,26 @@ class OPML extends Handler_Protected {
 
 	// Export
 
+	public static function format_category_outline(string $cat_title, string $ttrss_specific_qpart): string {
+		return "<outline text=\"$cat_title\" title=\"$cat_title\" $ttrss_specific_qpart>\n";
+	}
+
+	public static function format_feed_outline(string $title, string $url, string $ttrss_specific_qpart, string $html_url_qpart): string {
+		return "<outline type=\"rss\" text=\"$title\" title=\"$title\" xmlUrl=\"$url\" $ttrss_specific_qpart $html_url_qpart/>\n";
+	}
+
+	public static function cleanup_empty_categories(DOMDocument $doc): void {
+		$xpath = new DOMXPath($doc);
+		$outlines = $xpath->query("//outline[@title and not(@xmlUrl)]");
+
+		// cleanup empty categories
+		/** @var DOMElement $node */
+		foreach ($outlines as $node) {
+			if ($node->getElementsByTagName('outline')->length == 0)
+				$node->parentNode->removeChild($node);
+		}
+	}
+
 	private function opml_export_category(int $owner_uid, int $cat_id, bool $hide_private_feeds = false, bool $include_settings = true): string {
 		$hide_qpart = $hide_private_feeds ? "(private IS false AND auth_login = '' AND auth_pass = '')" : 'true';
 
@@ -43,7 +63,7 @@ class OPML extends Handler_Protected {
 			$cat_title = "";
 		}
 
-		if ($cat_title) $out .= "<outline text=\"$cat_title\" $ttrss_specific_qpart>\n";
+		if ($cat_title) $out .= self::format_category_outline($cat_title, $ttrss_specific_qpart);
 
 		$sth = $this->pdo->prepare("SELECT id,title
 			FROM ttrss_feed_categories WHERE
@@ -80,7 +100,7 @@ class OPML extends Handler_Protected {
 
 			$html_url_qpart = $site_url ? "htmlUrl=\"$site_url\"" : '';
 
-			$out .= "<outline type=\"rss\" text=\"$title\" xmlUrl=\"$url\" $ttrss_specific_qpart $html_url_qpart/>\n";
+			$out .= self::format_feed_outline($title, $url, $ttrss_specific_qpart, $html_url_qpart);
 		}
 
 		if ($cat_title) $out .= "</outline>\n";
@@ -229,15 +249,7 @@ class OPML extends Handler_Protected {
 		$doc->preserveWhiteSpace = false;
 		$doc->loadXML($out);
 
-		$xpath = new DOMXPath($doc);
-		$outlines = $xpath->query("//outline[@title]");
-
-		// cleanup empty categories
-		/** @var DOMElement $node */
-		foreach ($outlines as $node) {
-			if ($node->getElementsByTagName('outline')->length == 0)
-				$node->parentNode->removeChild($node);
-		}
+		self::cleanup_empty_categories($doc);
 
 		$res = $doc->saveXML();
 
@@ -257,10 +269,15 @@ class OPML extends Handler_Protected {
 
 	// Import
 
+	/** titles in the file are untrusted, handle them the same way as those entered in the UI or read from feeds */
+	private static function clean_title(string $title): string {
+		return mb_substr(clean($title), 0, 250);
+	}
+
 	private function opml_import_feed(DOMNode $node, int $cat_id, int $owner_uid, int $nest): void {
 		$attrs = $node->attributes;
 
-		$feed_title = mb_substr($attrs->getNamedItem('text')->nodeValue ?? $attrs->getNamedItem('title')->nodeValue ?? '', 0, 250);
+		$feed_title = self::clean_title($attrs->getNamedItem('text')->nodeValue ?? $attrs->getNamedItem('title')->nodeValue ?? '');
 		$feed_url = $attrs->getNamedItem('xmlUrl')->nodeValue ?? $attrs->getNamedItem('xmlURL')?->nodeValue;
 		$site_url = mb_substr($attrs->getNamedItem('htmlUrl')->nodeValue ?? '', 0, 250);
 
@@ -300,17 +317,17 @@ class OPML extends Handler_Protected {
 
 	private function opml_import_label(DOMNode $node, int $owner_uid, int $nest): void {
 		$attrs = $node->attributes;
-		$label_name = $attrs->getNamedItem('label-name')->nodeValue;
+		$label_name = clean($attrs->getNamedItem('label-name')->nodeValue);
 
 		if ($label_name) {
 			$fg_color = $attrs->getNamedItem('label-fg-color')->nodeValue;
 			$bg_color = $attrs->getNamedItem('label-bg-color')->nodeValue;
 
 			if (!Labels::find_id($label_name, $owner_uid)) {
-				$this->opml_notice(T_sprintf("Adding label %s", htmlspecialchars($label_name)), $nest);
+				$this->opml_notice(T_sprintf("Adding label %s", $label_name), $nest);
 				Labels::create($label_name, $fg_color, $bg_color, $owner_uid);
 			} else {
-				$this->opml_notice(T_sprintf("Duplicate label: %s", htmlspecialchars($label_name)), $nest);
+				$this->opml_notice(T_sprintf("Duplicate label: %s", $label_name), $nest);
 			}
 		}
 	}
@@ -374,7 +391,7 @@ class OPML extends Handler_Protected {
 								if ($is_id) {
 									$match_on[] = ($is_cat ? 'CAT:' : '') . $name;
 								} else {
-									$match_id = Feeds::_find_by_title($name, $is_cat, $owner_uid);
+									$match_id = Feeds::_find_by_title(self::clean_title($name), $is_cat, $owner_uid);
 
 									if ($match_id)
 											$match_on[] = $is_cat ? "CAT:$match_id" : $match_id;
@@ -417,7 +434,7 @@ class OPML extends Handler_Protected {
 
 						} else {
 
-							$match_id = Feeds::_find_by_title($rule['feed'] ?? "", $rule['cat_filter'], $owner_uid);
+							$match_id = Feeds::_find_by_title(self::clean_title($rule['feed'] ?? ""), $rule['cat_filter'], $owner_uid);
 
 							if ($match_id) {
 								if ($rule['cat_filter']) {
@@ -480,12 +497,14 @@ class OPML extends Handler_Protected {
 		$default_cat_id = (int) $this->get_feed_category('Imported feeds', $owner_uid, 0);
 
 		if ($root_node) {
-			$cat_title = mb_substr($root_node->attributes->getNamedItem('text')->nodeValue, 0, 250);
+			$cat_title = self::clean_title($root_node->attributes->getNamedItem('text')->nodeValue ?? '');
 
 			if (!$cat_title)
-				$cat_title = mb_substr($root_node->attributes->getNamedItem('title')->nodeValue, 0, 250);
+				$cat_title = self::clean_title($root_node->attributes->getNamedItem('title')->nodeValue ?? '');
 
-			if (!in_array($cat_title, ['tt-rss-filters', 'tt-rss-labels', 'tt-rss-prefs'])) {
+			if ($cat_title === '') {
+				$cat_id = $parent_id; // nothing left after cleaning, don't create a nameless category
+			} else if (!in_array($cat_title, ['tt-rss-filters', 'tt-rss-labels', 'tt-rss-prefs'])) {
 				$cat_id = $this->get_feed_category($cat_title, $owner_uid, $parent_id);
 
 				if ($cat_id === 0) {
@@ -596,7 +615,7 @@ class OPML extends Handler_Protected {
 			Debug::log(str_repeat("   ", $prefix_length) . $msg);
 		} else {
 			// TODO: use better separator i.e. CSS-defined span of certain width or something
-			print str_repeat("&nbsp;&nbsp;&nbsp;", $prefix_length) . $msg . "<br/>";
+			print str_repeat("&nbsp;&nbsp;&nbsp;", $prefix_length) . htmlspecialchars($msg) . "<br/>";
 		}
 	}
 

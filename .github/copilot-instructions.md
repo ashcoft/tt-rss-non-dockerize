@@ -203,9 +203,12 @@ corepack pnpm run lint:css
 # Known issues: Mostly legacy widget styles with IE hacks and outdated syntax
 
 # Unit Tests
-./phpunit  # Uses phpunit.xml config and tests/autoload.php bootstrap
+./phpunit  # Uses phpunit.xml config and tests_functional/bootstrap.php
 # For tests that need custom bootstrap (e.g., to mock DB dependencies):
 ./phpunit --no-configuration --bootstrap tests/CustomBootstrap.php tests/SpecificTest.php
+
+# Integration tests (requires PostgreSQL, PHP extensions, and PHPUnit)
+./tests_integration/run.sh
 ```
 
 ### Translation Management
@@ -449,12 +452,12 @@ corepack pnpm exec gulp less     # recompile themes/*.css from themes/*.less
 ## Testing & Test Development
 
 ### Test Execution
-- **Standard Tests**: Run `./phpunit` (uses `phpunit.xml` config, excludes `@group integration` and `tests/mocked/` directory)
+- **Standard Tests**: Run `./phpunit` (uses `phpunit.xml` and discovers `tests_functional/`)
 - **Tests with Mocked Dependencies**: Place in `tests/mocked/` directory and run:
   ```bash
   ./phpunit --no-configuration --bootstrap tests/MockedDepsBootstrap.php tests/mocked/
   ```
-- **Integration Tests**: Run `./phpunit --group integration` (requires database setup)
+- **Integration Tests**: Run `./tests_integration/run.sh`. It initializes PostgreSQL, starts two local PHP servers, and uses `phpunit.integration.xml`. For an already-running, dedicated empty database, set `__TTRSS_EXTERNAL_PG=true` and `__TTRSS_PG_HOST`, `__TTRSS_PG_PORT`, `__TTRSS_PG_USER`, `__TTRSS_PG_PASS`, and `__TTRSS_PG_DB` as needed. Set `__TTRSS_PHP_BIN` and `__TTRSS_PHPUNIT_BIN` to select the PHP and PHPUnit executables.
 
 ### Writing Unit Tests
 
@@ -656,7 +659,7 @@ When testing classes that depend on `Prefs`, `Config`, `PluginHost`, or `Db`:
   - Classes that call Config/Prefs/PluginHost/Db static methods
   - Examples: `SanitizerUnitTest`, `UrlHelperTest`, `TimeHelperTest`, `CryptTest`
   - Run with: `./phpunit --no-configuration --bootstrap tests/MockedDepsBootstrap.php tests/mocked/`
-- **Integration Tests**: `tests/integration/` - require database setup
+- **Integration Tests**: `tests_integration/` - run with `./tests_integration/run.sh`
 - **Manual Testing**: Use Docker Compose setup with local source mounted
 
 ### Identifying Testable Classes - Key Insights
