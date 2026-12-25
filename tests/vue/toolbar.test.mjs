@@ -295,3 +295,4 @@ test('recently read shows the loaded rows instead of a bare zero', async () => {
     app.unmount();
   }
 });
+

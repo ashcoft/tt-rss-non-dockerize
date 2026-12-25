@@ -155,6 +155,11 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     if (typeof id !== 'number') return null;
 
+    // A category may legitimately be id 0; check it before the virtual feeds.
+    if (currentIsCat.value) {
+      return categories.value.find(c => c.id === id);
+    }
+
     if (id <= 0) {
       const title = SPECIAL_FEED_TITLES[id];
       if (!title) return null;
@@ -172,9 +177,6 @@ export const useFeedsStore = defineStore('feeds', () => {
       };
     }
 
-    if (currentIsCat.value) {
-      return categories.value.find(c => c.id === id);
-    }
     return feeds.value.find(f => f.id === id);
   });
 

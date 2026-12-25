@@ -354,6 +354,7 @@ const SELECTION_MODES = new Set(['marked', 'published', 'has_note']);
 /** Virtual feeds whose list ignores the unread filter, so "0 unread" would lie. */
 const UNFILTERED_FEED_IDS = new Set([-6]);
 
+
 const COUNTER_UNITS = new Map<string, string>([
   ['unread', 'unread'],
   ['marked', 'starred'],
@@ -380,7 +381,14 @@ const counter = computed<{ value: number; title: string } | null>(() => {
   // The unread view shows the queue the reader is working through, which
   // catch-up lowers row by row. Feeds that ignore the unread filter would
   // report a meaningless zero here.
-  if (info && mode === 'unread' && !UNFILTERED_FEED_IDS.has(info.id)) {
+  const unreadApplies = info !== null
+    && (mode === 'unread' ? !UNFILTERED_FEED_IDS.has(info.id) : mode === 'adaptive');
+
+  if (info && mode === 'unread' && unreadApplies) {
+    return { value: info.unread, title: `${info.unread} unread` };
+  }
+
+  if (info && mode === 'adaptive' && unreadApplies && info.unread > 0) {
     return { value: info.unread, title: `${info.unread} unread` };
   }
 
@@ -391,7 +399,9 @@ const counter = computed<{ value: number; title: string } | null>(() => {
     return { value: loaded, title: `${loaded} ${unit}` };
   }
 
-  if (info && info.unread > 0) return { value: info.unread, title: `${info.unread} unread` };
+  if (info && unreadApplies && info.unread > 0) {
+    return { value: info.unread, title: `${info.unread} unread` };
+  }
   // Starred/published/archived have no unread counter once read; show their
   // total so the count above the articles is not blank.
   if (info && (info.aux ?? 0) > 0) return { value: info.aux, title: `${info.aux} articles` };
