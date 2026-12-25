@@ -350,12 +350,12 @@ watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
 /** View modes the server does not count per feed; the loaded rows describe them. */
 const SELECTION_MODES = new Set(['marked', 'published', 'has_note']);
 
-const COUNTER_UNITS: Record<string, string> = {
-  unread: 'unread',
-  marked: 'starred',
-  published: 'published',
-  has_note: 'with a note',
-};
+const COUNTER_UNITS = new Map<string, string>([
+  ['unread', 'unread'],
+  ['marked', 'starred'],
+  ['published', 'published'],
+  ['has_note', 'with a note'],
+]);
 
 /**
  * The badge above the articles.
@@ -384,7 +384,7 @@ const counter = computed<{ value: number; title: string } | null>(() => {
   }
 
   if (props.viewCount !== null) {
-    const unit = COUNTER_UNITS[mode] ?? 'articles';
+    const unit = COUNTER_UNITS.get(mode) ?? 'articles';
     return { value: props.viewCount, title: `${props.viewCount} ${unit}` };
   }
 
