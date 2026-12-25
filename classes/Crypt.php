@@ -42,7 +42,7 @@ class Crypt {
 	 *
 	 * @return string|null decrypted string payload, null if $data isn't a serialized encrypted object
 	 */
-	static function decrypt_serialized(string $data) : ?string {
+	public static function decrypt_serialized(string $data) : ?string {
 		$encrypted_data = @unserialize($data, ['allowed_classes' => false]); // avoid leaking plaintext via error message
 
 		if (!is_array($encrypted_data))

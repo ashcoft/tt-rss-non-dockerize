@@ -384,31 +384,31 @@ final class DiskCacheTest extends DbTestCase {
 
     public function test_rewrite_urls_rewrites_multiple_img_tags(): void {
         $cache = DiskCache::instance('images');
-        $cache->put(sha1('http://a.com/1.jpg'), 'image 1');
-        $cache->put(sha1('http://b.com/2.jpg'), 'image 2');
+        $cache->put(sha1('http://a.com/1.jpg'), 'image 1'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
+        $cache->put(sha1('http://b.com/2.jpg'), 'image 2'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<img src="http://a.com/1.jpg"><img src="http://b.com/2.jpg">';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://a.com/1.jpg'))), $result);
-        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://b.com/2.jpg'))), $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://a.com/1.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://b.com/2.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_rewrites_video_poster(): void {
         $cache = DiskCache::instance('images');
-        $cache->put(sha1('http://example.com/poster.jpg'), 'poster');
+        $cache->put(sha1('http://example.com/poster.jpg'), 'poster'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<video poster="http://example.com/poster.jpg"></video>';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/poster.jpg'))), $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/poster.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_rewrites_video_src(): void {
         $cache = DiskCache::instance('images');
-        $cache->put(sha1('http://example.com/video.mp4'), 'video');
+        $cache->put(sha1('http://example.com/video.mp4'), 'video'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<video src="http://example.com/video.mp4"></video>';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/video.mp4'))), $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/video.mp4'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_handles_srcset(): void {
