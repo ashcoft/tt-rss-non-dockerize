@@ -6,7 +6,7 @@
     :class="{ cdm: combined }"
     :data-enable-grid="grid ? 'true' : 'false'"
     :data-is-cdm-expanded="cdmExpanded ? 'true' : 'false'"
-    :data-auto-catchup="autoCatchup ? 'true' : 'false'"
+    :data-auto-catchup="catchupActive ? 'true' : 'false'"
     :is-vfeed="isVfeed ? '1' : '0'"
     :data-is-vfeed="isVfeed ? 'true' : 'false'"
   >
@@ -673,7 +673,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
-import { catchUpIds, passedDuringScroll } from '../utils/autoCatchup';
+import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { pluginIcon } from '../utils/pluginIcons';
@@ -710,6 +710,8 @@ const props = defineProps<{
   selectedIds?: Set<number>;
   /** CDM_AUTO_CATCHUP: mark articles read as they scroll past. */
   autoCatchup?: boolean;
+  /** The unread view: rows scrolled past are marked read so the counter drops. */
+  unreadView?: boolean;
   /** Base URL for public.php feed icons. */
   iconsUrl?: string;
   /** True when the list mixes several feeds. */
@@ -836,6 +838,19 @@ watch(
   { flush: 'post' }
 );
 
+/**
+ * Catch-up runs in combined mode when CDM_AUTO_CATCHUP is on, and in the unread
+ * view regardless of it: the view exists to clear the unread queue, and its
+ * counter is expected to drop as rows scroll past.
+ */
+const catchupActive = computed(() =>
+  catchupEnabled({
+    unreadView: props.unreadView,
+    autoCatchup: props.autoCatchup,
+    combined: props.combined,
+  })
+);
+
 // Legacy CDM_AUTO_CATCHUP: rows that have scrolled above the viewport are
 // marked read. An IntersectionObserver is more reliable than scroll math and
 // also fires for programmatic scrolling and after new pages are appended.
@@ -860,12 +875,12 @@ const emitAutoCatchup = (ids: number[]) => {
 };
 
 const observeAutoCatchupRows = () => {
-  if (!props.autoCatchup || !props.combined) return;
+  if (!catchupActive.value) return;
   const container = listRef.value;
   if (!container) return;
 
   autoCatchupObserver ??= new IntersectionObserver((entries) => {
-    if (!props.autoCatchup || !props.combined || props.loading) return;
+    if (!catchupActive.value || props.loading) return;
     const rootTop = entries[0]?.rootBounds?.top ?? container.getBoundingClientRect().top;
     const ids = catchUpIds(
       entries.map((entry) => {
@@ -987,7 +1002,7 @@ const runCatchupScan = () => {
 };
 
 const autoCatchupOnScroll = () => {
-  if (!props.autoCatchup || !props.combined || props.loading || catchupScheduled) return;
+  if (!catchupActive.value || props.loading || catchupScheduled) return;
   catchupScheduled = true;
   requestAnimationFrame(() => {
     catchupScheduled = false;
@@ -1004,7 +1019,7 @@ const autoCatchupOnScroll = () => {
       if (trailingCatchupTimer === null) {
         trailingCatchupTimer = setTimeout(() => {
           trailingCatchupTimer = null;
-          if (!props.autoCatchup || !props.combined || props.loading) return;
+          if (!catchupActive.value || props.loading) return;
           lastCatchupScan = Date.now();
           runCatchupScan();
         }, wait);
@@ -1175,9 +1190,9 @@ watch(
 );
 
 watch(
-  () => [props.headlines.length, props.combined, props.autoCatchup, props.cdmExpanded] as const,
+  () => [props.headlines.length, props.combined, props.autoCatchup, props.unreadView, props.cdmExpanded] as const,
   () => {
-    if (!props.autoCatchup || !props.combined) {
+    if (!catchupActive.value) {
       autoCatchupObserver?.disconnect();
       autoCatchupObserver = null;
       observedRows = new WeakSet<Element>();

@@ -179,3 +179,59 @@ test('the toolbar prefers the unread count over the virtual feed total', async (
     app.unmount();
   }
 });
+
+// The badge follows the active view: the list supplies the count while it is
+// loaded, so the unread view drops as auto-catchup marks rows read.
+test('the badge shows the unread view count and names it', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 1, title: 'Feed', unread: 42, aux: 90 },
+    modelViewMode: 'unread',
+    viewCount: 7,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '7', 'the loaded view count wins over the feed total');
+    assert.equal(counter.props.title, '7 unread');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the badge names the starred view', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
+    modelViewMode: 'marked',
+    viewCount: 3,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '3');
+    assert.equal(counter.props.title, '3 starred');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('an emptied unread view still shows zero', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 1, title: 'Feed', unread: 42, aux: 90 },
+    modelViewMode: 'unread',
+    viewCount: 0,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'zero is a count, not a missing counter');
+    assert.equal(textOf(counter), '0');
+    assert.equal(counter.props.title, '0 unread');
+  } finally {
+    app.unmount();
+  }
+});

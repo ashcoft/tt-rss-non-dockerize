@@ -19,17 +19,10 @@
           :title="`${feedCount} feeds in this category`"
         >{{ feedCount }} {{ feedCount === 1 ? 'feed' : 'feeds' }}</span>
         <span
-          v-if="feedInfo.unread > 0"
+          v-if="counter"
           class="toolbar-counter"
-          :title="`${feedInfo.unread} unread`"
-        >{{ feedInfo.unread }}</span>
-        <!-- Starred/published/archived have no unread counter once read; show
-             their total so the count above the articles is not blank. -->
-        <span
-          v-else-if="(feedInfo.aux ?? 0) > 0"
-          class="toolbar-counter"
-          :title="`${feedInfo.aux} articles`"
-        >{{ feedInfo.aux }}</span>
+          :title="counter.title"
+        >{{ counter.value }}</span>
       </template>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected
@@ -276,6 +269,8 @@ interface Props {
   searchQuery?: string;
   /** WIDESCREEN_MODE: the feed tree is hidden. */
   wideScreen?: boolean;
+  /** Number of headlines the active view mode lists, when the list is loaded. */
+  viewCount?: number | null;
   /** Plugin `<option>` entries for the Select menu. */
   pluginMenuItems?: Array<{ value: string; title: string; separator: boolean }>;
   /** Recent event-log entries (0 hides the alert icon). */
@@ -304,6 +299,7 @@ const props = withDefaults(defineProps<Props>(), {
   selectedCount: 0,
   searchQuery: '',
   wideScreen: false,
+  viewCount: null,
   pluginMenuItems: () => [],
   recentLogEvents: 0,
   networkDown: false,
@@ -350,6 +346,32 @@ watch(
 // local selects must follow the props instead of only initialising from them.
 watch(() => props.modelViewMode, (value) => { viewMode.value = value; });
 watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
+
+/**
+ * The badge above the articles. It follows the active view mode: the headline
+ * list supplies the count while it is loaded, so the unread view drops as rows
+ * are marked read, and the feed's server-side counters are only the fallback
+ * before the first page arrives.
+ */
+const counter = computed<{ value: number; title: string } | null>(() => {
+  if (props.viewCount !== null && props.viewCount !== undefined) {
+    const unit = {
+      unread: 'unread',
+      marked: 'starred',
+      published: 'published',
+      has_note: 'with a note',
+    }[props.modelViewMode ?? ''] ?? 'articles';
+    return { value: props.viewCount, title: `${props.viewCount} ${unit}` };
+  }
+
+  const info = props.feedInfo;
+  if (!info) return null;
+  if (info.unread > 0) return { value: info.unread, title: `${info.unread} unread` };
+  // Starred/published/archived have no unread counter once read; show their
+  // total so the count above the articles is not blank.
+  if ((info.aux ?? 0) > 0) return { value: info.aux, title: `${info.aux} articles` };
+  return null;
+});
 
 const viewModeOptions = [
   { title: 'Adaptive', value: 'adaptive' },

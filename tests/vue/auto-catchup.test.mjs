@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { catchUpIds, passedDuringScroll } = loadTsModule(
+const { catchUpIds, catchupEnabled, passedDuringScroll } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/autoCatchup.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -87,4 +87,19 @@ test('a row still below the viewport is not passed', () => {
 
 test('scrolling up does not pass rows', () => {
   assert.equal(passedDuringScroll(140, 100, 200), false);
+});
+
+// The unread view clears the unread queue, so it marks rows read on scroll even
+// when CDM_AUTO_CATCHUP is off and the reader is not in combined mode.
+test('the unread view catches up without combined mode or the preference', () => {
+  assert.equal(catchupEnabled({ unreadView: true, autoCatchup: false, combined: false }), true);
+});
+
+test('combined mode still needs CDM_AUTO_CATCHUP', () => {
+  assert.equal(catchupEnabled({ unreadView: false, autoCatchup: false, combined: true }), false);
+  assert.equal(catchupEnabled({ unreadView: false, autoCatchup: true, combined: true }), true);
+});
+
+test('the standard view leaves rows alone', () => {
+  assert.equal(catchupEnabled({ unreadView: false, autoCatchup: true, combined: false }), false);
 });
