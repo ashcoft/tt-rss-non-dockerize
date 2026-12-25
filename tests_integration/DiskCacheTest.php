@@ -383,28 +383,32 @@ final class DiskCacheTest extends DbTestCase {
     // ──────────────────────────────────────────────────────────────────────
 
     public function test_rewrite_urls_rewrites_multiple_img_tags(): void {
+        $cache = DiskCache::instance('images');
+        $cache->put(sha1('http://a.com/1.jpg'), 'image 1'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
+        $cache->put(sha1('http://b.com/2.jpg'), 'image 2'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<img src="http://a.com/1.jpg"><img src="http://b.com/2.jpg">';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString('public.php', $result);
-        $this->assertStringContainsString('http%3A%2F%2Fa.com%2F1.jpg', $result);
-        $this->assertStringContainsString('http%3A%2F%2Fb.com%2F2.jpg', $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://a.com/1.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://b.com/2.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_rewrites_video_poster(): void {
+        $cache = DiskCache::instance('images');
+        $cache->put(sha1('http://example.com/poster.jpg'), 'poster'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<video poster="http://example.com/poster.jpg"></video>';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString('public.php', $result);
-        $this->assertStringContainsString('http%3A%2F%2Fexample.com%2Fposter.jpg', $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/poster.jpg'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_rewrites_video_src(): void {
+        $cache = DiskCache::instance('images');
+        $cache->put(sha1('http://example.com/video.mp4'), 'video'); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
         $html = '<video src="http://example.com/video.mp4"></video>';
         $result = DiskCache::rewrite_urls($html);
 
-        $this->assertStringContainsString('public.php', $result);
-        $this->assertStringContainsString('http%3A%2F%2Fexample.com%2Fvideo.mp4', $result);
+        $this->assertStringContainsString(htmlspecialchars($cache->get_url(sha1('http://example.com/video.mp4'))), $result); // NOSONAR -- the fixture URLs and the sha1 cache keys are what DiskCache itself uses
     }
 
     public function test_rewrite_urls_handles_srcset(): void {
@@ -452,14 +456,11 @@ final class DiskCacheTest extends DbTestCase {
         $this->assertStringContainsString('</div>', $result);
     }
 
-    public function test_rewrite_urls_does_not_rewrite_relative_urls(): void {
-        // Relative URLs (without http://) are still rewritten by rewrite_urls
-        // because DiskCache::get_redirect_url() doesn't check if URL is absolute
+    public function test_rewrite_urls_preserves_uncached_relative_urls(): void {
         $html = '<img src="relative/path/image.png">';
         $result = DiskCache::rewrite_urls($html);
 
-        // Relative URLs get rewritten to cache redirect URLs too
-        $this->assertStringContainsString('public.php', $result);
+        $this->assertSame($html, $result);
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -486,14 +487,14 @@ final class DiskCacheTest extends DbTestCase {
     // ──────────────────────────────────────────────────────────────────────
 
     public function test_expire_all_respects_max_days(): void {
-        // Set CACHE_MAX_DAYS to 0 so all files expire immediately
+        // Set CACHE_MAX_DAYS to 0 so files older than the current second expire.
         Config::set(Config::CACHE_MAX_DAYS, 0);
 
         $cache = DiskCache::instance('test-expire');
 
         $cache->put('expire-me.txt', 'data');
+        touch($cache->get_full_path('expire-me.txt'), time() - 2);
 
-        // expire_all should remove files older than 0 days (i.e., all)
         $cache->expire_all();
 
         $this->assertFalse($cache->exists('expire-me.txt'));
