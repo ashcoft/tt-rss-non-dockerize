@@ -23,6 +23,7 @@
         v-if="counter"
         class="toolbar-counter"
         :title="counter.title"
+        :aria-label="counter.title"
       >{{ counter.value }}</span>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected
