@@ -18,12 +18,12 @@
           class="toolbar-feed-count"
           :title="`${feedCount} feeds in this category`"
         >{{ feedCount }} {{ feedCount === 1 ? 'feed' : 'feeds' }}</span>
-        <span
-          v-if="counter"
-          class="toolbar-counter"
-          :title="counter.title"
-        >{{ counter.value }}</span>
       </template>
+      <span
+        v-if="counter"
+        class="toolbar-counter"
+        :title="counter.title"
+      >{{ counter.value }}</span>
       <span v-if="selectedCount > 0" class="selection-count">
         {{ selectedCount }} article{{ selectedCount === 1 ? '' : 's' }} selected
       </span>
@@ -347,29 +347,49 @@ watch(
 watch(() => props.modelViewMode, (value) => { viewMode.value = value; });
 watch(() => props.modelOrderBy, (value) => { sortBy.value = value; });
 
+/** View modes the server does not count per feed; the loaded rows describe them. */
+const SELECTION_MODES = new Set(['marked', 'published', 'has_note']);
+
+const COUNTER_UNITS: Record<string, string> = {
+  unread: 'unread',
+  marked: 'starred',
+  published: 'published',
+  has_note: 'with a note',
+};
+
 /**
- * The badge above the articles. It follows the active view mode: the headline
- * list supplies the count while it is loaded, so the unread view drops as rows
- * are marked read, and the feed's server-side counters are only the fallback
- * before the first page arrives.
+ * The badge above the articles.
+ *
+ * Unread and adaptive show the feed's unread total: it is the number the reader
+ * is working through, and catch-up lowers it row by row. Every other mode shows
+ * the article total, except the selections the server does not count per feed
+ * (starred, published, with note) and labels, which report no feed info at all;
+ * those count the rows the list holds. Zero still renders, so an emptied unread
+ * view reads 0 instead of disappearing.
  */
 const counter = computed<{ value: number; title: string } | null>(() => {
+  const info = props.feedInfo;
+  const mode = props.modelViewMode;
+
+  if (info && mode === 'unread') {
+    return { value: info.unread, title: `${info.unread} unread` };
+  }
+
+  if (info && mode === 'adaptive' && info.unread > 0) {
+    return { value: info.unread, title: `${info.unread} unread` };
+  }
+
+  if (info && !SELECTION_MODES.has(mode) && (info.aux ?? 0) > 0) {
+    return { value: info.aux, title: `${info.aux} articles` };
+  }
+
   if (props.viewCount !== null) {
-    const unit = {
-      unread: 'unread',
-      marked: 'starred',
-      published: 'published',
-      has_note: 'with a note',
-    }[props.modelViewMode] ?? 'articles';
+    const unit = COUNTER_UNITS[mode] ?? 'articles';
     return { value: props.viewCount, title: `${props.viewCount} ${unit}` };
   }
 
-  const info = props.feedInfo;
-  if (!info) return null;
-  if (info.unread > 0) return { value: info.unread, title: `${info.unread} unread` };
-  // Starred/published/archived have no unread counter once read; show their
-  // total so the count above the articles is not blank.
-  if ((info.aux ?? 0) > 0) return { value: info.aux, title: `${info.aux} articles` };
+  if (info && info.unread > 0) return { value: info.unread, title: `${info.unread} unread` };
+  if (info && (info.aux ?? 0) > 0) return { value: info.aux, title: `${info.aux} articles` };
   return null;
 });
 

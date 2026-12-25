@@ -335,9 +335,8 @@ test('toggleFullText ignores a second request while the first is in flight', asy
   await second;
 });
 
-// The toolbar badge above the articles shows what the active view lists, not
-// the feed's server-side total, so the unread view can tick down while the
-// reader scrolls.
+// The badge above the articles counts the loaded rows for the selections the
+// server does not count per feed (starred, published, notes) and for labels.
 function viewStore(mode, rows) {
   const store = useHeadlinesStore();
   store.headlines.value = rows;
@@ -368,6 +367,14 @@ test('the starred and published views count their own selection', () => {
 
 test('the note view counts headlines with a note', () => {
   assert.equal(viewStore('has_note', mixedRows).viewCount.value, 1);
+});
+
+// Feeds.php counts any non-empty note; a note of only whitespace is still a
+// note there, so the badge must not trim it away.
+test('the note view counts a whitespace-only note like the server does', () => {
+  const rows = [{ id: 9, is_read: false, is_marked: false, is_published: false, note: '\u00a0' }];
+
+  assert.equal(viewStore('has_note', rows).viewCount.value, 1);
 });
 
 test('adaptive and all count every loaded headline', () => {
