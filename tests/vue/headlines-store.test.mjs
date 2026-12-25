@@ -334,3 +334,50 @@ test('toggleFullText ignores a second request while the first is in flight', asy
   await assert.rejects(first, /network down/);
   await second;
 });
+
+// The badge above the articles counts the loaded rows for the selections the
+// server does not count per feed (starred, published, notes) and for labels.
+function viewStore(mode, rows) {
+  const store = useHeadlinesStore();
+  store.headlines.value = rows;
+  store.viewMode.value = mode;
+  return store;
+}
+
+const mixedRows = [
+  { id: 1, is_read: false, is_marked: false, is_published: false, note: '' },
+  { id: 2, is_read: true, is_marked: true, is_published: false, note: '' },
+  { id: 3, is_read: false, is_marked: false, is_published: true, note: 'look at this' },
+];
+
+test('the unread view counts unread headlines and drops as they are read', () => {
+  const store = viewStore('unread', mixedRows.map(row => ({ ...row })));
+
+  assert.equal(store.viewCount.value, 2);
+
+  store.headlines.value[0].is_read = true;
+
+  assert.equal(store.viewCount.value, 1, 'marking a row read lowers the badge');
+});
+
+test('the starred and published views count their own selection', () => {
+  assert.equal(viewStore('marked', mixedRows).viewCount.value, 1);
+  assert.equal(viewStore('published', mixedRows).viewCount.value, 1);
+});
+
+test('the note view counts headlines with a note', () => {
+  assert.equal(viewStore('has_note', mixedRows).viewCount.value, 1);
+});
+
+// Feeds.php counts any non-empty note; a note of only whitespace is still a
+// note there, so the badge must not trim it away.
+test('the note view counts a whitespace-only note like the server does', () => {
+  const rows = [{ id: 9, is_read: false, is_marked: false, is_published: false, note: '\u00a0' }];
+
+  assert.equal(viewStore('has_note', rows).viewCount.value, 1);
+});
+
+test('adaptive and all count every loaded headline', () => {
+  assert.equal(viewStore('adaptive', mixedRows).viewCount.value, 3);
+  assert.equal(viewStore('all_articles', mixedRows).viewCount.value, 3);
+});

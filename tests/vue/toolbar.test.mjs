@@ -179,3 +179,120 @@ test('the toolbar prefers the unread count over the virtual feed total', async (
     app.unmount();
   }
 });
+
+// The badge follows the active view: the unread and adaptive views show the
+// feed's unread total (catch-up lowers it row by row), the selections the
+// server does not count per feed use the loaded rows, and labels get a badge
+// even though they report no feed info.
+test('the unread view shows the feed unread total', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 1, title: 'Feed', unread: 42, aux: 900 },
+    modelViewMode: 'unread',
+    viewCount: 30,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '42', 'the feed total wins over the loaded page');
+    assert.equal(counter.props.title, '42 unread');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('the badge names the starred view from the loaded rows', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
+    modelViewMode: 'marked',
+    viewCount: 3,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '3');
+    assert.equal(counter.props.title, '3 starred');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('an emptied unread view still shows zero', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: 1, title: 'Feed', unread: 0, aux: 900 },
+    modelViewMode: 'unread',
+    viewCount: 0,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'zero is a count, not a missing counter');
+    assert.equal(textOf(counter), '0');
+    assert.equal(counter.props.title, '0 unread');
+  } finally {
+    app.unmount();
+  }
+});
+
+test('a label without feed info still shows the loaded count', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: null,
+    modelViewMode: 'unread',
+    viewCount: 12,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'labels have no feed info, so the loaded rows are the only source');
+    assert.equal(textOf(counter), '12');
+    assert.equal(counter.props.title, '12 unread');
+  } finally {
+    app.unmount();
+  }
+});
+
+// While a foreground load runs the loaded rows belong to the previous view, so
+// the badge must fall back to the feed counters instead of labelling the new
+// selection with the old page.
+test('a selection view falls back to the feed counters while loading', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -1, title: 'Starred articles', unread: 0, aux: 90 },
+    modelViewMode: 'marked',
+    viewCount: null,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '90', 'the feed total stands in for the missing page');
+  } finally {
+    app.unmount();
+  }
+});
+
+// Recently read ignores the unread filter server-side, so "0 unread" beside a
+// full list would be wrong; the loaded rows describe that view.
+test('recently read shows the loaded rows instead of a bare zero', async () => {
+  const { app, elements } = mountToolbar({
+    feedInfo: { id: -6, title: 'Recently read', unread: 0, aux: 0 },
+    modelViewMode: 'unread',
+    viewCount: 30,
+  });
+
+  try {
+    await nextTick();
+    const counter = elements.find(element => element.props.class === 'toolbar-counter');
+    assert.ok(counter, 'expected a toolbar counter');
+    assert.equal(textOf(counter), '30');
+    assert.equal(counter.props.title, '30 unread');
+  } finally {
+    app.unmount();
+  }
+});
+

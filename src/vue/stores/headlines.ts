@@ -281,6 +281,26 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     return headlines.value.filter(h => !h.is_read).length;
   });
 
+  /**
+   * Headlines the active view mode lists, so the toolbar counter follows the
+   * selection instead of the feed's server-side total. In the unread view it
+   * drops as auto-catchup marks scrolled rows read.
+   */
+  const viewCount = computed(() => {
+    switch (viewMode.value) {
+      case 'unread':
+        return headlines.value.filter(h => !h.is_read).length;
+      case 'marked':
+        return headlines.value.filter(h => h.is_marked).length;
+      case 'published':
+        return headlines.value.filter(h => h.is_published).length;
+      case 'has_note':
+        return headlines.value.filter(h => Boolean(h.note)).length;
+      default:
+        return headlines.value.length;
+    }
+  });
+
   const selectionCount = computed(() => selectedHeadlineIds.value.size);
 
   const selectedHeadline = computed(() => {
@@ -1067,6 +1087,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     // Getters
     unreadCount,
+    viewCount,
     selectionCount,
     selectedHeadline,
     cursorIndex,

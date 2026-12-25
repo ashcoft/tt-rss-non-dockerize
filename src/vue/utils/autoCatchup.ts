@@ -66,3 +66,18 @@ export function passedDuringScroll(
 ): boolean {
   return midpointInContent < scrollTop && midpointInContent > previousScrollTop;
 }
+
+/**
+ * Whether this view marks rows read as they scroll past.
+ *
+ * Combined mode does it when CDM_AUTO_CATCHUP is on. The unread view does it
+ * regardless: the view exists to clear the unread queue, and its counter is
+ * expected to drop while the reader scrolls.
+ */
+export function catchupEnabled(view: {
+  unreadView?: boolean;
+  autoCatchup?: boolean;
+  combined?: boolean;
+}): boolean {
+  return Boolean(view.unreadView) || Boolean(view.autoCatchup && view.combined);
+}
