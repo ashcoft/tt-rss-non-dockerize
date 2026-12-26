@@ -1992,6 +1992,29 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
+/* Card view stacks the articles as cards and collapses each one into a grid
+   cell. The header carries the only visible title there (the card body renders
+   its own and local plugins hide it), so the one-line title with an ellipsis
+   hides most of a long headline. On a collapsed card there is vertical room:
+   let the title wrap instead of clipping it. */
+#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header > .hl-title,
+#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header > .titleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+}
+
+#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header .hl-title-link {
+  flex: 1 1 auto;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
 /* The legacy theme styles `.hl div.title a` directly; this selector has
    enough specificity to keep read rows visibly muted. */
 .headlines-list-content .hl-title .hl-title-link {
