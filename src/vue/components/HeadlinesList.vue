@@ -1994,25 +1994,49 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* Card view stacks the articles as cards and collapses each one into a grid
    cell. The header carries the only visible title there (the card body renders
-   its own and local plugins hide it), so the one-line title with an ellipsis
+   its own and local plugins hide it), so a one-line title with an ellipsis
    hides most of a long headline. On a collapsed card there is vertical room:
-   let the title wrap instead of clipping it. */
-#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header > .hl-title,
-#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header > .titleWrap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  max-width: 100%;
-  overflow: visible;
-  white-space: normal;
+   let the title wrap instead of clipping it.
+
+   Three qualifications matter here:
+   - `.expanded` is the state to test, not `.active`: with CDM_EXPANDED every
+     row is expanded while only one has `.active`.
+   - the theme reaches these elements through `#content-wrap#content-wrap`, so
+     this has to be at least as specific.
+   - only the headline wraps. The excerpt and the byline sit in the same flex
+     container and keep their single line, as they had before. */
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header > .titleWrap {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: baseline !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  white-space: normal !important;
 }
 
-#headlines-frame.card-view-vue .headlines-list-content > .cdm:not(.active) > .header .hl-title-link {
-  flex: 1 1 auto;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-  word-break: break-word;
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title-link {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  word-break: break-word !important;
+}
+
+/* The excerpt and byline keep the single clipped line they had. */
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-preview,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
 }
 
 /* The legacy theme styles `.hl div.title a` directly; this selector has
