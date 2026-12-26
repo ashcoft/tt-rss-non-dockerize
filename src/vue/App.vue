@@ -2580,13 +2580,27 @@ onUnmounted(() => {
   flex-direction: row;
 }
 
+/*
+ * The feed tree is a drawer here, so the headline list used to grow into the
+ * tree's 20% as well and filled half the row - on a desktop that reads as an
+ * oversized title list next to a cramped article. Legacy kept the tree in flow
+ * and gave the list 40% of the row, which is the share the five column row was
+ * built for. Keep that share for the list and let the reading pane take the
+ * rest, capped so an ultrawide monitor does not stretch the list into a wall of
+ * titles. The floor is the same 420px the splitter enforces as the narrowest
+ * usable list (ARTICLE_MIN_LIST_WIDTH), so the defaults and a dragged pane
+ * never disagree.
+ *
+ * The pane is the rigid side and the list keeps `flex-grow`, so a dragged width
+ * still wins: the splitter writes the stored width into the pane's flex-basis.
+ */
 .wide-screen .content {
-  flex: 1 1 50%;
+  flex: 1 1 40%;
   min-width: 0;
 }
 
 .wide-screen .article-panel {
-  flex: 0 0 50%;
+  flex: 0 0 calc(100% - clamp(420px, 40%, 720px));
   border-top: 0;
   border-left: 1px solid rgba(var(--v-theme-on-background), 0.12);
 }
