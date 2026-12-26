@@ -601,9 +601,12 @@ const articleBounds = computed<PaneBounds>(() => ({
  */
 const ARTICLE_MIN_LIST_WIDTH = 420;
 
+/** Grab strip of a splitter handle; the CSS reads it from --ttrss-splitter-size. */
+const SPLITTER_SIZE = 6;
+
 const articleWidthBounds = computed<PaneBounds>(() => ({
   min: ARTICLE_MIN_WIDTH,
-  max: Math.max(ARTICLE_MIN_WIDTH, windowWidth.value - ARTICLE_MIN_LIST_WIDTH),
+  max: Math.max(ARTICLE_MIN_WIDTH, windowWidth.value - ARTICLE_MIN_LIST_WIDTH - SPLITTER_SIZE),
 }));
 
 const articlePaneBounds = computed<PaneBounds>(() =>
@@ -2432,6 +2435,9 @@ onUnmounted(() => {
   height: 100dvh;
   overflow: hidden;
   background: rgb(var(--v-theme-background));
+  /* Grab strip of a splitter handle. The wide-screen pane maths has to reserve
+     it too, otherwise the list loses those 6px from its share. */
+  --ttrss-splitter-size: 6px;
 }
 
 /* Splitter handles: a 6px grab strip with a 1px grip so they are findable,
@@ -2439,7 +2445,7 @@ onUnmounted(() => {
 .sidebar-splitter,
 .article-splitter {
   position: relative;
-  flex: 0 0 6px;
+  flex: 0 0 var(--ttrss-splitter-size);
   background: transparent;
   touch-action: none;
 }
@@ -2580,13 +2586,28 @@ onUnmounted(() => {
   flex-direction: row;
 }
 
-.wide-screen .content {
-  flex: 1 1 50%;
-  min-width: 0;
-}
-
+/*
+ * The feed tree is a drawer here, so the headline list used to grow into the
+ * tree's 20% as well and split the row 50/50 with the reading pane. On a
+ * desktop that reads as an oversized title list: the pane is what the reader
+ * came for, and the list does not need to scale with the monitor.
+ *
+ * Keep the list's share of the row, but stop it growing past the width the five
+ * column row was built for. The bound is the same 420px floor the splitter
+ * enforces (ARTICLE_MIN_LIST_WIDTH) so the default and a dragged pane can never
+ * disagree. Capping rather than shrinking keeps the row's own breakpoint intact:
+ * HeadlinesList stacks the row and drops its action cluster (readability, open
+ * original) once its container is 560px, which the theme's own frame padding
+ * takes out of the list (about 90px, more with a raised --base-spacing), so a
+ * narrower default would take those controls away on a normal desktop.
+ *
+ * The pane is the rigid side and the list keeps the flexible one, so this basis
+ * is the whole split and a dragged width still wins: the splitter writes the
+ * stored width into the pane's flex-basis. The handle's own grab strip is
+ * reserved here so the list receives its share rather than its share minus 6px.
+ */
 .wide-screen .article-panel {
-  flex: 0 0 50%;
+  flex: 0 0 calc(100% - clamp(420px, 50%, 700px) - var(--ttrss-splitter-size));
   border-top: 0;
   border-left: 1px solid rgba(var(--v-theme-on-background), 0.12);
 }
