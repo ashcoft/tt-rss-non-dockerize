@@ -393,6 +393,36 @@ export const useFeedsStore = defineStore('feeds', () => {
    * feeds, 5 download failed, 6 invalid content, 2 invalid URL), so callers can
    * tell "no feed found here" from a real failure and offer RSS Finder.
    */
+  /**
+   * A failed `Feeds/add` response: the backend's sentence is what a dialog
+   * shows, while `log` keeps the serialised legacy error for the console.
+   */
+  function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
+    return {
+      code: response.code ?? -1,
+      message: response.message ?? '',
+      log: response.message ?? response.error ?? 'Failed to add feed',
+    };
+  }
+
+  /**
+   * A thrown subscribe error. A `LegacyApiError`'s own message is
+   * "E_… {json}", so only its `params.message` is shown; anything else (a
+   * network failure, a bug) keeps its message.
+   */
+  function feedFailureFromException(err: unknown) {
+    const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
+    const backendMessage = typeof params.message === 'string' ? params.message : '';
+    const message = backendMessage ||
+      (err instanceof LegacyApiError ? '' : (err instanceof Error ? err.message : ''));
+
+    return {
+      code: Number(params.code ?? -1),
+      message,
+      log: message || (err instanceof Error ? err.message : 'Failed to add feed'),
+    };
+  }
+
   async function addFeed(
     feedUrl: string,
     options: import('../api/legacyEndpoints').AddFeedOptions = {}
@@ -409,22 +439,13 @@ export const useFeedsStore = defineStore('feeds', () => {
         // instead of closing the dialog as if everything succeeded.
         return { ok: true, feeds: [], code: response.content.code, message: error.value ?? '' };
       }
-      // `message` is the backend's sentence when it sent one; `error` is the
-      // serialised legacy error, which stays in the log and out of the dialog.
-      error.value = response.message ?? response.error ?? 'Failed to add feed';
-      return { ok: false, feeds: [], code: response.code ?? -1, message: response.message ?? '' };
+      const failure = feedFailureFromResponse(response);
+      error.value = failure.log;
+      return { ok: false, feeds: [], code: failure.code, message: failure.message };
     } catch (err) {
-      const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
-      const code = Number(params.code ?? -1);
-      const backendMessage = typeof params.message === 'string' ? params.message : '';
-      // A LegacyApiError's own message is "E_… {json}", which belongs in the
-      // log; anything else (a network failure, a bug) is worth showing.
-      const fallbackMessage = err instanceof LegacyApiError
-        ? ''
-        : (err instanceof Error ? err.message : '');
-      const message = backendMessage || fallbackMessage;
-      error.value = message || (err instanceof Error ? err.message : 'Failed to add feed');
-      return { ok: false, feeds: [], code, message };
+      const failure = feedFailureFromException(err);
+      error.value = failure.log;
+      return { ok: false, feeds: [], code: failure.code, message: failure.message };
     }
   }
 

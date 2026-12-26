@@ -1067,12 +1067,19 @@ const subscribeOptions = () => ({
   authPass: newFeedAuthPass.value,
 });
 
-const sameOrigin = (a: string, b: string): boolean => {
+const originOf = (value: string): string => {
   try {
-    return new URL(a).origin === new URL(b).origin;
+    // A protocol-relative URL ("//host/feed") is valid here: UrlHelper::validate
+    // accepts it, and the browser resolves it against this page.
+    return new URL(value, window.location.href).origin;
   } catch {
-    return false;
+    return '';
   }
+};
+
+const sameOrigin = (a: string, b: string): boolean => {
+  const left = originOf(a);
+  return left !== '' && left === originOf(b);
 };
 
 type SubscribeOptions = ReturnType<typeof subscribeOptions>;
