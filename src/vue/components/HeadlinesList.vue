@@ -2013,10 +2013,9 @@ const sanitizePreview = (headline: Headline): string => {
   flex-wrap: wrap !important;
   align-items: baseline !important;
   max-width: 100% !important;
-  /* Not `hidden`: the phone layout puts the focus ring 2px outside the link,
-     and clipping it here would hide the ring. The excerpt and the byline clip
-     themselves. */
-  overflow: visible !important;
+  /* Anything wider than the title track (a long excerpt, the debug IDs) is
+     clipped here instead of running over the feed pill and the date. */
+  overflow: hidden !important;
   white-space: normal !important;
 }
 
@@ -2033,6 +2032,9 @@ const sanitizePreview = (headline: Headline): string => {
   display: block !important;
   -webkit-line-clamp: unset !important;
   -webkit-box-orient: initial !important;
+  /* The wrapper clips, so keep the focus ring inside the link's box (the phone
+     layout draws it 2px outside, where it would be cut off). */
+  outline-offset: -2px !important;
 }
 
 /* The excerpt keeps its single clipped line and its share of the row (the base
