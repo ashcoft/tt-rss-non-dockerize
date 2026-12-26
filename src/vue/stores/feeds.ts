@@ -394,14 +394,18 @@ export const useFeedsStore = defineStore('feeds', () => {
    * tell "no feed found here" from a real failure and offer RSS Finder.
    */
   /**
-   * A failed `Feeds/add` response: the backend's sentence is what a dialog
-   * shows, while `log` keeps the serialised legacy error for the console.
+   * A failed `Feeds/add` response.
+   *
+   * `message` is the backend's own sentence (empty when it sent none, so the
+   * caller can use the code's wording). `log` is what `store.error` shows in
+   * the reader alert, so it is the readable sentence too — never the
+   * serialised `E_… {json}`, which stays in `ApiResponse.error`.
    */
   function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
     return {
       code: response.code ?? -1,
       message: response.message ?? '',
-      log: response.error ?? response.message ?? 'Failed to add feed',
+      log: response.message || response.error || 'Failed to add feed',
     };
   }
 

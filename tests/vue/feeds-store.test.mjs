@@ -307,8 +307,20 @@ test('addFeed reports the backend sentence, not the serialised legacy error', as
   assert.equal(result.ok, false);
   assert.equal(result.code, 3);
   assert.equal(result.message, 'This page does not advertise a feed.');
-  // The log keeps the serialised legacy error, the dialog gets the sentence.
-  assert.match(store.error.value, /^E_FEED_SUBSCRIBE_FAILED /);
+  // store.error feeds the reader alert, so it carries the readable sentence.
+  assert.equal(store.error.value, 'This page does not advertise a feed.');
+});
+
+test('addFeed never leaves the reader alert empty', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: 3, feeds: [] }, error: '', code: 3, message: '' }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.message, '');
+  assert.equal(store.error.value, 'Failed to add feed');
 });
 
 test('addFeed keeps the serialised error out of the dialog when there is no sentence', async () => {
