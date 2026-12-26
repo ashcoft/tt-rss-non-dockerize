@@ -2033,8 +2033,12 @@ const sanitizePreview = (headline: Headline): string => {
   -webkit-line-clamp: unset !important;
   -webkit-box-orient: initial !important;
   /* The wrapper clips, so keep the focus ring inside the link's box (the phone
-     layout draws it 2px outside, where it would be cut off). */
+     layout draws it 2px outside, where it would be cut off). The padding gives
+     the ring its 2px inside without covering the first or last letter, and the
+     negative margin keeps the text where it was. */
   outline-offset: -2px !important;
+  padding: 0 2px !important;
+  margin: 0 -2px !important;
 }
 
 /* The excerpt keeps its single clipped line and its share of the row (the base
