@@ -401,7 +401,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     return {
       code: response.code ?? -1,
       message: response.message ?? '',
-      log: response.message ?? response.error ?? 'Failed to add feed',
+      log: response.error ?? response.message ?? 'Failed to add feed',
     };
   }
 

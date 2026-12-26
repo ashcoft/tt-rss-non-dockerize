@@ -1069,9 +1069,11 @@ const subscribeOptions = () => ({
 
 const originOf = (value: string): string => {
   try {
-    // A protocol-relative URL ("//host/feed") is valid here: UrlHelper::validate
-    // accepts it, and the browser resolves it against this page.
-    return new URL(value, window.location.href).origin;
+    const trimmed = value.trim();
+    // UrlHelper::validate() turns a protocol-relative URL into https, whatever
+    // scheme this page uses, so the comparison has to do the same. An empty
+    // value has no origin and never matches.
+    return new URL(trimmed.startsWith('//') ? 'https:' + trimmed : trimmed).origin;
   } catch {
     return '';
   }
