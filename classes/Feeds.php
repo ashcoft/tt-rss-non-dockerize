@@ -2105,10 +2105,11 @@ class Feeds extends Handler_Protected {
 			return false;
 
 		return match (mb_strtolower($root->localName)) {
-			'rss', 'rdf' => true,
-			// A <feed> element is only Atom when it carries the Atom namespace.
+			'rss' => true,
+			// <feed> and <rdf> are only feeds in their own namespaces.
 			'feed' => in_array($root->namespaceURI, ['http://www.w3.org/2005/Atom',
 				'http://purl.org/atom/ns#'], true),
+			'rdf' => $root->namespaceURI === 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
 			default => false,
 		};
 	}

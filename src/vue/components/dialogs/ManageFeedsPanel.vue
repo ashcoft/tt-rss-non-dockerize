@@ -1067,11 +1067,33 @@ const subscribeOptions = () => ({
   authPass: newFeedAuthPass.value,
 });
 
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
+type SubscribeOptions = ReturnType<typeof subscribeOptions>;
+
+/**
+ * Options for `url`: the login and password the user typed belong to the page
+ * they typed, so a feed on another origin is subscribed without them.
+ */
+const optionsFor = (url: string): SubscribeOptions => {
+  const options = subscribeOptions();
+  if (options.needsAuth && !sameOrigin(url, newFeedUrl.value)) {
+    return { ...options, needsAuth: false, authLogin: '', authPass: '' };
+  }
+  return options;
+};
+
 const subscribe = async (url: string) => {
   // A hint from the previous attempt must not outlive the URL that caused it.
   rssFinderSuggested.value = '';
   busy.value = true;
-  const result = await feedStore.addFeed(url, subscribeOptions());
+  const result = await feedStore.addFeed(url, optionsFor(url));
   busy.value = false;
 
   if (result.ok) {

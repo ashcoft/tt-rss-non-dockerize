@@ -416,7 +416,13 @@ export const useFeedsStore = defineStore('feeds', () => {
     } catch (err) {
       const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
       const code = Number(params.code ?? -1);
-      const message = typeof params.message === 'string' ? params.message : '';
+      const backendMessage = typeof params.message === 'string' ? params.message : '';
+      // A LegacyApiError's own message is "E_… {json}", which belongs in the
+      // log; anything else (a network failure, a bug) is worth showing.
+      const fallbackMessage = err instanceof LegacyApiError
+        ? ''
+        : (err instanceof Error ? err.message : '');
+      const message = backendMessage || fallbackMessage;
       error.value = message || (err instanceof Error ? err.message : 'Failed to add feed');
       return { ok: false, feeds: [], code, message };
     }

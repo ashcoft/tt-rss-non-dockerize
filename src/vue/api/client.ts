@@ -1030,7 +1030,7 @@ class ApiClient {
         // `error.message` is formatted for logs ("E_FEED_SUBSCRIBE_FAILED {…}");
         // hand the caller the code and the backend's sentence as well, so a
         // dialog can show that instead of the serialised error.
-        const params = (error.params ?? {}) as Record<string, unknown>;
+        const params = error.params as Record<string, unknown>;
 
         return {
           status: 1,
@@ -1041,7 +1041,9 @@ class ApiClient {
         };
       }
       if (error instanceof LegacyProtocolError) {
-        return { status: 1, content: fallback, error: error.message };
+        // Not a backend status: the message is a plain sentence ("HTTP 504"),
+        // so it is safe to show.
+        return { status: 1, content: fallback, error: error.message, message: error.message };
       }
       throw error;
     }
