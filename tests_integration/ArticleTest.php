@@ -89,22 +89,24 @@ final class ArticleTest extends DbTestCase {
     // ──────────────────────────────────────────────────────────────────────
 
     public function test_get_labels_returns_cached_labels(): void {
-        // seed.sql: article 1 has label_cache = '' (empty)
-        // This means it should query the database
+        // seed.sql assigns test-label-1 (id 1) to articles 1 and 9 and leaves
+        // label_cache empty, so the labels come from the database.
         $labels = Article::_get_labels(1);
-        $this->assertEquals([], $labels);
+        $this->assertCount(1, $labels);
+        $this->assertEquals(Labels::label_to_feed_id(1), $labels[0][0]);
+        $this->assertEquals('test-label-1', $labels[0][1]);
     }
 
     public function test_get_labels_returns_no_labels_marker(): void {
-        // When label_cache is empty and no labels in DB, should return empty array
-        // and update cache with no-labels marker
-        $labels = Article::_get_labels(1);
+        // Article 3 carries no label in seed.sql: the empty result is cached
+        // with the no-labels marker.
+        $labels = Article::_get_labels(3);
         $this->assertEquals([], $labels);
 
         // Verify cache was updated with no-labels marker
         $pdo = Db::pdo();
         $sth = $pdo->prepare("SELECT label_cache FROM ttrss_user_entries WHERE ref_id = ? AND owner_uid = ?");
-        $sth->execute([1, 1]);
+        $sth->execute([3, 1]);
         $row = $sth->fetch();
         $this->assertNotNull($row);
         $decoded = json_decode($row['label_cache'], true);

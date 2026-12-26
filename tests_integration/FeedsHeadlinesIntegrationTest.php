@@ -372,7 +372,9 @@ final class FeedsHeadlinesIntegrationTest extends DbTestCase {
 
         $this->assertEquals("Hacker News", $feed_title);
         $this->assertEquals("https://news.ycombinator.com", $feed_site_url);
-        $this->assertEmpty($last_error);
+        // seed.sql stores a 404 on feed 1 so the error path stays exercised;
+        // the metadata call has to hand it back unchanged.
+        $this->assertEquals("HTTP 404 Not Found", $last_error);
     }
 
     public function test_get_headlines_metadata_category(): void {

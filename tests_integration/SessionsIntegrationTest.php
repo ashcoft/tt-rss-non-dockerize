@@ -25,12 +25,18 @@ final class SessionsIntegrationTest extends DbTestCase {
     }
 
     /**
-     * Set up a valid admin session (uid=1 with correct pwd_hash).
-     * The admin user is created by the schema with pwd_hash = SHA1('password').
+     * Set up a valid admin session for uid=1.
+     *
+     * The hash is read from the fixture instead of assumed to be
+     * SHA1('password'), so a different seeded password cannot fail the test.
      */
     private function setValidAdminSession(): void {
+        $sth = Db::pdo()->prepare('SELECT pwd_hash FROM ttrss_users WHERE id = 1');
+        $sth->execute();
+        $pwdHash = (string)$sth->fetchColumn();
+
         $_SESSION['uid'] = 1;
-        $_SESSION['pwd_hash'] = 'SHA1:5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8';
+        $_SESSION['pwd_hash'] = $pwdHash;
         $_SESSION['access_level'] = UserHelper::ACCESS_LEVEL_ADMIN;
     }
 
