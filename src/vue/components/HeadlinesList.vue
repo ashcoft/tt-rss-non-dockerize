@@ -1992,19 +1992,19 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
-/* Card view stacks the articles as cards and collapses each one into a grid
-   cell. The header carries the only visible title there (the card body renders
-   its own and local plugins hide it), so a one-line title with an ellipsis
-   hides most of a long headline. On a collapsed card there is vertical room:
-   let the title wrap instead of clipping it.
+/* A headline is a single line with an ellipsis in the list and in a collapsed
+   card. In both places that hides most of a long title: the list row has room
+   for a second or third line, and in card view the header carries the only
+   visible title (the card body renders its own, which local overrides hide).
+   Wrap the headline in both, leave the excerpt and the byline on one line, and
+   keep the title track clipping so nothing runs over the feed pill or date.
 
-   Three qualifications matter here:
-   - `.expanded` is the state to test, not `.active`: with CDM_EXPANDED every
-     row is expanded while only one has `.active`.
-   - the theme reaches these elements through `#content-wrap#content-wrap`, so
-     this has to be at least as specific.
-   - only the headline wraps. The excerpt and the byline sit in the same flex
-     container and keep their single line, as they had before. */
+   The card rule tests `.expanded`, not `.active`: with CDM_EXPANDED every row
+   is expanded while only one carries `.active`, and an expanded card keeps its
+   one-line sticky header. Both selectors match the theme's
+   `#content-wrap#content-wrap` specificity. */
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
@@ -2019,6 +2019,8 @@ const sanitizePreview = (headline: Headline): string => {
   white-space: normal !important;
 }
 
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title .hl-title-link,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title-link {
   flex: 1 1 auto !important;
@@ -2028,7 +2030,7 @@ const sanitizePreview = (headline: Headline): string => {
   text-overflow: clip !important;
   word-break: break-word !important;
   /* Feedly clamps `.cdm .title` to three lines with -webkit-box; unset it or a
-     long headline stops at line three however much room the card has. */
+     long headline stops at line three however much room there is. */
   display: block !important;
   -webkit-line-clamp: unset !important;
   -webkit-box-orient: initial !important;
@@ -2043,6 +2045,7 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* The excerpt keeps its single clipped line and its share of the row (the base
    rule's `flex: 1 1 0` and `min-width: 10ch` stay). */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-preview,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-preview {
   overflow: hidden !important;
@@ -2050,7 +2053,8 @@ const sanitizePreview = (headline: Headline): string => {
   text-overflow: ellipsis !important;
 }
 
-/* A long byline shrinks and ellipsizes instead of pushing past the card. */
+/* A long byline shrinks and ellipsizes instead of pushing past the row. */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
   flex: 0 1 auto !important;
