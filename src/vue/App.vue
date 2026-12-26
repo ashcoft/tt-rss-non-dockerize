@@ -601,9 +601,12 @@ const articleBounds = computed<PaneBounds>(() => ({
  */
 const ARTICLE_MIN_LIST_WIDTH = 420;
 
+/** Grab strip of a splitter handle; the CSS reads it from --ttrss-splitter-size. */
+const SPLITTER_SIZE = 6;
+
 const articleWidthBounds = computed<PaneBounds>(() => ({
   min: ARTICLE_MIN_WIDTH,
-  max: Math.max(ARTICLE_MIN_WIDTH, windowWidth.value - ARTICLE_MIN_LIST_WIDTH),
+  max: Math.max(ARTICLE_MIN_WIDTH, windowWidth.value - ARTICLE_MIN_LIST_WIDTH - SPLITTER_SIZE),
 }));
 
 const articlePaneBounds = computed<PaneBounds>(() =>

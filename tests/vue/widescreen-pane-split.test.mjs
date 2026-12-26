@@ -71,6 +71,24 @@ test('the splitter strip is reserved so the list receives its whole share', () =
   );
 });
 
+test('the drag ceiling leaves room for the list and the handle', () => {
+  const source = readFileSync(APP_VUE, 'utf8');
+  const ceiling = source.match(/max: Math\.max\(ARTICLE_MIN_WIDTH, windowWidth\.value - ARTICLE_MIN_LIST_WIDTH - SPLITTER_SIZE\)/);
+
+  assert.ok(ceiling, 'the pane ceiling has to reserve the list minimum and the handle, or a drag can squeeze the list under it');
+});
+
+test('the handle width is one number for the CSS and the drag bounds', () => {
+  const source = readFileSync(APP_VUE, 'utf8');
+  const script = source.match(/const SPLITTER_SIZE = (\d+);/);
+  assert.ok(script, 'the drag bounds should name the handle width');
+
+  assert.ok(
+    source.includes(`--ttrss-splitter-size: ${script[1]}px;`),
+    'the CSS property and SPLITTER_SIZE have to be the same number'
+  );
+});
+
 test('the list floor is the width the splitter already treats as the minimum', () => {
   const source = readFileSync(APP_VUE, 'utf8');
   const floor = source.match(/const ARTICLE_MIN_LIST_WIDTH = (\d+);/);
