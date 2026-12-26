@@ -357,7 +357,7 @@ final class LabelsIntegrationTest extends DbTestCase {
 
         $cacheAfter = $this->getLabelCache(3);
         // The cache is repopulated from the article's actual labels.
-        // Since article 1 has no labels, it becomes an empty array '[]'.
+        // Since article 3 has no labels, it becomes an empty array '[]'.
         $this->assertEquals('[]', $cacheAfter, 'Force mode should clear stale cache and repopulate from DB');
     }
 
