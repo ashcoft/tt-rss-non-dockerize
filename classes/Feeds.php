@@ -1079,10 +1079,21 @@ class Feeds extends Handler_Protected {
 			$feedUrls = self::_get_feeds_from_html($url, $contents);
 
 			if (count($feedUrls) == 0) {
+				// Plenty of sites publish a feed without advertising it in the page
+				// head, so try the paths that are almost always there before giving
+				// up. Probe where the page really came from: a redirected site keeps
+				// its feeds on the new host.
+				$probe_base = UrlHelper::$fetch_effective_url ?: $url;
+				$feedUrls = self::_probe_well_known_feeds($probe_base, $auth_login, $auth_pass);
+			}
+
+			if (count($feedUrls) == 0) {
 				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML without detected feed URLs (User: '{$user->login}'; ID: {$user->id}).",
 					truncate_string($contents, 500, '…'));
 
-				return ['code' => 3, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
+				// The page itself is not a feed and nothing on it or next to it is:
+				// say so instead of handing the response body to the client.
+				return ['code' => 3, 'message' => __('This page does not advertise a feed. Use its RSS or Atom URL instead.')];
 			} else if (count($feedUrls) > 1) {
 				return ["code" => 4, "feeds" => $feedUrls];
 			}
@@ -2035,6 +2046,78 @@ class Feeds extends Handler_Protected {
 		}
 
 		return $feedUrls;
+	}
+
+	/**
+	 * Paths sites commonly serve a feed from, in the order worth trying.
+	 */
+	private const WELL_KNOWN_FEED_PATHS = ['/feed', '/rss', '/feed.xml'];
+
+	private const FEED_PROBE_TIMEOUT = 5;
+
+	/**
+	 * Candidate feed URLs for a page: the same paths on the page's origin.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function _feed_probe_candidates(string $url): array {
+		$url = UrlHelper::validate($url);
+
+		if (!$url)
+			return [];
+
+		$parts = parse_url($url);
+
+		if (empty($parts['scheme']) || empty($parts['host']))
+			return [];
+
+		$origin = $parts['scheme'] . '://' . $parts['host'] .
+			(isset($parts['port']) ? ':' . $parts['port'] : '');
+
+		$candidates = [];
+
+		foreach (self::WELL_KNOWN_FEED_PATHS as $path) {
+			$candidates[] = $origin . $path;
+		}
+
+		return $candidates;
+	}
+
+	/**
+	 * Last resort for a page that advertises no feed: probe the well-known paths.
+	 *
+	 * Bounded by {@see FEED_PROBE_TIMEOUT} per request and stops at the first
+	 * response that actually looks like a feed, so subscribing to a plain page
+	 * costs a few requests and never subscribes to another page.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function _probe_well_known_feeds(string $url, string $auth_login = '', string $auth_pass = ''): array {
+		foreach (self::_feed_probe_candidates($url) as $candidate) {
+			$contents = UrlHelper::fetch(['url' => $candidate, 'login' => $auth_login,
+				'pass' => $auth_pass, 'timeout' => self::FEED_PROBE_TIMEOUT]);
+
+			if (empty($contents))
+				continue;
+
+			// A feed may carry a whole HTML document inside an item, so only a
+			// response the server itself calls HTML is rejected on sight.
+			$type = mb_strtolower(UrlHelper::$fetch_last_content_type);
+			$declared_xml = str_contains($type, 'xml') || str_contains($type, 'rss') ||
+				str_contains($type, 'atom');
+
+			if (!$declared_xml && (str_contains($type, 'html') || self::_is_html($contents)))
+				continue;
+
+			// The real parser decides, so a prefixed Atom root or a document with
+			// a long comment in front still counts.
+			if ((new FeedParser($contents))->get_type() === FeedParser::FEED_UNKNOWN)
+				continue;
+
+			return [$candidate => $candidate];
+		}
+
+		return [];
 	}
 
 	static function _is_html(string $content): bool {

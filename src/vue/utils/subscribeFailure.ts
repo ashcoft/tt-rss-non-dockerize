@@ -10,7 +10,9 @@ export function subscribeFailure(code: number, fallback: string): string {
     case 2:
       return 'Specified URL seems to be invalid.';
     case 3:
-      return "Specified URL doesn't seem to contain any feeds.";
+      // The backend explains what to do instead ("Use its RSS or Atom URL");
+      // its message wins when there is one.
+      return fallback || "Specified URL doesn't seem to contain any feeds.";
     case 5:
       return "Couldn't download the specified URL.";
     case 6:
