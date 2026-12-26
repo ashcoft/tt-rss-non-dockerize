@@ -1080,8 +1080,11 @@ class Feeds extends Handler_Protected {
 
 			if (count($feedUrls) == 0) {
 				// Plenty of sites publish a feed without advertising it in the page
-				// head, so try the paths that are almost always there before giving up.
-				$feedUrls = self::_probe_well_known_feeds($url, $auth_login, $auth_pass);
+				// head, so try the paths that are almost always there before giving
+				// up. Probe where the page really came from: a redirected site keeps
+				// its feeds on the new host.
+				$probe_base = UrlHelper::$fetch_effective_url ?: $url;
+				$feedUrls = self::_probe_well_known_feeds($probe_base, $auth_login, $auth_pass);
 			}
 
 			if (count($feedUrls) == 0) {
@@ -2097,10 +2100,18 @@ class Feeds extends Handler_Protected {
 			if (empty($contents))
 				continue;
 
-			if (str_contains(UrlHelper::$fetch_last_content_type, 'html') || self::_is_html($contents))
+			// A feed may carry a whole HTML document inside an item, so only a
+			// response the server itself calls HTML is rejected on sight.
+			$type = mb_strtolower(UrlHelper::$fetch_last_content_type);
+			$declared_xml = str_contains($type, 'xml') || str_contains($type, 'rss') ||
+				str_contains($type, 'atom');
+
+			if (!$declared_xml && (str_contains($type, 'html') || self::_is_html($contents)))
 				continue;
 
-			if (!preg_match('/<(rss|feed|rdf:RDF)[\s>]/i', substr($contents, 0, 2048)))
+			// The real parser decides, so a prefixed Atom root or a document with
+			// a long comment in front still counts.
+			if ((new FeedParser($contents))->get_type() === FeedParser::FEED_UNKNOWN)
 				continue;
 
 			return [$candidate => $candidate];
