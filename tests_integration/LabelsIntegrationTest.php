@@ -343,18 +343,18 @@ final class LabelsIntegrationTest extends DbTestCase {
 
     public function test_update_cache_force_mode(): void {
         // Force mode first clears the cache, then repopulates from the
-        // article's actual labels (via Article::_get_labels). Since article
-        // 1 has no labels in ttrss_user_labels2, the result is an empty array.
+        // article's actual labels (via Article::_get_labels). Article 3 has no
+        // labels in ttrss_user_labels2, so the result is an empty array.
         $pdo = Db::pdo();
-        $pdo->exec("UPDATE ttrss_user_entries SET label_cache = '{\"existing\":true}' WHERE ref_id = 1 AND owner_uid = 1");
+        $pdo->exec("UPDATE ttrss_user_entries SET label_cache = '{\"existing\":true}' WHERE ref_id = 3 AND owner_uid = 1");
 
-        $cacheBefore = $this->getLabelCache(1);
+        $cacheBefore = $this->getLabelCache(3);
         $this->assertNotEmpty($cacheBefore);
 
         // Force clear — should clear and then repopulate from DB (empty)
-        Labels::update_cache(1, 1, [], true);
+        Labels::update_cache(3, 1, [], true);
 
-        $cacheAfter = $this->getLabelCache(1);
+        $cacheAfter = $this->getLabelCache(3);
         // The cache is repopulated from the article's actual labels.
         // Since article 1 has no labels, it becomes an empty array '[]'.
         $this->assertEquals('[]', $cacheAfter, 'Force mode should clear stale cache and repopulate from DB');
