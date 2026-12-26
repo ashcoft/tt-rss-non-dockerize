@@ -310,7 +310,7 @@ test('addFeed reports the backend sentence, not the serialised legacy error', as
   assert.equal(store.error.value, 'This page does not advertise a feed.');
 });
 
-test('addFeed falls back to the legacy error when the backend sends no sentence', async () => {
+test('addFeed keeps the serialised error out of the dialog when there is no sentence', async () => {
   const api = {
     addFeed: async () => ({ status: 1, content: { code: 5, feeds: [] }, error: 'E_FEED_SUBSCRIBE_FAILED', code: 5 }),
   };
@@ -319,5 +319,8 @@ test('addFeed falls back to the legacy error when the backend sends no sentence'
   const result = await store.addFeed('https://example.com/');
 
   assert.equal(result.code, 5);
-  assert.equal(result.message, 'E_FEED_SUBSCRIBE_FAILED');
+  // Nothing human to show: subscribeFailure() supplies the code's own sentence.
+  assert.equal(result.message, '');
+  // The log keeps the technical string.
+  assert.equal(store.error.value, 'E_FEED_SUBSCRIBE_FAILED');
 });

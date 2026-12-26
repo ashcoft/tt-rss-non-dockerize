@@ -10,16 +10,17 @@ export function subscribeFailure(code: number, fallback: string): string {
     case 2:
       return 'Specified URL seems to be invalid.';
     case 3:
-      // The backend explains what to do instead ("Use its RSS or Atom URL");
-      // its message wins when there is one.
+      // The backend says what happened and what to do instead ("Use its RSS or
+      // Atom URL"); its sentence wins over the generic one when it sends one.
       return fallback || "Specified URL doesn't seem to contain any feeds.";
     case 5:
-      return "Couldn't download the specified URL.";
+      // Same for the download error: it names the reason ("HTTP 403 …").
+      return fallback || "Couldn't download the specified URL.";
     case 6:
-      return 'Invalid content.';
+      return fallback || 'Invalid content.';
     case 8:
       return 'You are not allowed to perform this operation.';
     default:
-      return fallback;
+      return fallback || 'Failed to add feed';
   }
 }

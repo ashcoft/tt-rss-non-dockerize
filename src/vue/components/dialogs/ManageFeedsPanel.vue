@@ -1068,6 +1068,8 @@ const subscribeOptions = () => ({
 });
 
 const subscribe = async (url: string) => {
+  // A hint from the previous attempt must not outlive the URL that caused it.
+  rssFinderSuggested.value = '';
   busy.value = true;
   const result = await feedStore.addFeed(url, subscribeOptions());
   busy.value = false;
@@ -1096,7 +1098,7 @@ const subscribe = async (url: string) => {
   // 2 invalid URL, 3 HTML page without feeds, 5 download failed, 6 invalid
   // content: the page has no usable feed, so offer the RSS Finder builder.
   rssFinderSuggested.value = [2, 3, 5, 6].includes(result.code) ? url : '';
-  notify(subscribeFailure(result.code, feedStore.error ?? 'Failed to add feed'), 'error');
+  notify(subscribeFailure(result.code, result.message), 'error');
 };
 
 const addFeed = () => subscribe(newFeedUrl.value);

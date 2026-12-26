@@ -333,7 +333,7 @@ const subscribe = async (url: string | null = targetUrl.value) => {
 
     discoveredFeeds.value = [];
     chosenFeedUrl.value = null;
-    notify(subscribeFailure(result.code, result.message || 'Failed to add feed'), 'error');
+    notify(subscribeFailure(result.code, result.message), 'error');
   } catch (err) {
     if (seq !== subscribeSeq) return;
     notify(err instanceof Error ? err.message : 'Failed to add feed', 'error');
