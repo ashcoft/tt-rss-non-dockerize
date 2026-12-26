@@ -2600,16 +2600,11 @@ onUnmounted(() => {
  * original) once the list is 560px of container, so a narrower default would
  * take those controls away on a 1280 or 1440 desktop.
  *
- * The pane is the rigid side and the list keeps `flex-grow`, so a dragged width
- * still wins: the splitter writes the stored width into the pane's flex-basis.
- * The handle's own grab strip is reserved here so the list receives its share
- * rather than its share minus 6px.
+ * The pane is the rigid side and the list keeps the flexible one, so this basis
+ * is the whole split and a dragged width still wins: the splitter writes the
+ * stored width into the pane's flex-basis. The handle's own grab strip is
+ * reserved here so the list receives its share rather than its share minus 6px.
  */
-.wide-screen .content {
-  flex: 1 1 40%;
-  min-width: 0;
-}
-
 .wide-screen .article-panel {
   flex: 0 0 calc(100% - clamp(420px, 50%, 680px) - var(--ttrss-splitter-size));
   border-top: 0;

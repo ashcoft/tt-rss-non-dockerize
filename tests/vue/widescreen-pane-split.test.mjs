@@ -35,10 +35,19 @@ const paneFlex = (css, selector) => {
   return flex[1].replaceAll(/\s+/g, ' ');
 };
 
-test('the headline list takes the leftover width beside the reading pane', () => {
-  const flex = paneFlex(appCss(), '.wide-screen .content[data-v-test]');
+test('the list keeps the flexible side of the wide-screen row', () => {
+  const css = appCss();
 
-  assert.match(flex, /^1 1 40%$/, 'the list grows into what the rigid pane leaves, and it may not shrink below its share');
+  assert.equal(
+    rule(css, '.wide-screen .content[data-v-test]'),
+    null,
+    'the list needs no wide-screen override: it grows into what the rigid pane leaves'
+  );
+  assert.match(
+    rule(css, '.content[data-v-test]') ?? '',
+    /flex: 1;/,
+    'the base rule still gives the list the leftover width'
+  );
 });
 
 test('the reading pane takes the rest of the row, bounded by the list floor and cap', () => {
