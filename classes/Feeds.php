@@ -2057,7 +2057,7 @@ class Feeds extends Handler_Protected {
 	 *
 	 * @return array<int, string>
 	 */
-	static function _feed_probe_candidates(string $url): array {
+	private static function _feed_probe_candidates(string $url): array {
 		$url = UrlHelper::validate($url);
 
 		if (!$url)

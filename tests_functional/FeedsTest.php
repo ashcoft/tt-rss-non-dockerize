@@ -22,23 +22,31 @@ final class FeedsTest extends TestCase {
      * A page that advertises no feed is probed on its origin: teknologi.id serves
      * its feed at /rss without a <link rel="alternate"> in the page.
      */
+    /** @return array<int, string> */
+    private static function probeCandidates(string $url): array {
+        /** @var array<int, string> $candidates */
+        $candidates = (new ReflectionMethod(Feeds::class, '_feed_probe_candidates'))->invoke(null, $url);
+
+        return $candidates;
+    }
+
     public function test_feed_probe_candidates_use_the_page_origin(): void {
         $this->assertSame(
             ['https://teknologi.id/feed', 'https://teknologi.id/rss', 'https://teknologi.id/feed.xml'],
-            Feeds::_feed_probe_candidates('https://teknologi.id/')
+            self::probeCandidates('https://teknologi.id/')
         );
     }
 
     public function test_feed_probe_candidates_keep_the_port_and_drop_the_path(): void {
         $this->assertSame(
             ['http://localhost:8080/feed', 'http://localhost:8080/rss', 'http://localhost:8080/feed.xml'],
-            Feeds::_feed_probe_candidates('http://localhost:8080/blog/post?utm_source=x')
+            self::probeCandidates('http://localhost:8080/blog/post?utm_source=x')
         );
     }
 
     public function test_feed_probe_candidates_reject_a_url_without_a_host(): void {
-        $this->assertSame([], Feeds::_feed_probe_candidates('not a url'));
-        $this->assertSame([], Feeds::_feed_probe_candidates('ftp://example.com/'));
+        $this->assertSame([], self::probeCandidates('not a url'));
+        $this->assertSame([], self::probeCandidates('ftp://example.com/'));
     }
 
     /**
