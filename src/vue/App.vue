@@ -2597,8 +2597,9 @@ onUnmounted(() => {
  * enforces (ARTICLE_MIN_LIST_WIDTH) so the default and a dragged pane can never
  * disagree. Capping rather than shrinking keeps the row's own breakpoint intact:
  * HeadlinesList stacks the row and drops its action cluster (readability, open
- * original) once the list is 560px of container, so a narrower default would
- * take those controls away on a 1280 or 1440 desktop.
+ * original) once its container is 560px, which the theme's own frame padding
+ * takes out of the list (about 90px, more with a raised --base-spacing), so a
+ * narrower default would take those controls away on a normal desktop.
  *
  * The pane is the rigid side and the list keeps the flexible one, so this basis
  * is the whole split and a dragged width still wins: the splitter writes the
@@ -2606,7 +2607,7 @@ onUnmounted(() => {
  * reserved here so the list receives its share rather than its share minus 6px.
  */
 .wide-screen .article-panel {
-  flex: 0 0 calc(100% - clamp(420px, 50%, 680px) - var(--ttrss-splitter-size));
+  flex: 0 0 calc(100% - clamp(420px, 50%, 700px) - var(--ttrss-splitter-size));
   border-top: 0;
   border-left: 1px solid rgba(var(--v-theme-on-background), 0.12);
 }
