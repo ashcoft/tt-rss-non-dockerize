@@ -2063,13 +2063,15 @@ const sanitizePreview = (headline: Headline): string => {
   flex-wrap: wrap !important;
 }
 
-/* The byline keeps its width (it was readable before this change); a byline
-   that is wider than the row is clipped by the container, not squeezed to an
-   ellipsis by a long headline. */
+/* The byline may shrink so its own ellipsis draws (a `flex: 0 0 auto` box is
+   as wide as its text, so the container clipped it with no ellipsis). It is not
+   squeezed by a long headline any more: `.hl-content` wraps and puts it on the
+   next line instead. */
 #content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
-  flex: 0 0 auto !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
   overflow: hidden !important;
   white-space: nowrap !important;
   text-overflow: ellipsis !important;
