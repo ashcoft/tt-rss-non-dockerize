@@ -20,6 +20,22 @@ const vueStub = {
 
 const piniaStub = { defineStore: (_id, setup) => setup };
 
+// The store asks subscribeFailure() for the reader alert, so the test loads the
+// real mapping rather than a stub of it.
+function loadSubscribeFailure() {
+  const filename = fileURLToPath(new URL('../../src/vue/utils/subscribeFailure.ts', import.meta.url));
+  const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', outputText)(() => {
+    throw new Error('subscribeFailure must not import anything');
+  }, module, module.exports);
+  return module.exports;
+}
+
+const subscribeFailureModule = loadSubscribeFailure();
+
 function loadFeedsStore(apiStub) {
   const filename = fileURLToPath(new URL('../../src/vue/stores/feeds.ts', import.meta.url));
   const source = readFileSync(filename, 'utf8');
@@ -38,6 +54,8 @@ function loadFeedsStore(apiStub) {
         return { __esModule: true, default: apiStub };
       case '../api/legacy':
         return { LegacyApiError: class LegacyApiError extends Error {} };
+      case '../utils/subscribeFailure':
+        return subscribeFailureModule;
       case '../utils/pluginHost':
         return { HOOKS: {}, runPluginHook: () => {} };
       case '../utils/legacyPlugins':
@@ -320,7 +338,7 @@ test('addFeed never leaves the reader alert empty', async () => {
   const result = await store.addFeed('https://example.com/');
 
   assert.equal(result.message, '');
-  assert.equal(store.error.value, 'Failed to add feed');
+  assert.equal(store.error.value, "Specified URL doesn't seem to contain any feeds.");
 });
 
 test('addFeed keeps the serialised error out of the dialog when there is no sentence', async () => {
@@ -334,6 +352,6 @@ test('addFeed keeps the serialised error out of the dialog when there is no sent
   assert.equal(result.code, 5);
   // Nothing human to show: subscribeFailure() supplies the code's own sentence.
   assert.equal(result.message, '');
-  // The log keeps the technical string.
-  assert.equal(store.error.value, 'E_FEED_SUBSCRIBE_FAILED');
+  // ...and the reader alert shows that sentence, not the serialised error.
+  assert.equal(store.error.value, "Couldn't download the specified URL.");
 });

@@ -6,6 +6,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
 import { LegacyApiError } from '../api/legacy';
+import { subscribeFailure } from '../utils/subscribeFailure';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import { syncLegacyCounters, syncLegacyInitParams } from '../utils/legacyPlugins';
 
@@ -394,18 +395,14 @@ export const useFeedsStore = defineStore('feeds', () => {
    * tell "no feed found here" from a real failure and offer RSS Finder.
    */
   /**
-   * A failed `Feeds/add` response.
-   *
-   * `message` is the backend's own sentence (empty when it sent none, so the
-   * caller can use the code's wording). `log` is what `store.error` shows in
-   * the reader alert, so it is the readable sentence too — never the
-   * serialised `E_… {json}`, which stays in `ApiResponse.error`.
+   * A failed `Feeds/add` response: the backend's sentence (empty when it sent
+   * none, so the caller can use the code's wording) and the legacy code.
+   * The serialised `E_… {json}` stays in `ApiResponse.error`.
    */
   function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
     return {
       code: response.code ?? -1,
       message: response.message ?? '',
-      log: response.message || response.error || 'Failed to add feed',
     };
   }
 
@@ -422,8 +419,7 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     return {
       code: Number(params.code ?? -1),
-      message,
-      log: message || (err instanceof Error ? err.message : 'Failed to add feed'),
+      message: message || (err instanceof Error && !(err instanceof LegacyApiError) ? err.message : ''),
     };
   }
 
@@ -444,11 +440,14 @@ export const useFeedsStore = defineStore('feeds', () => {
         return { ok: true, feeds: [], code: response.content.code, message: error.value ?? '' };
       }
       const failure = feedFailureFromResponse(response);
-      error.value = failure.log;
+      // The reader alert shows this, so it goes through the same mapping as the
+      // dialogs: the backend sentence when there is one, the code's own line
+      // otherwise (an invalid URL reads differently from a read-only account).
+      error.value = subscribeFailure(failure.code, failure.message);
       return { ok: false, feeds: [], code: failure.code, message: failure.message };
     } catch (err) {
       const failure = feedFailureFromException(err);
-      error.value = failure.log;
+      error.value = subscribeFailure(failure.code, failure.message);
       return { ok: false, feeds: [], code: failure.code, message: failure.message };
     }
   }
