@@ -2,13 +2,14 @@
  * Regression test for the wide-screen pane split.
  *
  * Wide-screen mode hides the feed tree behind a drawer, so the headline list
- * used to grow into the tree's 20% as well and filled half the row. On a desktop
- * that reads as an oversized title list next to a cramped article - the phone
- * layout never showed it because the article pane covers the list there.
+ * used to grow into the tree's 20% as well and split the row 50/50 with the
+ * reading pane. On a desktop that reads as an oversized title list, and it kept
+ * growing with the monitor. The phone layout never showed it because the
+ * article pane covers the list there.
  *
- * Legacy kept the tree in flow and gave the list 40% of the row. The list keeps
- * that share, capped for ultrawide monitors, and the floor is the same one the
- * splitter enforces so the default and a dragged pane never disagree.
+ * The list keeps its share of the row but stops growing past the width the five
+ * column row was built for, and its floor is the same one the splitter enforces
+ * so the default and a dragged pane never disagree.
  */
 
 import assert from 'node:assert/strict';
@@ -24,24 +25,49 @@ const appCss = () => compileScopedCss(APP_VUE).replaceAll(/\s+/g, ' ');
 
 const rule = (css, selector) => ruleBody(css, selector);
 
-test('the headline list keeps the legacy share of the wide-screen row', () => {
-  const body = rule(appCss(), '.wide-screen .content[data-v-test]');
-
-  assert.ok(body, 'the list pane needs a wide-screen flex rule');
-  assert.match(body.replaceAll(/\s+/g, ' '), /flex: (?:1 1 )?40%/, 'the list should keep the 40% legacy gave it, not half the row');
-});
-
-test('the reading pane takes the rest of the row up to the list cap', () => {
-  const body = rule(appCss(), '.wide-screen .article-panel[data-v-test]');
-
-  assert.ok(body, 'the article pane needs a wide-screen flex rule');
+/** The `flex` shorthand a wide-screen rule sizes a pane with. */
+const paneFlex = (css, selector) => {
+  const body = rule(css, selector);
+  assert.ok(body, `${selector} needs a wide-screen flex rule`);
 
   const flex = body.match(/flex:\s*([^;]+);/);
-  assert.ok(flex, 'the pane has to be sized by flex');
+  assert.ok(flex, `${selector} has to be sized by flex`);
+  return flex[1].replaceAll(/\s+/g, ' ');
+};
+
+test('the headline list takes the leftover width beside the reading pane', () => {
+  const flex = paneFlex(appCss(), '.wide-screen .content[data-v-test]');
+
+  assert.match(flex, /^1 1 40%$/, 'the list grows into what the rigid pane leaves, and it may not shrink below its share');
+});
+
+test('the reading pane takes the rest of the row, bounded by the list floor and cap', () => {
+  const flex = paneFlex(appCss(), '.wide-screen .article-panel[data-v-test]');
+
   assert.match(
-    flex[1].replaceAll(/\s+/g, ' '),
-    /^0 0 calc\(100% - clamp\(\d+px, 40%, \d+px\)\)$/,
-    'the pane should fill what the list leaves, bounded by the list floor and cap'
+    flex,
+    /^0 0 calc\(100% - clamp\(\d+px, \d+%, \d+px\) - var\(--ttrss-splitter-size\)\)$/,
+    'the pane should fill what the list leaves, minus the handle, bounded by the list floor and cap'
+  );
+});
+
+test('the splitter strip is reserved so the list receives its whole share', () => {
+  const css = appCss();
+
+  assert.match(
+    rule(css, '.sidebar-splitter[data-v-test]') ?? '',
+    /flex: 0 0 var\(--ttrss-splitter-size\)/,
+    'the handle should take its width from the shared property'
+  );
+  assert.match(
+    rule(css, '.article-splitter[data-v-test]') ?? '',
+    /flex: 0 0 var\(--ttrss-splitter-size\)/,
+    'the article handle should take its width from the shared property'
+  );
+  assert.match(
+    rule(css, '.ttrss-app[data-v-test]') ?? '',
+    /--ttrss-splitter-size: \d+px/,
+    'the shell should define the handle width the pane maths subtracts'
   );
 });
 
@@ -51,9 +77,8 @@ test('the list floor is the width the splitter already treats as the minimum', (
   assert.ok(floor, 'the splitter should keep its minimum list width in one constant');
 
   const body = rule(appCss(), '.wide-screen .article-panel[data-v-test]') ?? '';
-  assert.match(
-    body.replaceAll(/\s+/g, ' '),
-    new RegExp(`clamp\\(${floor[1]}px, 40%,`),
+  assert.ok(
+    body.replaceAll(/\s+/g, ' ').includes(`clamp(${floor[1]}px,`),
     'the CSS floor and ARTICLE_MIN_LIST_WIDTH have to be the same number'
   );
 });
