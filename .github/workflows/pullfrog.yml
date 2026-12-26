@@ -28,7 +28,7 @@ jobs:
       - name: Run agent
         # The /pinned path freezes the agent to the release this commit ships;
         # the default entrypoint would resolve a caret range from npm at run time.
-        uses: pullfrog/pullfrog/pinned@e282ee34e2a3b721bc169437bbab61548d446919 # v0.1.188
+        uses: pullfrog/pullfrog/pinned@f2cf97d9c05bcc00723ad56c01c155543469dea6 # v0.1.196
         with:
           prompt: ${{ inputs.prompt }}
         env:
