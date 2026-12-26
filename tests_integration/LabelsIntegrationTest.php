@@ -351,8 +351,9 @@ final class LabelsIntegrationTest extends DbTestCase {
         $cacheBefore = $this->getLabelCache(3);
         $this->assertNotEmpty($cacheBefore);
 
-        // Force clear — should clear and then repopulate from DB (empty)
-        Labels::update_cache(3, 1, [], true);
+        // Force clear — should clear and then repopulate from DB (empty).
+        // The signature is update_cache($owner_uid, $article_id, ...).
+        Labels::update_cache(1, 3, [], true);
 
         $cacheAfter = $this->getLabelCache(3);
         // The cache is repopulated from the article's actual labels.
