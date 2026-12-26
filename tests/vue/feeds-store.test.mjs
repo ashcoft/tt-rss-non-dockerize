@@ -329,6 +329,19 @@ test('addFeed reports the backend sentence, not the serialised legacy error', as
   assert.equal(store.error.value, 'This page does not advertise a feed.');
 });
 
+test('addFeed shows the identifier of a failure that has no legacy code', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: -1, feeds: [] }, error: 'E_SCHEMA_MISMATCH' }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.code, -1);
+  assert.equal(result.message, 'E_SCHEMA_MISMATCH');
+  assert.equal(store.error.value, 'E_SCHEMA_MISMATCH');
+});
+
 test('addFeed never leaves the reader alert empty', async () => {
   const api = {
     addFeed: async () => ({ status: 1, content: { code: 3, feeds: [] }, error: '', code: 3, message: '' }),

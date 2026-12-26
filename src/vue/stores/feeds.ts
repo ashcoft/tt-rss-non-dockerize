@@ -400,9 +400,14 @@ export const useFeedsStore = defineStore('feeds', () => {
    * The serialised `E_… {json}` stays in `ApiResponse.error`.
    */
   function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
+    const code = response.code ?? -1;
+
+    // Without a legacy code there is nothing to map: the identifier `wrap()`
+    // left in `error` (E_SCHEMA_MISMATCH during an upgrade, say) is the only
+    // explanation there is, so show it instead of a generic line.
     return {
-      code: response.code ?? -1,
-      message: response.message ?? '',
+      code,
+      message: (response.message ?? '') || (code === -1 ? (response.error ?? '') : ''),
     };
   }
 
@@ -413,14 +418,17 @@ export const useFeedsStore = defineStore('feeds', () => {
    */
   function feedFailureFromException(err: unknown) {
     const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
+    const code = Number(params.code ?? -1);
     const backendMessage = typeof params.message === 'string' ? params.message : '';
-    const message = backendMessage ||
-      (err instanceof LegacyApiError ? '' : (err instanceof Error ? err.message : ''));
+    let message = backendMessage;
 
-    return {
-      code: Number(params.code ?? -1),
-      message: message || (err instanceof Error && !(err instanceof LegacyApiError) ? err.message : ''),
-    };
+    if (!message && code === -1 && err instanceof Error) {
+      // A LegacyApiError's message is "E_… {json}": keep the identifier and
+      // drop the payload. Any other error keeps its whole message.
+      message = err instanceof LegacyApiError ? (err.message.split(' ', 1)[0] || '') : err.message;
+    }
+
+    return { code, message };
   }
 
   async function addFeed(
