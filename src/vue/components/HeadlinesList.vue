@@ -2013,7 +2013,10 @@ const sanitizePreview = (headline: Headline): string => {
   flex-wrap: wrap !important;
   align-items: baseline !important;
   max-width: 100% !important;
-  overflow: hidden !important;
+  /* Not `hidden`: the phone layout puts the focus ring 2px outside the link,
+     and clipping it here would hide the ring. The excerpt and the byline clip
+     themselves. */
+  overflow: visible !important;
   white-space: normal !important;
 }
 
@@ -2025,11 +2028,23 @@ const sanitizePreview = (headline: Headline): string => {
   white-space: normal !important;
   text-overflow: clip !important;
   word-break: break-word !important;
+  /* Feedly clamps `.cdm .title` to three lines with -webkit-box; unset it or a
+     long headline stops at line three however much room the card has. */
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  -webkit-box-orient: initial !important;
 }
 
-/* The excerpt and byline keep the single clipped line they had. */
+/* The excerpt keeps its single clipped line and its share of the row (the base
+   rule's `flex: 1 1 0` and `min-width: 10ch` stay). */
 #content-wrap#content-wrap #headlines-frame.card-view-vue
-  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-preview,
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-preview {
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+}
+
+/* A long byline shrinks and ellipsizes instead of pushing past the card. */
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
   flex: 0 1 auto !important;
