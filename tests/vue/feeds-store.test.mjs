@@ -289,3 +289,35 @@ test('a virtual feed counter follows the catch-up deltas', () => {
   store.updateSpecialUnread(-3, -1);
   assert.equal(store.specialCounters.value[-3], undefined, 'a no-op must not invent an entry');
 });
+
+test('addFeed reports the backend sentence, not the serialised legacy error', async () => {
+  const api = {
+    addFeed: async () => ({
+      status: 1,
+      content: { code: 3, feeds: [] },
+      error: 'E_FEED_SUBSCRIBE_FAILED {"code":3,"message":"This page does not advertise a feed."}',
+      code: 3,
+      message: 'This page does not advertise a feed.',
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://teknologi.id/');
+
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 3);
+  assert.equal(result.message, 'This page does not advertise a feed.');
+  assert.equal(store.error.value, 'This page does not advertise a feed.');
+});
+
+test('addFeed falls back to the legacy error when the backend sends no sentence', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: 5, feeds: [] }, error: 'E_FEED_SUBSCRIBE_FAILED', code: 5 }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.code, 5);
+  assert.equal(result.message, 'E_FEED_SUBSCRIBE_FAILED');
+});

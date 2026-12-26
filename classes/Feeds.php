@@ -1084,7 +1084,13 @@ class Feeds extends Handler_Protected {
 				// up. Probe where the page really came from: a redirected site keeps
 				// its feeds on the new host.
 				$probe_base = UrlHelper::$fetch_effective_url ?: $url;
-				$feedUrls = self::_probe_well_known_feeds($probe_base, $auth_login, $auth_pass);
+
+				// The login/password were meant for the origin the user typed. A
+				// redirect to another origin must not see them.
+				$same_origin = self::_is_same_origin($url, $probe_base);
+
+				$feedUrls = self::_probe_well_known_feeds($probe_base,
+					$same_origin ? $auth_login : '', $same_origin ? $auth_pass : '');
 			}
 
 			if (count($feedUrls) == 0) {
@@ -2056,6 +2062,29 @@ class Feeds extends Handler_Protected {
 	private const FEED_PROBE_TIMEOUT = 5;
 
 	/**
+	 * Root element of an RSS, Atom or RDF feed, allowing a prefix, an XML prolog,
+	 * comments and a doctype. FeedParser::get_type() looks for //channel anywhere
+	 * in the document, so it also accepts unrelated XML that happens to contain
+	 * one; a candidate has to start like a feed as well.
+	 */
+	private const FEED_ROOT_PATTERN = '/\A(?:\s|(<\?.*?\?>)|(<!--.*?-->)|(<!DOCTYPE[^>]*>))*<(?:[\w.-]+:)?(?:rss|feed|RDF)\b/is';
+
+	/**
+	 * Whether two URLs share scheme, host and port.
+	 */
+	private static function _is_same_origin(string $a, string $b): bool {
+		$left = parse_url($a);
+		$right = parse_url($b);
+
+		if (!$left || !$right)
+			return false;
+
+		return strtolower($left['scheme'] ?? '') === strtolower($right['scheme'] ?? '') &&
+			strtolower($left['host'] ?? '') === strtolower($right['host'] ?? '') &&
+			($left['port'] ?? null) === ($right['port'] ?? null);
+	}
+
+	/**
 	 * Candidate feed URLs for a page: the same paths on the page's origin.
 	 *
 	 * @return array<int, string>
@@ -2109,8 +2138,12 @@ class Feeds extends Handler_Protected {
 			if (!$declared_xml && (str_contains($type, 'html') || self::_is_html($contents)))
 				continue;
 
-			// The real parser decides, so a prefixed Atom root or a document with
-			// a long comment in front still counts.
+			// A feed root, then the real parser: a prefixed Atom root or a document
+			// with a long comment in front still counts, an XML file that merely
+			// contains a <channel> does not.
+			if (!preg_match(self::FEED_ROOT_PATTERN, $contents))
+				continue;
+
 			if ((new FeedParser($contents))->get_type() === FeedParser::FEED_UNKNOWN)
 				continue;
 

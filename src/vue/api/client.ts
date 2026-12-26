@@ -25,6 +25,10 @@ export interface ApiResponse<T = unknown> {
   status: number;
   content: T;
   error?: string;
+  /** Legacy status code behind a failed call, when the backend sent one. */
+  code?: number;
+  /** The backend's own sentence for a failed call, when it sent one. */
+  message?: string;
   /** Set when login stopped at the auth_internal OTP step. */
   otpRequired?: boolean;
 }
@@ -1022,7 +1026,21 @@ class ApiClient {
     try {
       return { status: 0, content: await operation() };
     } catch (error) {
-      if (error instanceof LegacyApiError || error instanceof LegacyProtocolError) {
+      if (error instanceof LegacyApiError) {
+        // `error.message` is formatted for logs ("E_FEED_SUBSCRIBE_FAILED {…}");
+        // hand the caller the code and the backend's sentence as well, so a
+        // dialog can show that instead of the serialised error.
+        const params = (error.params ?? {}) as Record<string, unknown>;
+
+        return {
+          status: 1,
+          content: fallback,
+          error: error.message,
+          code: typeof params.code === 'number' ? params.code : undefined,
+          message: typeof params.message === 'string' && params.message ? params.message : undefined,
+        };
+      }
+      if (error instanceof LegacyProtocolError) {
         return { status: 1, content: fallback, error: error.message };
       }
       throw error;

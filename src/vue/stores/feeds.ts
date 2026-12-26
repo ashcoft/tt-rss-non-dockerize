@@ -409,11 +409,15 @@ export const useFeedsStore = defineStore('feeds', () => {
         // instead of closing the dialog as if everything succeeded.
         return { ok: true, feeds: [], code: response.content.code, message: error.value ?? '' };
       }
-      error.value = response.error ?? 'Failed to add feed';
-      return { ok: false, feeds: [], code: -1, message: error.value };
+      // `message` is the backend's sentence when it sent one; `error` is the
+      // serialised legacy error, which is only useful in the log.
+      error.value = response.message ?? response.error ?? 'Failed to add feed';
+      return { ok: false, feeds: [], code: response.code ?? -1, message: error.value };
     } catch (err) {
-      const code = err instanceof LegacyApiError ? Number((err.params as Record<string, unknown>).code ?? -1) : -1;
-      const message = err instanceof Error ? err.message : 'Failed to add feed';
+      const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
+      const code = Number(params.code ?? -1);
+      const backendMessage = typeof params.message === 'string' && params.message ? params.message : '';
+      const message = backendMessage || (err instanceof Error ? err.message : 'Failed to add feed');
       error.value = message;
       return { ok: false, feeds: [], code, message };
     }

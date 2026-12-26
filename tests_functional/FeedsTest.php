@@ -49,6 +49,18 @@ final class FeedsTest extends TestCase {
         $this->assertSame([], self::probeCandidates('ftp://example.com/'));
     }
 
+    private static function sameOrigin(string $a, string $b): bool {
+        return (bool)(new ReflectionMethod(Feeds::class, '_is_same_origin'))->invoke(null, $a, $b);
+    }
+
+    public function test_feed_probe_candidates_stay_on_the_page_origin_only(): void {
+        // The credentials a user typed belong to the origin they typed.
+        $this->assertTrue(self::sameOrigin('https://example.com/a', 'https://example.com/feed'));
+        $this->assertFalse(self::sameOrigin('https://example.com/', 'https://www.example.com/'));
+        $this->assertFalse(self::sameOrigin('https://example.com/', 'http://example.com/'));
+        $this->assertFalse(self::sameOrigin('https://example.com/', 'https://example.com:8443/'));
+    }
+
     /**
      * Test _get_title for all special feed IDs that return hardcoded strings.
      * These do not require a database connection.
