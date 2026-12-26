@@ -399,15 +399,26 @@ export const useFeedsStore = defineStore('feeds', () => {
    * none, so the caller can use the code's wording) and the legacy code.
    * The serialised `E_… {json}` stays in `ApiResponse.error`.
    */
+  /**
+   * `"E_UNAUTHORIZED {\"info\":\"session expired\"}"` → `"E_UNAUTHORIZED"`.
+   *
+   * `LegacyApiError` formats its message for logs; a dialog should show the
+   * identifier without the JSON payload.
+   */
+  function errorIdentifier(value: string): string {
+    return value.split(' ', 1)[0] || '';
+  }
+
   function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
     const code = response.code ?? -1;
 
     // Without a legacy code there is nothing to map: the identifier `wrap()`
-    // left in `error` (E_SCHEMA_MISMATCH during an upgrade, say) is the only
-    // explanation there is, so show it instead of a generic line.
+    // left in `error` (E_SCHEMA_MISMATCH during an upgrade, E_UNAUTHORIZED when
+    // the session expired) is the only explanation there is, so show it instead
+    // of a generic line.
     return {
       code,
-      message: (response.message ?? '') || (code === -1 ? (response.error ?? '') : ''),
+      message: (response.message ?? '') || (code === -1 ? errorIdentifier(response.error ?? '') : ''),
     };
   }
 
@@ -425,7 +436,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     if (!message && code === -1 && err instanceof Error) {
       // A LegacyApiError's message is "E_… {json}": keep the identifier and
       // drop the payload. Any other error keeps its whole message.
-      message = err instanceof LegacyApiError ? (err.message.split(' ', 1)[0] || '') : err.message;
+      message = err instanceof LegacyApiError ? errorIdentifier(err.message) : err.message;
     }
 
     return { code, message };

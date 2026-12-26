@@ -342,6 +342,22 @@ test('addFeed shows the identifier of a failure that has no legacy code', async 
   assert.equal(store.error.value, 'E_SCHEMA_MISMATCH');
 });
 
+test('addFeed drops the JSON payload of a codeless failure', async () => {
+  const api = {
+    addFeed: async () => ({
+      status: 1,
+      content: { code: -1, feeds: [] },
+      error: 'E_UNAUTHORIZED {"info":"session expired"}',
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.message, 'E_UNAUTHORIZED');
+  assert.equal(store.error.value, 'E_UNAUTHORIZED');
+});
+
 test('addFeed never leaves the reader alert empty', async () => {
   const api = {
     addFeed: async () => ({ status: 1, content: { code: 3, feeds: [] }, error: '', code: 3, message: '' }),
