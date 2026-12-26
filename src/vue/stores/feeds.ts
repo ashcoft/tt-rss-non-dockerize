@@ -6,6 +6,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '../api/client';
 import { LegacyApiError } from '../api/legacy';
+import { subscribeFailure } from '../utils/subscribeFailure';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import { syncLegacyCounters, syncLegacyInitParams } from '../utils/legacyPlugins';
 
@@ -393,6 +394,54 @@ export const useFeedsStore = defineStore('feeds', () => {
    * feeds, 5 download failed, 6 invalid content, 2 invalid URL), so callers can
    * tell "no feed found here" from a real failure and offer RSS Finder.
    */
+  /**
+   * A failed `Feeds/add` response: the backend's sentence (empty when it sent
+   * none, so the caller can use the code's wording) and the legacy code.
+   * The serialised `E_… {json}` stays in `ApiResponse.error`.
+   */
+  /**
+   * `"E_UNAUTHORIZED {\"info\":\"session expired\"}"` → `"E_UNAUTHORIZED"`.
+   *
+   * `LegacyApiError` formats its message for logs; a dialog should show the
+   * identifier without the JSON payload.
+   */
+  function errorIdentifier(value: string): string {
+    return value.split(' ', 1)[0] || '';
+  }
+
+  function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
+    const code = response.code ?? -1;
+
+    // Without a legacy code there is nothing to map: the identifier `wrap()`
+    // left in `error` (E_SCHEMA_MISMATCH during an upgrade, E_UNAUTHORIZED when
+    // the session expired) is the only explanation there is, so show it instead
+    // of a generic line.
+    return {
+      code,
+      message: (response.message ?? '') || (code === -1 ? errorIdentifier(response.error ?? '') : ''),
+    };
+  }
+
+  /**
+   * A thrown subscribe error. A `LegacyApiError`'s own message is
+   * "E_… {json}", so only its `params.message` is shown; anything else (a
+   * network failure, a bug) keeps its message.
+   */
+  function feedFailureFromException(err: unknown) {
+    const params = (err instanceof LegacyApiError ? err.params : {}) as Record<string, unknown>;
+    const code = Number(params.code ?? -1);
+    const backendMessage = typeof params.message === 'string' ? params.message : '';
+    let message = backendMessage;
+
+    if (!message && code === -1 && err instanceof Error) {
+      // A LegacyApiError's message is "E_… {json}": keep the identifier and
+      // drop the payload. Any other error keeps its whole message.
+      message = err instanceof LegacyApiError ? errorIdentifier(err.message) : err.message;
+    }
+
+    return { code, message };
+  }
+
   async function addFeed(
     feedUrl: string,
     options: import('../api/legacyEndpoints').AddFeedOptions = {}
@@ -409,13 +458,16 @@ export const useFeedsStore = defineStore('feeds', () => {
         // instead of closing the dialog as if everything succeeded.
         return { ok: true, feeds: [], code: response.content.code, message: error.value ?? '' };
       }
-      error.value = response.error ?? 'Failed to add feed';
-      return { ok: false, feeds: [], code: -1, message: error.value };
+      const failure = feedFailureFromResponse(response);
+      // The reader alert shows this, so it goes through the same mapping as the
+      // dialogs: the backend sentence when there is one, the code's own line
+      // otherwise (an invalid URL reads differently from a read-only account).
+      error.value = subscribeFailure(failure.code, failure.message);
+      return { ok: false, feeds: [], code: failure.code, message: failure.message };
     } catch (err) {
-      const code = err instanceof LegacyApiError ? Number((err.params as Record<string, unknown>).code ?? -1) : -1;
-      const message = err instanceof Error ? err.message : 'Failed to add feed';
-      error.value = message;
-      return { ok: false, feeds: [], code, message };
+      const failure = feedFailureFromException(err);
+      error.value = subscribeFailure(failure.code, failure.message);
+      return { ok: false, feeds: [], code: failure.code, message: failure.message };
     }
   }
 

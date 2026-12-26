@@ -1067,9 +1067,42 @@ const subscribeOptions = () => ({
   authPass: newFeedAuthPass.value,
 });
 
+const originOf = (value: string): string => {
+  try {
+    const trimmed = value.trim();
+    // UrlHelper::validate() turns a protocol-relative URL into https, whatever
+    // scheme this page uses, so the comparison has to do the same. An empty
+    // value has no origin and never matches.
+    return new URL(trimmed.startsWith('//') ? 'https:' + trimmed : trimmed).origin;
+  } catch {
+    return '';
+  }
+};
+
+const sameOrigin = (a: string, b: string): boolean => {
+  const left = originOf(a);
+  return left !== '' && left === originOf(b);
+};
+
+type SubscribeOptions = ReturnType<typeof subscribeOptions>;
+
+/**
+ * Options for `url`: the login and password the user typed belong to the page
+ * they typed, so a feed on another origin is subscribed without them.
+ */
+const optionsFor = (url: string): SubscribeOptions => {
+  const options = subscribeOptions();
+  if (options.needsAuth && !sameOrigin(url, newFeedUrl.value)) {
+    return { ...options, needsAuth: false, authLogin: '', authPass: '' };
+  }
+  return options;
+};
+
 const subscribe = async (url: string) => {
+  // A hint from the previous attempt must not outlive the URL that caused it.
+  rssFinderSuggested.value = '';
   busy.value = true;
-  const result = await feedStore.addFeed(url, subscribeOptions());
+  const result = await feedStore.addFeed(url, optionsFor(url));
   busy.value = false;
 
   if (result.ok) {
@@ -1096,7 +1129,7 @@ const subscribe = async (url: string) => {
   // 2 invalid URL, 3 HTML page without feeds, 5 download failed, 6 invalid
   // content: the page has no usable feed, so offer the RSS Finder builder.
   rssFinderSuggested.value = [2, 3, 5, 6].includes(result.code) ? url : '';
-  notify(subscribeFailure(result.code, feedStore.error ?? 'Failed to add feed'), 'error');
+  notify(subscribeFailure(result.code, result.message), 'error');
 };
 
 const addFeed = () => subscribe(newFeedUrl.value);

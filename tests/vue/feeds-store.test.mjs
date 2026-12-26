@@ -20,6 +20,22 @@ const vueStub = {
 
 const piniaStub = { defineStore: (_id, setup) => setup };
 
+// The store asks subscribeFailure() for the reader alert, so the test loads the
+// real mapping rather than a stub of it.
+function loadSubscribeFailure() {
+  const filename = fileURLToPath(new URL('../../src/vue/utils/subscribeFailure.ts', import.meta.url));
+  const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', outputText)(() => {
+    throw new Error('subscribeFailure must not import anything');
+  }, module, module.exports);
+  return module.exports;
+}
+
+const subscribeFailureModule = loadSubscribeFailure();
+
 function loadFeedsStore(apiStub) {
   const filename = fileURLToPath(new URL('../../src/vue/stores/feeds.ts', import.meta.url));
   const source = readFileSync(filename, 'utf8');
@@ -38,6 +54,8 @@ function loadFeedsStore(apiStub) {
         return { __esModule: true, default: apiStub };
       case '../api/legacy':
         return { LegacyApiError: class LegacyApiError extends Error {} };
+      case '../utils/subscribeFailure':
+        return subscribeFailureModule;
       case '../utils/pluginHost':
         return { HOOKS: {}, runPluginHook: () => {} };
       case '../utils/legacyPlugins':
@@ -288,4 +306,81 @@ test('a virtual feed counter follows the catch-up deltas', () => {
 
   store.updateSpecialUnread(-3, -1);
   assert.equal(store.specialCounters.value[-3], undefined, 'a no-op must not invent an entry');
+});
+
+test('addFeed reports the backend sentence, not the serialised legacy error', async () => {
+  const api = {
+    addFeed: async () => ({
+      status: 1,
+      content: { code: 3, feeds: [] },
+      error: 'E_FEED_SUBSCRIBE_FAILED {"code":3,"message":"This page does not advertise a feed."}',
+      code: 3,
+      message: 'This page does not advertise a feed.',
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://teknologi.id/');
+
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 3);
+  assert.equal(result.message, 'This page does not advertise a feed.');
+  // store.error feeds the reader alert, so it carries the readable sentence.
+  assert.equal(store.error.value, 'This page does not advertise a feed.');
+});
+
+test('addFeed shows the identifier of a failure that has no legacy code', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: -1, feeds: [] }, error: 'E_SCHEMA_MISMATCH' }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.code, -1);
+  assert.equal(result.message, 'E_SCHEMA_MISMATCH');
+  assert.equal(store.error.value, 'E_SCHEMA_MISMATCH');
+});
+
+test('addFeed drops the JSON payload of a codeless failure', async () => {
+  const api = {
+    addFeed: async () => ({
+      status: 1,
+      content: { code: -1, feeds: [] },
+      error: 'E_UNAUTHORIZED {"info":"session expired"}',
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.message, 'E_UNAUTHORIZED');
+  assert.equal(store.error.value, 'E_UNAUTHORIZED');
+});
+
+test('addFeed never leaves the reader alert empty', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: 3, feeds: [] }, error: '', code: 3, message: '' }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.message, '');
+  assert.equal(store.error.value, "Specified URL doesn't seem to contain any feeds.");
+});
+
+test('addFeed keeps the serialised error out of the dialog when there is no sentence', async () => {
+  const api = {
+    addFeed: async () => ({ status: 1, content: { code: 5, feeds: [] }, error: 'E_FEED_SUBSCRIBE_FAILED', code: 5 }),
+  };
+  const store = loadFeedsStore(api);
+
+  const result = await store.addFeed('https://example.com/');
+
+  assert.equal(result.code, 5);
+  // Nothing human to show: subscribeFailure() supplies the code's own sentence.
+  assert.equal(result.message, '');
+  // ...and the reader alert shows that sentence, not the serialised error.
+  assert.equal(store.error.value, "Couldn't download the specified URL.");
 });

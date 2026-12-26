@@ -1084,7 +1084,13 @@ class Feeds extends Handler_Protected {
 				// up. Probe where the page really came from: a redirected site keeps
 				// its feeds on the new host.
 				$probe_base = UrlHelper::$fetch_effective_url ?: $url;
-				$feedUrls = self::_probe_well_known_feeds($probe_base, $auth_login, $auth_pass);
+
+				// The login/password were meant for the origin the user typed. A
+				// redirect to another origin must not see them.
+				$same_origin = self::_is_same_origin($url, $probe_base);
+
+				$feedUrls = self::_probe_well_known_feeds($probe_base,
+					$same_origin ? $auth_login : '', $same_origin ? $auth_pass : '');
 			}
 
 			if (count($feedUrls) == 0) {
@@ -1102,6 +1108,13 @@ class Feeds extends Handler_Protected {
 			// the subscribe hooks run once for this action.
 			$page_url = $url;
 			$url = key($feedUrls);
+
+			// The login/password belong to the origin the user typed. A feed that
+			// ends up on another origin is fetched, and later saved, without them.
+			if (!self::_is_same_origin($page_url, $url)) {
+				$auth_login = '';
+				$auth_pass = '';
+			}
 
 			$contents = UrlHelper::fetch(['url' => $url, 'login' => $auth_login, 'pass' => $auth_pass]);
 
@@ -1121,7 +1134,7 @@ class Feeds extends Handler_Protected {
 				Logger::log(E_USER_NOTICE, "An attempt to subscribe to '{$url}' failed due to content being HTML (User: '{$user->login}'; ID: {$user->id}).",
 					truncate_string($contents, 500, '…'));
 
-				return ['code' => 3, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
+				return ['code' => 3, 'message' => __('This page does not advertise a feed. Use its RSS or Atom URL instead.')];
 			}
 		}
 
@@ -1130,7 +1143,7 @@ class Feeds extends Handler_Protected {
 		if ($fp->error())
 			return ['code' => 6, 'message' => truncate_string(clean($fp->error()), 250, '…')];
 		if ($fp->get_type() === FeedParser::FEED_UNKNOWN)
-			return ['code' => 6, 'message' => $user->access_level >= UserHelper::ACCESS_LEVEL_ADMIN ? truncate_string(clean($contents), 250, '…') : ''];
+			return ['code' => 6, 'message' => __('The URL did not return a feed this reader understands.')];
 
 		$feed = ORM::for_table('ttrss_feeds')
 			->where('feed_url', $url)
@@ -2056,6 +2069,67 @@ class Feeds extends Handler_Protected {
 	private const FEED_PROBE_TIMEOUT = 5;
 
 	/**
+	 * The port a URL really uses: an omitted port means the scheme default.
+	 *
+	 * @param array<string, mixed> $parts
+	 */
+	private static function _origin_port(array $parts): ?int {
+		if (isset($parts['port']))
+			return (int)$parts['port'];
+
+		return match (strtolower($parts['scheme'] ?? '')) {
+			'http' => 80,
+			'https' => 443,
+			default => null,
+		};
+	}
+
+	/**
+	 * Whether the document's root element is a feed.
+	 *
+	 * FeedParser::get_type() searches for //channel anywhere in the document, so
+	 * unrelated XML that merely contains one passes there; a subscription
+	 * candidate has to be a feed document. The XML is parsed rather than
+	 * pattern-matched, so a byte-order mark, an encoding declaration or a DOCTYPE
+	 * cannot hide the root.
+	 */
+	private static function _has_feed_root(string $contents): bool {
+		$doc = new DOMDocument();
+
+		if (!@$doc->loadXML($contents))
+			return false;
+
+		$root = $doc->documentElement;
+
+		if (!$root)
+			return false;
+
+		return match (mb_strtolower($root->localName)) {
+			'rss' => true,
+			// <feed> and <rdf> are only feeds in their own namespaces.
+			'feed' => in_array($root->namespaceURI, ['http://www.w3.org/2005/Atom',
+				'http://purl.org/atom/ns#'], true),
+			'rdf' => $root->namespaceURI === 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
+			default => false,
+		};
+	}
+
+	/**
+	 * Whether two URLs share scheme, host and port.
+	 */
+	private static function _is_same_origin(string $a, string $b): bool {
+		$left = parse_url($a);
+		$right = parse_url($b);
+
+		if (!$left || !$right)
+			return false;
+
+		return strtolower($left['scheme'] ?? '') === strtolower($right['scheme'] ?? '') &&
+			strtolower($left['host'] ?? '') === strtolower($right['host'] ?? '') &&
+			self::_origin_port($left) === self::_origin_port($right);
+	}
+
+	/**
 	 * Candidate feed URLs for a page: the same paths on the page's origin.
 	 *
 	 * @return array<int, string>
@@ -2109,8 +2183,12 @@ class Feeds extends Handler_Protected {
 			if (!$declared_xml && (str_contains($type, 'html') || self::_is_html($contents)))
 				continue;
 
-			// The real parser decides, so a prefixed Atom root or a document with
-			// a long comment in front still counts.
+			// A feed root, then the real parser: a prefixed Atom root or a document
+			// with a long comment in front still counts, an XML file that merely
+			// contains a <channel> does not.
+			if (!self::_has_feed_root($contents))
+				continue;
+
 			if ((new FeedParser($contents))->get_type() === FeedParser::FEED_UNKNOWN)
 				continue;
 
