@@ -2023,7 +2023,10 @@ const sanitizePreview = (headline: Headline): string => {
   .headlines-list-content > .v-list-item.hl > .hl-title .hl-title-link,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title-link {
-  flex: 1 1 auto !important;
+  /* Not `flex-grow: 1`: a short headline must not stretch across the row, or a
+     click on the blank space beside it opens the article instead of selecting
+     the row. Shrinking is enough for a long one to use the full track. */
+  flex: 0 1 auto !important;
   min-width: 0 !important;
   overflow: visible !important;
   white-space: normal !important;
@@ -2036,11 +2039,10 @@ const sanitizePreview = (headline: Headline): string => {
   -webkit-box-orient: initial !important;
   /* The wrapper clips, so keep the focus ring inside the link's box (the phone
      layout draws it 2px outside, where it would be cut off). The padding gives
-     the ring its 2px inside without covering the first or last letter, and the
-     negative margin keeps the text where it was. */
+     the ring its 2px inside without covering the first or last letter; a
+     negative margin would push the box out and lose the leading edge. */
   outline-offset: -2px !important;
   padding: 0 2px !important;
-  margin: 0 -2px !important;
 }
 
 /* The excerpt keeps its single clipped line and its share of the row (the base
@@ -2053,12 +2055,21 @@ const sanitizePreview = (headline: Headline): string => {
   text-overflow: ellipsis !important;
 }
 
-/* A long byline shrinks and ellipsizes instead of pushing past the row. */
+/* The list row puts the link, the byline and the excerpt in one flex line
+   (`.hl-content`) that does not wrap, so a long headline used to squeeze the
+   byline to an ellipsis and, on a phone, the other way round. Let that line
+   wrap: whatever does not fit beside the headline moves below it. */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .hl-content {
+  flex-wrap: wrap !important;
+}
+
+/* The byline keeps its width (it was readable before this change); a byline
+   that is wider than the row is clipped by the container, not squeezed to an
+   ellipsis by a long headline. */
 #content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
-  flex: 0 1 auto !important;
-  min-width: 0 !important;
+  flex: 0 0 auto !important;
   overflow: hidden !important;
   white-space: nowrap !important;
   text-overflow: ellipsis !important;
