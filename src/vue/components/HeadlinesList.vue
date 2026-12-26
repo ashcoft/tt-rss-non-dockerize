@@ -1992,6 +1992,91 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
+/* A headline is a single line with an ellipsis in the list and in a collapsed
+   card. In both places that hides most of a long title: the list row has room
+   for a second or third line, and in card view the header carries the only
+   visible title (the card body renders its own, which local overrides hide).
+   Wrap the headline in both, leave the excerpt and the byline on one line, and
+   keep the title track clipping so nothing runs over the feed pill or date.
+
+   The card rule tests `.expanded`, not `.active`: with CDM_EXPANDED every row
+   is expanded while only one carries `.active`, and an expanded card keeps its
+   one-line sticky header. Both selectors match the theme's
+   `#content-wrap#content-wrap` specificity. */
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header > .titleWrap {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: baseline !important;
+  max-width: 100% !important;
+  /* Anything wider than the title track (a long excerpt, the debug IDs) is
+     clipped here instead of running over the feed pill and the date. */
+  overflow: hidden !important;
+  white-space: normal !important;
+}
+
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title .hl-title-link,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title-link {
+  /* Not `flex-grow: 1`: a short headline must not stretch across the row, or a
+     click on the blank space beside it opens the article instead of selecting
+     the row. Shrinking is enough for a long one to use the full track. */
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  word-break: break-word !important;
+  /* Feedly clamps `.cdm .title` to three lines with -webkit-box; unset it or a
+     long headline stops at line three however much room there is. */
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  -webkit-box-orient: initial !important;
+  /* The wrapper clips, so keep the focus ring inside the link's box (the phone
+     layout draws it 2px outside, where it would be cut off). The padding gives
+     the ring its 2px inside without covering the first or last letter; a
+     negative margin would push the box out and lose the leading edge. */
+  outline-offset: -2px !important;
+  padding: 0 2px !important;
+}
+
+/* The excerpt keeps its single clipped line and its share of the row (the base
+   rule's `flex: 1 1 0` and `min-width: 10ch` stay). */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-preview,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-preview {
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+}
+
+/* The list row puts the link, the byline and the excerpt in one flex line
+   (`.hl-content`) that does not wrap, so a long headline used to squeeze the
+   byline to an ellipsis and, on a phone, the other way round. Let that line
+   wrap: whatever does not fit beside the headline moves below it. */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .hl-content {
+  flex-wrap: wrap !important;
+}
+
+/* The byline may shrink so its own ellipsis draws (a `flex: 0 0 auto` box is
+   as wide as its text, so the container clipped it with no ellipsis). It is not
+   squeezed by a long headline any more: `.hl-content` wraps and puts it on the
+   next line instead. */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author,
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+}
+
 /* The legacy theme styles `.hl div.title a` directly; this selector has
    enough specificity to keep read rows visibly muted. */
 .headlines-list-content .hl-title .hl-title-link {
