@@ -445,6 +445,51 @@ test('a failed open does not undo a read that took the row over', async () => {
   assert.equal(feedsStore.feeds.value[0].unread, 4);
 });
 
+test('two failed writes for the same row put the row back once', async () => {
+  stubPage();
+  feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  const releases = [];
+  api.catchupArticles = () => new Promise((resolve) => {
+    releases.push((ok) => resolve(ok ? { status: 0, content: true } : { status: 1, content: false }));
+  });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  // A plugin repeats the request while the first is still in flight: the
+  // second write changes nothing, so only the last failure can undo the flag.
+  const first = store.markAsRead([10]);
+  const second = store.markAsRead([10]);
+  assert.equal(store.headlines.value[0].is_read, true);
+
+  releases[0](false);
+  await first.catch(() => {});
+  assert.equal(store.headlines.value[0].is_read, true, 'the second write still owns the row');
+
+  releases[1](false);
+  await second.catch(() => {});
+  assert.equal(store.headlines.value[0].is_read, false, 'both writes failed, so the row is unread again');
+});
+
+test('a failed read repairs the row the pane still shows', async () => {
+  stubPage();
+  feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  store.selectedArticle.value = headline(10);
+  const release = deferCatchup();
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  const pending = store.markAsRead([10]);
+  // A refresh drops the row from the list while the pane keeps its copy.
+  store.headlines.value = [];
+
+  release(false);
+  await pending.catch(() => {});
+
+  assert.equal(store.selectedArticle.value.is_read, false, 'the pane shows the row unread again');
+});
+
 test('a failed open corrects the badge when the counters request fails too', async () => {
   stubPage();
   const feedsStore = feedsWithUnread();

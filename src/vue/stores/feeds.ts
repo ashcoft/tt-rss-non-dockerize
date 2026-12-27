@@ -194,45 +194,35 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   /**
-   * Take back what one request moved, and only that: each counter it touched
-   * goes back by the amount that request moved it, so a change another request
-   * made meanwhile survives. A request that moved nothing changes nothing.
+   * Put back the counters one request moved, and only those: the feeds it named,
+   * the categories above them, the virtual feeds it touched and the global
+   * total. Everything else keeps the number it has, so a request that failed
+   * cannot take back a change another request made.
    *
-   * A delta is the wrong way to undo a counter: a decrement at zero is clamped,
-   * so adding it back would invent an article. A snapshot from a session that
-   * has since been reset is ignored.
+   * A snapshot from a session that has since been reset is ignored. A delta is
+   * the wrong way to undo a counter: a decrement at zero is clamped, so adding
+   * it back would invent an article.
    */
-  function revertCounters(
-    before: ReturnType<typeof captureCounters>,
-    after: ReturnType<typeof captureCounters>,
+  function restoreCounters(
+    snapshot: ReturnType<typeof captureCounters>,
     feedIds: Iterable<number>,
     specialIds: number[] = []
   ): boolean {
-    if (before.session !== session) return false;
-
-    const moved = (was: number | undefined, now: number | undefined) => (now ?? 0) - (was ?? 0);
-    const takeBack = (current: number, was: number | undefined, now: number | undefined) => {
-      const delta = moved(was, now);
-
-      return delta === 0 ? current : Math.max(0, current - delta);
-    };
+    if (snapshot.session !== session) return false;
 
     for (const feedId of feedIds) {
       forEachInChain(feedId, (target, kind) => {
-        const was = kind === 'feed' ? before.feeds.get(target.id) : before.categories.get(target.id);
-        const now = kind === 'feed' ? after.feeds.get(target.id) : after.categories.get(target.id);
-
-        target.unread = takeBack(target.unread, was, now);
+        const unread = kind === 'feed' ? snapshot.feeds.get(target.id) : snapshot.categories.get(target.id);
+        if (typeof unread === 'number') target.unread = unread;
       });
     }
 
     for (const specialId of specialIds) {
-      const current = specialCountersNow().get(specialId) ?? 0;
-      const next = takeBack(current, before.special.get(specialId), after.special.get(specialId));
-      if (next !== current) setSpecialCounter(specialId, next);
+      const unread = snapshot.special.get(specialId);
+      if (typeof unread === 'number') setSpecialCounter(specialId, unread);
     }
 
-    globalUnread.value = takeBack(globalUnread.value, before.global, after.global);
+    globalUnread.value = snapshot.global;
     countersChanged();
 
     return true;
@@ -1295,7 +1285,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateCategoryUnread,
     updateSpecialUnread,
     captureCounters,
-    revertCounters,
+    restoreCounters,
     refreshCounters,
     beginCounterMutation,
     endCounterMutation,

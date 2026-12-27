@@ -272,6 +272,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * again, so the next page starts after them.
    */
   let skipPast: number | null = null;
+  /** Bumped when a read settles, which invalidates any offset a page saved. */
+  let skipEpoch = 0;
+  let skipPastEpoch = 0;
   const pageSize = PAGE_SIZE;
   /** Id of the headline under the keyboard cursor, if any. */
   const cursorId = ref<number | null>(null);
@@ -294,11 +297,14 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    */
   const pendingReadOwner = new Map<number, object>();
   /**
-   * Rows the overlay actually flipped. A page can bring a row that already
-   * carries the requested flag, and undoing that would invent a change the
-   * server never saw.
+   * Rows whose visible flag came from a write that has not settled: the request
+   * flipped them, or the overlay did when the page brought them. A page can
+   * also bring a row that already carries the requested flag, and undoing that
+   * would invent a change the server never saw.
    */
   const pendingReadApplied = new Set<number>();
+  /** Writes in flight per row: the last one to settle decides the rollback. */
+  const pendingRowWrites = new Map<number, number>();
 
   /** Show `read` for this row until the request that wrote it settles. */
   function markPendingRead(id: number, read: boolean): object {
@@ -316,9 +322,57 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     pendingReadState.delete(id);
     pendingReadOwner.delete(id);
-    pendingReadApplied.delete(id);
 
     return true;
+  }
+
+  /** Count one write for these rows; the last one to settle owns the rollback. */
+  function beginRowWrites(ids: Iterable<number>) {
+    for (const id of ids) pendingRowWrites.set(id, (pendingRowWrites.get(id) ?? 0) + 1);
+  }
+
+  /**
+   * Settle one write for these rows and return the rows it has to put back: a
+   * row is undone only when the last write for it failed and its flag still
+   * came from a write. A write that succeeded leaves nothing to undo, and a row
+   * with another write still in flight waits for that one.
+   */
+  function settleRowWrites(ids: Iterable<number>, ok: boolean): number[] {
+    const undo: number[] = [];
+
+    for (const id of ids) {
+      // A write that succeeded put the row's flag on the server, so there is
+      // nothing left for any other write to undo.
+      if (ok) pendingReadApplied.delete(id);
+
+      const left = (pendingRowWrites.get(id) ?? 1) - 1;
+      if (left > 0) {
+        pendingRowWrites.set(id, left);
+
+        continue;
+      }
+
+      pendingRowWrites.delete(id);
+      if (!ok && pendingReadApplied.has(id)) undo.push(id);
+    }
+
+    return undo;
+  }
+
+  /** Put rows back to the flag they had before the failed write. */
+  function revertRows(ids: number[], read: boolean) {
+    for (const id of ids) {
+      pendingReadApplied.delete(id);
+
+      const visible = headlines.value.find(h => h.id === id);
+      if (visible?.is_read === read) visible.is_read = !read;
+
+      // The pane keeps its own copy of the row when a refresh drops it from the
+      // list, so it needs the same repair.
+      if (selectedArticle.value?.id === id && selectedArticle.value.is_read === read) {
+        selectedArticle.value.is_read = !read;
+      }
+    }
   }
 
   // Getters
@@ -609,6 +663,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (loadingMore.value || !hasMore.value) return;
 
     const sequence = loadSequence;
+    // A read that settles while this page is in flight moves the server's
+    // result set, so any offset this page computes is stale by the time it
+    // lands. Remember the epoch it started under.
+    const epoch = skipEpoch;
     // The offset below is computed against this exact array. If a refresh
     // replaces the list while the page is in flight, appending rows fetched for
     // the old list would skip the rows the new list introduced.
@@ -623,7 +681,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // seen. The other order costs one row that comes back in the page and is
     // dropped as a duplicate below.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
-    const stepPast = skipPast;
+    // A read that settled since this offset was saved moved the server's
+    // result set, so the offset would skip rows the read uncovered.
+    const stepPast = skipPastEpoch === skipEpoch ? skipPast : null;
     skipPast = null;
     const offset = stepPast ?? (unreadOnly
       ? headlines.value.filter(headline => !headline.is_read).length
@@ -673,6 +733,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         skipPast = unique.length > 0 || newHeadlines.length < pageSize
           ? null
           : offset + newHeadlines.length;
+        skipPastEpoch = epoch;
         // Only a short page means the end of the list.
         hasMore.value = newHeadlines.length >= pageSize;
       } else {
@@ -794,24 +855,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * owns: a newer request for the same row has taken over both the overlay and
    * the state, and this one must not undo it.
    */
-  function revertOwnedRows(owned: Map<number, { owner: object; flipped: boolean }>, read: boolean) {
-    for (const [id, entry] of owned) {
-      // Only what this request wrote is undone: a row it flagged, or one the
-      // overlay flipped when the page brought it. An article that already had
-      // the flag did not turn unread because the request failed.
-      const wrote = entry.flipped || pendingReadApplied.has(id);
-
-      if (!clearPendingRead(id, entry.owner)) continue;
-      if (!wrote) continue;
-
-      // The overlay was applied to whatever row the list holds for this id, so
-      // that row is the one to repair, even when a page replaced the captured
-      // one. Reaching here means no newer write has taken the row over.
-      const visible = headlines.value.find(h => h.id === id);
-      if (visible?.is_read === read) visible.is_read = !read;
-    }
-  }
-
   /** Drop the overlays this request wrote, leaving a newer write in place. */
   function forgetPendingReads(owned: Map<number, { owner: object }>) {
     for (const [id, entry] of owned) clearPendingRead(id, entry.owner);
@@ -822,18 +865,19 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * the numbers again and, if that fails too, take back what it moved.
    */
   async function settleFailedRead(state: {
-    owned: Map<number, { owner: object; flipped: boolean }>;
+    owned: Map<number, { owner: object }>;
     read: boolean;
+    articleIds: number[];
     countersBefore: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
-    countersAfter: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
     feedIds: Iterable<number>;
     specialIds: number[];
   }) {
     const feedsStore = useFeedsStore();
 
     // The overlays belong to the change that just failed: drop them first so the
-    // refresh below can show the server's flag.
-    revertOwnedRows(state.owned, state.read);
+    // refresh below can show the server's flag. Rows another write has taken
+    // over are left to that write.
+    revertRows(settleRowWrites(state.articleIds, false), state.read);
     forgetPendingReads(state.owned);
     // The window has to close first: a counters request started inside it is
     // dropped as stale, and its failure would look like a dead network.
@@ -844,12 +888,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const refreshed = await feedsStore.refreshCounters();
     if (refreshed) return;
 
-    feedsStore.revertCounters(
-      state.countersBefore,
-      state.countersAfter,
-      state.feedIds,
-      state.specialIds
-    );
+    feedsStore.restoreCounters(state.countersBefore, state.feedIds, state.specialIds);
   }
 
   /**
@@ -878,13 +917,11 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // and the older one must not clear that overlay or undo the row when it
     // fails. Only rows this request wrote are undone, and only while owned here.
     const flagged = new Set(changed);
-    const owned = new Map<number, { owner: object; flipped: boolean }>();
+    const owned = new Map<number, { owner: object }>();
+    beginRowWrites(articleIds);
     for (const id of articleIds) {
-      // A row is undone only when this request wrote it. A second request for
-      // the same row changes nothing, so its failure must not reverse the first
-      // one, which may have reached the server already.
-      const row = headlines.value.find(h => h.id === id) ?? null;
-      owned.set(id, { owner: markPendingRead(id, read), flipped: row !== null && flagged.has(row) });
+      if (headlines.value.some(h => h.id === id && flagged.has(h))) pendingReadApplied.add(id);
+      owned.set(id, { owner: markPendingRead(id, read) });
     }
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
@@ -903,8 +940,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         await settleFailedRead({
           owned,
           read,
+          articleIds,
           countersBefore,
-          countersAfter,
           feedIds: feedDeltas.keys(),
           specialIds,
         });
@@ -913,6 +950,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
         throw new Error(failure);
       }
+
+      settleRowWrites(articleIds, true);
+      forgetPendingReads(owned);
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
@@ -920,9 +960,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       // The server now holds the rows this request named, so a paging offset
       // derived from the page it fetched before is no longer the right one.
       skipPast = null;
+      skipEpoch += 1;
 
       if (!settled) {
-        forgetPendingReads(owned);
         feedsStore.endCounterMutation();
       }
     }
