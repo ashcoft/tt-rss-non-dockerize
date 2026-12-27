@@ -282,26 +282,28 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    */
   const pendingReadState = new Map<number, boolean>();
   /**
-   * Token of the write that owns each entry. Two reads can be in flight for the
-   * same row, and the older request must not clear the newer one's overlay when
-   * it settles, so a clear only happens while the token still matches.
+   * Owner of each entry: the write that set it. Two reads can be in flight for
+   * the same row, and the older request must not clear the newer one's overlay
+   * when it settles, so a clear only happens while the owner is the same.
    */
-  const pendingReadTokens = new Map<number, number>();
-  let pendingReadToken = 0;
+  const pendingReadOwner = new Map<number, object>();
 
   /** Show `read` for this row until the request that wrote it settles. */
-  function markPendingRead(id: number, read: boolean): number {
-    pendingReadToken += 1;
+  function markPendingRead(id: number, read: boolean): object {
+    const owner = {};
+
     pendingReadState.set(id, read);
-    pendingReadTokens.set(id, pendingReadToken);
-    return pendingReadToken;
+    pendingReadOwner.set(id, owner);
+
+    return owner;
   }
 
-  /** Drop an overlay, but only while it is still the one this token wrote. */
-  function clearPendingRead(id: number, token: number): void {
-    if (pendingReadTokens.get(id) !== token) return;
+  /** Drop an overlay, but only while it is still the one this write made. */
+  function clearPendingRead(id: number, owner: object): void {
+    if (!Object.is(pendingReadOwner.get(id), owner)) return;
+
     pendingReadState.delete(id);
-    pendingReadTokens.delete(id);
+    pendingReadOwner.delete(id);
   }
 
   // Getters
@@ -681,10 +683,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // Optimistically update local state first. The row is already read here,
         // so the mutation below reports no changed row of its own: the overlay
         // is what keeps a page requested before the change from showing it
-        // unread, and this token is what lets only this request clear it.
+        // unread, and this owner is what lets only this request clear it.
         headline.is_read = true;
         article.is_read = true;
-        const token = markPendingRead(articleId, true);
+        const owner = markPendingRead(articleId, true);
         feedsStore.updateFeedUnread(headline.feed_id, -1);
 
         try {
@@ -692,7 +694,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         } catch {
           // Drop the overlay before anything else: the failed request waits on a
           // counter refresh, and a page landing meanwhile would re-apply it.
-          clearPendingRead(articleId, token);
+          clearPendingRead(articleId, owner);
           headline.is_read = false;
           // The row on screen may already be a newer copy of this article, so
           // clear the flag by id and not only on the captured object.
@@ -707,7 +709,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         } finally {
           // The success path has no other owner: markAsRead saw the row already
           // read, so this is where its overlay goes.
-          clearPendingRead(articleId, token);
+          clearPendingRead(articleId, owner);
         }
       }
     } catch (err) {
@@ -773,8 +775,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   /** Drop the overlays this request wrote, leaving a newer write in place. */
-  function forgetPendingReads(owned: Map<number, number>) {
-    for (const [id, token] of owned) clearPendingRead(id, token);
+  function forgetPendingReads(owned: Map<number, object>) {
+    for (const [id, owner] of owned) clearPendingRead(id, owner);
   }
 
   /**
@@ -794,8 +796,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     feedsStore.beginCounterMutation();
     // Only the entries written here can be cleared here: a second read for the
-    // same row takes a new token and owns its overlay from then on.
-    const owned = new Map<number, number>();
+    // same row takes a new owner and holds its overlay from then on.
+    const owned = new Map<number, object>();
     for (const row of changed) owned.set(row.id, markPendingRead(row.id, read));
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
