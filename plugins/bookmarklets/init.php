@@ -32,19 +32,26 @@ class Bookmarklets extends Plugin {
 			$feed_url = clean($_REQUEST["feed_url"] ?? "");
 			$csrf_token = clean($_POST["csrf_token"] ?? "");
 
-			// The bookmarklet only sends a URL, but the form behind it accepts the same
-			// options as the in-app subscribe dialog, so a category-specific bookmarklet
-			// can prefill them from the query string.
-			$cat_id = (int) ($_REQUEST["cat_id"] ?? 0);
-			$update_interval = (int) ($_REQUEST["update_interval"] ?? 0);
-			$need_auth = !empty($_REQUEST["need_auth"]);
-			$auth_login = clean($_REQUEST["login"] ?? "");
-			$auth_pass = clean($_REQUEST["pass"] ?? "");
+			// The bookmarklet can carry the category, the interval and the auth flag in the
+			// query string, so a category-specific bookmarklet prefills the form. Credentials
+			// are read from the POST body only: a password in a URL lands in browser history,
+			// in the proxy log and in the referer.
+			$cat_id = (int) ($_POST["cat_id"] ?? $_GET["cat_id"] ?? 0);
+			$update_interval = (int) ($_POST["update_interval"] ?? $_GET["update_interval"] ?? 0);
+			$need_auth = !empty($_POST["need_auth"]) || !empty($_GET["need_auth"]);
+			$auth_login = (string) ($_POST["login"] ?? "");
+			$auth_pass = (string) ($_POST["pass"] ?? "");
 
 			// ttrss_feeds.cat_id has a foreign key, so an unknown category would make the
 			// insert fail. Fall back to Uncategorized instead.
 			if (!in_array($cat_id, $this->_get_category_ids((int)$_SESSION["uid"]), true)) {
 				$cat_id = 0;
+			}
+
+			// A prefilled interval the select does not offer would leave its first option
+			// selected in the browser, and that option is "disable updates".
+			if (!array_key_exists($update_interval, Feeds::_get_update_intervals())) {
+				$update_interval = 0;
 			}
 
 			header('Content-Type: text/html; charset=utf-8');
@@ -100,17 +107,17 @@ class Bookmarklets extends Plugin {
 
 					<fieldset>
 						<label for="need_auth"><?= __("This feed requires authentication") ?></label>
-						<?= \Controls\checkbox_tag("need_auth", $need_auth, "1", [], "need_auth") ?>
+						<?= \Controls\checkbox_tag("need_auth", $need_auth, "on", [], "need_auth") ?>
 					</fieldset>
 
 					<fieldset>
 						<label for="login"><?= __("Login:") ?></label>
-						<input id="login" name="login" value="<?= htmlspecialchars($auth_login) ?>">
+						<input id="login" name="login" autocomplete="off" value="<?= htmlspecialchars($auth_login) ?>">
 					</fieldset>
 
 					<fieldset>
 						<label for="pass"><?= __("Password:") ?></label>
-						<input id="pass" type="password" name="pass" value="<?= htmlspecialchars($auth_pass) ?>">
+						<input id="pass" type="password" name="pass" autocomplete="off" value="" placeholder="<?= $auth_pass ? __("saved password") : "" ?>">
 					</fieldset>
 
 					<button class="alt-primary" type="submit">
@@ -160,9 +167,8 @@ class Bookmarklets extends Plugin {
 						<?= \Controls\hidden_tag("cat_id", (string)$cat_id) ?>
 						<?= \Controls\hidden_tag("update_interval", (string)$update_interval) ?>
 						<?php if ($need_auth) { ?>
-							<?= \Controls\hidden_tag("need_auth", "1") ?>
-							<?= \Controls\hidden_tag("login", $auth_login) ?>
-							<?= \Controls\hidden_tag("pass", $auth_pass) ?>
+							<?= \Controls\hidden_tag("need_auth", "on") ?>
+							<p class="feed_auth_note"><?= __("Credentials are not carried over; add them in the subscription options.") ?></p>
 						<?php } ?>
 
 						<fieldset>
