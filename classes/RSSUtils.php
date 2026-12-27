@@ -12,6 +12,8 @@ class RSSUtils {
 		'image/jpeg',
 		'image/png',
 		'image/vnd.microsoft.icon',
+		'image/webp',
+		'image/x-icon',
 	];
 
 	/**
@@ -1892,6 +1894,51 @@ class RSSUtils {
 		$pluginhost->run_hooks(PluginHost::HOOK_HOUSE_KEEPING);
 	}
 
+	/**
+	 * Fetch and cache a feed's favicon and its average colour, unless it already has one.
+	 *
+	 * Subscribing only fetches the feed's title and site URL; the favicon arrived with
+	 * the first feed update, so a new feed showed the generic RSS glyph in the tree until
+	 * the update daemon got to it. Fetching it at subscribe time makes the icon appear
+	 * right away.
+	 *
+	 * @return bool true when the feed has an icon afterwards
+	 */
+	public static function update_feed_favicon(int $feed_id): bool {
+		$favicon_cache = DiskCache::instance('feed-icons');
+
+		if ($favicon_cache->exists((string)$feed_id)) {
+			return true;
+		}
+
+		$feed = ORM::for_table('ttrss_feeds')
+			->select_many('id', 'site_url', 'feed_url', 'favicon_is_custom')
+			->find_one($feed_id);
+
+		// The site URL is the page a favicon link lives on; the feed URL is the
+		// fallback for a feed whose site never parsed.
+		$icon_base = $feed && !$feed->favicon_is_custom ? ($feed->site_url ?: $feed->feed_url) : '';
+
+		// A custom icon or a feed without any URL needs no fetch. A failed fetch
+		// leaves favicon_last_checked alone, so the update daemon retries later.
+		if (!$icon_base || self::update_favicon($icon_base, $feed_id) === false) {
+			return false;
+		}
+
+		// The tree paints a feed's unread pill with this colour, so it has to be
+		// calculated here as well - the feed update would not run for a while.
+		if (function_exists('imagecreatefromstring')) {
+			$avg_color = \Colors\calculate_avg_color($favicon_cache->get_full_path((string)$feed_id));
+
+			$feed->favicon_avg_color = $avg_color ?: 'fail';
+		}
+
+		$feed->favicon_last_checked = Db::NOW();
+		$feed->save();
+
+		return true;
+	}
+
 	static function update_favicon(string $site_url, int $feed): false|string {
 		$favicon_urls = self::get_favicon_urls($site_url);
 
@@ -1912,7 +1959,7 @@ class RSSUtils {
 
 			if (!$contents) {
 				Debug::log("favicon: fetching $favicon_url failed.  Skipping...", Debug::LOG_VERBOSE);
-				break;
+				continue;
 			}
 
 			$finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -1920,14 +1967,14 @@ class RSSUtils {
 
 			if ($mime_type === false) {
 				Debug::log("favicon: $favicon_url MIME type couldn't be detected.  Skipping...", Debug::LOG_VERBOSE);
-				break;
+				continue;
 			}
 
 			Debug::log("favicon: $favicon_url MIME type '$mime_type'", Debug::LOG_VERBOSE);
 
-			if (!in_array($mime_type, self::FAVICON_ALLOWED_MIME_TYPES)) {
+			if (!self::is_allowed_favicon_mime($mime_type)) {
 				Debug::log("favicon: $favicon_url MIME type '$mime_type' is not allowed.  Skipping...", Debug::LOG_VERBOSE);
-				break;
+				continue;
 			}
 
 			$favicon_cache = DiskCache::instance('feed-icons');
@@ -2064,6 +2111,32 @@ class RSSUtils {
 	}
 
 	/**
+	 * Whether a fetched icon may be cached and served.
+	 */
+	public static function is_allowed_favicon_mime(string $mime_type): bool {
+		return in_array($mime_type, self::FAVICON_ALLOWED_MIME_TYPES, true);
+	}
+
+	/**
+	 * Append the conventional /favicon.ico to the URLs a page advertises.
+	 *
+	 * Sites often advertise a signed or lazy-loaded icon that refuses a plain fetch, and
+	 * the loop in update_favicon() then has nothing left to try.
+	 *
+	 * @param array<string> $favicon_urls URLs advertised by the page, in document order
+	 * @param false|string $fallback_url The conventional icon URL, or false when the page
+	 *                                   URL does not allow building one
+	 * @return array<string> The candidates to try, without duplicates
+	 */
+	public static function with_favicon_fallback(array $favicon_urls, false|string $fallback_url): array {
+		if ($fallback_url && !in_array($fallback_url, $favicon_urls, true)) {
+			$favicon_urls[] = $fallback_url;
+		}
+
+		return $favicon_urls;
+	}
+
+	/**
 	 * Try to determine all favicon URLs for a feed.
 	 * adapted from wordpress favicon plugin by Jeff Minard (http://thecodepro.com/)
 	 * http://dev.wp-plugins.org/file/favatars/trunk/favatars.php
@@ -2102,14 +2175,7 @@ class RSSUtils {
 			}
 		}
 
-		if (count($favicon_urls) == 0) {
-			$favicon_url = UrlHelper::rewrite_relative($url, '/favicon.ico');
-
-			if ($favicon_url)
-				$favicon_urls[] = $favicon_url;
-		}
-
-		return $favicon_urls;
+		return self::with_favicon_fallback($favicon_urls, UrlHelper::rewrite_relative($url, '/favicon.ico'));
 	}
 
 	/**

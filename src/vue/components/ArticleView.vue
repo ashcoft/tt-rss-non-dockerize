@@ -331,35 +331,82 @@ const sanitizedContent = computed(() =>
     <article class="article-content content">
       <header class="article-header header">
         <div class="article-header-inner">
-          <v-btn icon="mdi-close" variant="text" @click="closeArticle" class="mr-2" />
+          <!-- On a phone the pane covers the list, so the way out has to name
+               itself: an arrow with the word "Articles" instead of a bare X. -->
+          <v-btn
+            variant="text"
+            class="article-close mr-2"
+            title="Back to the article list"
+            aria-label="Back to the article list"
+            @click="closeArticle"
+          >
+            <v-icon class="article-close-icon">mdi-close</v-icon>
+            <v-icon class="article-close-arrow">mdi-arrow-left</v-icon>
+            <span class="article-close-label">Articles</span>
+          </v-btn>
           <h1 class="title">
             <a :href="article.link" target="_blank" rel="noopener noreferrer">
               {{ article.title }}
             </a>
           </h1>
-          <!-- Plugin article buttons (HOOK_ARTICLE_BUTTON), dispatched through
-               the Vue plugin registry. -->
-          <v-btn
-            v-for="button in articlePluginButtons"
-            :key="`${button.plugin}.${button.method}`"
-            icon
-            variant="text"
-            size="small"
-            :title="button.title"
-            @click="runPluginButton(button)"
-          >
-            <v-icon>{{ pluginIcon(button.icon) }}</v-icon>
-          </v-btn>
-          <v-btn
-            icon="mdi-text-box-outline"
-            variant="text"
-            size="small"
-            title="Toggle full article text (readability)"
-            :loading="readabilityBusy"
-            @click="toggleReadability"
-          />
-          <v-btn icon="mdi-magnify-plus-outline" variant="text" size="small" title="Zoom article" @click="zoomOpen = true" />
-          <v-btn icon="mdi-printer-outline" variant="text" size="small" title="Print article" @click="printArticle" />
+          <!-- A phone has no room for the icons next to the title, so they move
+               into a menu there; the desktop pane keeps them inline. -->
+          <div class="article-actions">
+            <!-- Plugin article buttons (HOOK_ARTICLE_BUTTON), dispatched
+                 through the Vue plugin registry. -->
+            <v-btn
+              v-for="button in articlePluginButtons"
+              :key="`${button.plugin}.${button.method}`"
+              class="article-action"
+              icon
+              variant="text"
+              size="small"
+              :title="button.title"
+              @click="runPluginButton(button)"
+            >
+              <v-icon>{{ pluginIcon(button.icon) }}</v-icon>
+            </v-btn>
+            <v-btn
+              class="article-action"
+              icon="mdi-text-box-outline"
+              variant="text"
+              size="small"
+              title="Toggle full article text (readability)"
+              :loading="readabilityBusy"
+              @click="toggleReadability"
+            />
+            <v-btn class="article-action" icon="mdi-magnify-plus-outline" variant="text" size="small" title="Zoom article" @click="zoomOpen = true" />
+            <v-btn class="article-action" icon="mdi-printer-outline" variant="text" size="small" title="Print article" @click="printArticle" />
+            <v-menu location="bottom end">
+              <template #activator="{ props: activatorProps }">
+                <v-btn
+                  v-bind="activatorProps"
+                  class="article-actions-toggle"
+                  icon="mdi-dots-vertical"
+                  variant="text"
+                  size="small"
+                  title="Article actions"
+                  aria-label="Article actions"
+                />
+              </template>
+              <v-list density="compact">
+                <v-list-item
+                  v-for="button in articlePluginButtons"
+                  :key="`menu-${button.plugin}.${button.method}`"
+                  :prepend-icon="pluginIcon(button.icon)"
+                  :title="button.title"
+                  @click="runPluginButton(button)"
+                />
+                <v-list-item
+                  prepend-icon="mdi-text-box-outline"
+                  title="Toggle full article text"
+                  @click="toggleReadability"
+                />
+                <v-list-item prepend-icon="mdi-magnify-plus-outline" title="Zoom article" @click="zoomOpen = true" />
+                <v-list-item prepend-icon="mdi-printer-outline" title="Print article" @click="printArticle" />
+              </v-list>
+            </v-menu>
+          </div>
         </div>
         <div class="article-meta row">
           <a
@@ -585,6 +632,53 @@ const sanitizedContent = computed(() =>
   display: flex;
   align-items: flex-start;
   gap: 4px;
+}
+
+/* Desktop keeps the bare X; the phone layout (below) swaps in a back arrow
+   with a label, because there the pane covers the whole list. The selectors
+   carry the theme's `#content-wrap#content-wrap` prefix so they outrank the
+   icon rule that restores `.v-icon`'s display. */
+#content-wrap#content-wrap .article-view .article-header .article-close-arrow,
+#content-wrap#content-wrap .article-view .article-header .article-close-label {
+  display: none;
+}
+
+.article-close {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.article-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* The menu is the phone layout only; a desktop has room for the icons. */
+.article-actions-toggle {
+  display: none;
+}
+
+/* The Feedly theme hides empty elements inside the article to strip junk out of
+   feed HTML. A Vuetify icon *is* empty — the glyph comes from a pseudo-element —
+   so that rule hid the pane's whole control row, close X included, which left
+   no visible way back to the list. */
+#content-wrap#content-wrap .article-view .article-header :deep(.v-icon:not(.article-close-arrow):not(.article-close-icon)) {
+  display: inline-flex;
+}
+
+/* The Feedly theme gives every sibling inside `.post .content` a reading-rhythm
+   `margin-top`. Inside the header rows it only misaligns the controls. */
+#content-wrap#content-wrap .article-view .article-header .article-header-inner,
+#content-wrap#content-wrap .article-view .article-header .article-header-inner :deep(*),
+#content-wrap#content-wrap .article-view .article-header .article-meta :deep(*) {
+  margin-top: 0 !important;
+}
+
+#content-wrap#content-wrap .article-view .article-header .article-meta {
+  margin-top: var(--ttrss-space-1, 4px) !important;
 }
 
 .article-view .article-header h1 {
@@ -873,19 +967,37 @@ const sanitizedContent = computed(() =>
     padding: 0 var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px) !important;
   }
 
+  /* One row: back control, title, actions menu. Wrapping here used to leave a
+     stray icon on a second line and squeeze the title into a narrow column. */
   #content-wrap#content-wrap .article-view .article-header .article-header-inner {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 2px;
+    gap: var(--ttrss-space-1, 4px);
   }
 
   #content-wrap#content-wrap .article-view .article-header h1.title {
-    flex: 1 1 8rem;
-    min-width: 8rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    /* Two lines and an ellipsis: the header is sticky, so a five-line title
+       would eat the screen while scrolling. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow-wrap: break-word;
     word-break: normal !important;
     font-size: 1rem !important;
     line-height: 1.25;
+    text-wrap: pretty;
+  }
+
+  /* The icon row does not fit beside the title on a phone. */
+  #content-wrap#content-wrap .article-view .article-header .article-actions .article-action {
+    display: none;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-actions-toggle {
+    display: inline-flex;
   }
 
   #content-wrap#content-wrap .article-view .article-header .article-header-inner :deep(.v-btn) {
@@ -900,5 +1012,37 @@ const sanitizedContent = computed(() =>
     margin-top: 2px !important;
     margin-bottom: 0 !important;
   }
+
+  /* The pane is the whole screen on a phone, so the control that leaves it has
+     to say what it does. */
+  #content-wrap#content-wrap .article-view .article-header .article-close-icon {
+    display: none;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-close-arrow {
+    display: inline-flex;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-close-label {
+    display: inline;
+    flex: 0 0 auto;
+    margin-left: 2px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  /* Without this the arrow and the label wrap inside the button's 36px box and
+     the label is clipped away by its `overflow: hidden`. */
+  #content-wrap#content-wrap .article-view .article-header .article-close {
+    min-width: 0;
+    padding: 0 var(--ttrss-space-2, 8px);
+    white-space: nowrap;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-close :deep(.v-btn__content) {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
 }
 </style>
