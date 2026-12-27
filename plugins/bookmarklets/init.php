@@ -147,7 +147,7 @@ class Bookmarklets extends Plugin {
 
 			<fieldset>
 				<label for="need_auth"><?= __("This feed requires authentication") ?></label>
-				<?= \Controls\checkbox_tag("need_auth", $prefill["need_auth"], "on", [], "need_auth") ?>
+				<?= \Controls\checkbox_tag("need_auth", !empty($prefill["need_auth"]), "on", [], "need_auth") ?>
 			</fieldset>
 
 			<fieldset>
