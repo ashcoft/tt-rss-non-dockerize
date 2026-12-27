@@ -188,9 +188,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       session,
       feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
       categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
-      special: new Map(
-        Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
-      ),
+      special: specialCountersNow(),
       global: globalUnread.value,
     };
   }
@@ -220,43 +218,18 @@ export const useFeedsStore = defineStore('feeds', () => {
     };
 
     for (const feedId of feedIds) {
-      const feed = feeds.value.find(f => f.id === feedId);
-      if (!feed) continue;
+      forEachInChain(feedId, (target, kind) => {
+        const was = kind === 'feed' ? before.feeds.get(target.id) : before.categories.get(target.id);
+        const now = kind === 'feed' ? after.feeds.get(target.id) : after.categories.get(target.id);
 
-      feed.unread = takeBack(feed.unread, before.feeds.get(feedId), after.feeds.get(feedId));
-
-      // Category counters include their subcategories, so the chain above the
-      // feed carries the delta this request applied.
-      let categoryId = feed.cat_id;
-      const seen = new Set<number>();
-      while (categoryId !== null && !seen.has(categoryId)) {
-        seen.add(categoryId);
-        const category = categories.value.find(c => c.id === categoryId);
-        if (!category) break;
-
-        category.unread = takeBack(
-          category.unread,
-          before.categories.get(categoryId),
-          after.categories.get(categoryId)
-        );
-        categoryId = category.parent_id;
-      }
+        target.unread = takeBack(target.unread, was, now);
+      });
     }
 
-    const specialNow = new Map(
-      Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
-    );
     for (const specialId of specialIds) {
-      const current = specialNow.get(specialId) ?? 0;
+      const current = specialCountersNow().get(specialId) ?? 0;
       const next = takeBack(current, before.special.get(specialId), after.special.get(specialId));
-      if (next === current) continue;
-
-      // Built the way updateSpecialUnread() builds it, so the key never lands in
-      // an object literal from a variable.
-      specialCounters.value = Object.fromEntries([
-        ...Object.entries(specialCounters.value).filter(([key]) => Number(key) !== specialId),
-        [String(specialId), next],
-      ]);
+      if (next !== current) setSpecialCounter(specialId, next);
     }
 
     globalUnread.value = takeBack(globalUnread.value, before.global, after.global);
@@ -476,6 +449,48 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
+  /**
+   * Visit the feed and every category above it. Category counters include their
+   * subcategories, so a feed change reaches the whole chain.
+   */
+  function forEachInChain(
+    feedId: number,
+    visit: (target: Feed | Category, kind: 'feed' | 'category') => void
+  ) {
+    const feed = feeds.value.find(f => f.id === feedId);
+    if (!feed) return;
+
+    visit(feed, 'feed');
+
+    let categoryId: number | null = feed.cat_id;
+    const seen = new Set<number>();
+
+    while (categoryId !== null && !seen.has(categoryId)) {
+      seen.add(categoryId);
+      const category = categories.value.find(c => c.id === categoryId);
+      if (!category) break;
+
+      visit(category, 'category');
+      categoryId = category.parent_id;
+    }
+  }
+
+  /** The virtual-feed counters by id, so a lookup never indexes a variable key. */
+  function specialCountersNow() {
+    return new Map(
+      Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
+    );
+  }
+
+  /** Set one virtual-feed counter without indexing an object with a variable. */
+  function setSpecialCounter(feedId: number, unread: number) {
+    specialCounters.value = Object.fromEntries([
+      ...Object.entries(specialCounters.value).filter(([key]) => Number(key) !== feedId),
+      [String(feedId), unread],
+    ]);
+    countersChanged();
+  }
+
   function updateFeedUnread(feedId: number, delta: number) {
     // The global counter covers every feed, including rows whose feed is not in
     // the tree (archived articles), so it moves even when the feed lookup fails.
@@ -492,19 +507,11 @@ export const useFeedsStore = defineStore('feeds', () => {
     const actualDelta = feed.unread - previous;
     if (actualDelta === 0) return;
 
-    // Category counters include their subcategories, so propagate the change
-    // up the whole ancestor chain.
-    let categoryId: number | null = feed.cat_id;
-    const seen = new Set<number>();
+    forEachInChain(feedId, (target, kind) => {
+      if (kind === 'feed') return;
 
-    while (categoryId !== null && !seen.has(categoryId)) {
-      seen.add(categoryId);
-      const category = categories.value.find(c => c.id === categoryId);
-      if (!category) break;
-
-      category.unread = Math.max(0, category.unread + actualDelta);
-      categoryId = category.parent_id;
-    }
+      target.unread = Math.max(0, target.unread + actualDelta);
+    });
   }
 
   /**
@@ -630,16 +637,12 @@ export const useFeedsStore = defineStore('feeds', () => {
    * would sit still while catch-up marks rows read in that view.
    */
   function updateSpecialUnread(feedId: number, delta: number) {
-    const entries = Object.entries(specialCounters.value);
-    const current = entries.find(([key]) => Number(key) === feedId)?.[1] ?? 0;
+    const current = Object.entries(specialCounters.value)
+      .find(([key]) => Number(key) === feedId)?.[1] ?? 0;
     const next = Math.max(0, current + delta);
     if (next === current) return;
 
-    specialCounters.value = Object.fromEntries([
-      ...entries.filter(([key]) => Number(key) !== feedId),
-      [String(feedId), next],
-    ]);
-    countersChanged();
+    setSpecialCounter(feedId, next);
   }
 
   function updateCategoryUnread(catId: number, delta: number) {
