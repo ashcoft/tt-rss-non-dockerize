@@ -1904,7 +1904,7 @@ class RSSUtils {
 	 *
 	 * @return bool true when the feed has an icon afterwards
 	 */
-	static function update_feed_favicon(int $feed_id): bool {
+	public static function update_feed_favicon(int $feed_id): bool {
 		$feed = ORM::for_table('ttrss_feeds')
 			->select_many('id', 'site_url', 'feed_url', 'favicon_is_custom')
 			->find_one($feed_id);
@@ -2122,7 +2122,7 @@ class RSSUtils {
 	/**
 	 * Whether a fetched icon may be cached and served.
 	 */
-	static function is_allowed_favicon_mime(string $mime_type): bool {
+	public static function is_allowed_favicon_mime(string $mime_type): bool {
 		return in_array($mime_type, self::FAVICON_ALLOWED_MIME_TYPES, true);
 	}
 
@@ -2137,7 +2137,7 @@ class RSSUtils {
 	 *                                   URL does not allow building one
 	 * @return array<string> The candidates to try, without duplicates
 	 */
-	static function with_favicon_fallback(array $favicon_urls, false|string $fallback_url): array {
+	public static function with_favicon_fallback(array $favicon_urls, false|string $fallback_url): array {
 		if ($fallback_url && !in_array($fallback_url, $favicon_urls, true)) {
 			$favicon_urls[] = $fallback_url;
 		}
