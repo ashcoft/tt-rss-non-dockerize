@@ -9,6 +9,15 @@ class Sanitizer {
 		$disallowed_attributes = array_map(strtolower(...), $disallowed_attributes);
 
 		$xpath = new DOMXPath($doc);
+
+		// Browsers parse the content of these as raw text (or keep it inert) while libxml may parse it as elements, so
+		// markup that's harmless here could close the element early in the browser.  Drop the content.
+		// Only iframe is allowed by default, but plugins can allow the others.
+		foreach ($xpath->query('//iframe|//noembed|//noframes|//noscript|//plaintext|//script|//style|//template|//textarea|//title|//xmp') as $entry) {
+			while ($entry->firstChild)
+				$entry->removeChild($entry->firstChild);
+		}
+
 		$entries = $xpath->query('//*');
 
 		foreach ($entries as $entry) {
@@ -22,20 +31,34 @@ class Sanitizer {
 
 			if ($entry->hasAttributes()) {
 				$attrs_to_remove = [];
+				$attrs_to_update = [];
 
 				foreach ($entry->attributes as $attr) {
 					$attr_lower = strtolower($attr->nodeName);
 
 					if (str_starts_with($attr_lower, 'on')
 							|| str_starts_with($attr_lower, 'data-')
-							|| ($attr_lower == 'href' && str_starts_with(strtolower(mb_ereg_replace('^\s+', '', $attr->value)), 'javascript:'))
+							// dojo.parser creates widgets from these, and functions from their other attributes
+							|| str_contains($attr_lower, 'dojo') || in_array($attr_lower, ['jsid', 'widgetid'])
+							|| ($attr_lower == 'href' && str_starts_with(strtolower(preg_replace('/^\s+/u', '', $attr->value)), 'javascript:'))
 							|| in_array($attr_lower, $disallowed_attributes)) {
 						$attrs_to_remove[] = $attr;
+						continue;
 					}
+
+					// libxml doesn't escape '<!-- ... -->' and '&{ ... }' within HTML attribute values.
+					// Break up the opening sequences (removing them could form new ones) so everything gets escaped.
+					$safe_value = str_replace(['<!--', '&{'], ['<! --', '& {'], $attr->value);
+
+					if ($safe_value !== $attr->value)
+						$attrs_to_update[$attr->nodeName] = $safe_value;
 				}
 
 				foreach ($attrs_to_remove as $attr)
 					$entry->removeAttributeNode($attr);
+
+				foreach ($attrs_to_update as $name => $value)
+					$entry->setAttribute($name, $value);
 			}
 		}
 
@@ -43,7 +66,18 @@ class Sanitizer {
 	}
 
 	public static function iframe_whitelisted(DOMElement $entry): bool {
-		$src = parse_url($entry->getAttribute("src"), PHP_URL_HOST);
+		$parts = parse_url($entry->getAttribute("src"));
+
+		// only http(s) frames can be whitelisted: javascript://www.youtube.com/... has a whitelisted host too
+		if (!is_array($parts) || (isset($parts["scheme"]) && !in_array(strtolower($parts["scheme"]), ["http", "https"], true)))
+			return false;
+
+		// no userinfo: parse_url() keeps a '\' in it while browsers end the host there,
+		// so 'https://evil.example\@www.youtube.com/' is youtube here and evil.example in the frame
+		if (isset($parts["user"]) || isset($parts["pass"]))
+			return false;
+
+		$src = $parts["host"] ?? "";
 
 		if (!empty($src))
 			return PluginHost::getInstance()->run_hooks_until(PluginHost::HOOK_IFRAME_WHITELISTED, true, $src);
@@ -134,10 +168,11 @@ class Sanitizer {
 
 	/**
 	 * @param array<int, string>|null $highlight_words Words to highlight in the HTML output.
+	 * @param string|null $article_url URL of the article, used for links to a part of it (e.g. "#footnote").
 	 *
 	 * @return false|string The HTML, or false if an error occurred.
 	 */
-	public static function sanitize(string $str, ?bool $force_remove_images = false, ?int $owner = null, ?string $site_url = null, ?array $highlight_words = null, ?int $article_id = null): false|string {
+	public static function sanitize(string $str, ?bool $force_remove_images = false, ?int $owner = null, ?string $site_url = null, ?array $highlight_words = null, ?int $article_id = null, ?string $article_url = null): false|string {
 		if (!$owner && isset($_SESSION["uid"]))
 			$owner = $_SESSION["uid"];
 
@@ -166,8 +201,13 @@ class Sanitizer {
 		foreach ($entries as $entry) {
 
 			if ($entry->hasAttribute('href')) {
+				$href = $entry->getAttribute('href');
+
+				// links to a part of the article (e.g. footnotes) should open the article instead of the site
+				$href_base_url = $article_url && str_starts_with($href, '#') ? $article_url : $rewrite_base_url;
+
 				$entry->setAttribute('href',
-					UrlHelper::rewrite_relative($rewrite_base_url, $entry->getAttribute('href'), $entry->tagName, "href"));
+					UrlHelper::rewrite_relative($href_base_url, $href, $entry->tagName, "href"));
 
 				$entry->setAttribute('rel', 'noopener noreferrer');
 				$entry->setAttribute('target', '_blank');

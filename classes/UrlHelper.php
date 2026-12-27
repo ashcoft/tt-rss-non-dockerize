@@ -195,6 +195,12 @@ class UrlHelper {
 
 				//$rel_parts['path'] = str_replace("/./", "/", $rel_parts['path']);
 				//$rel_parts['path'] = str_replace("//", "/", $rel_parts['path']);
+			} else {
+				// no path of its own ("#footnote" or "?page=2"), so it refers to the base document as per RFC 3986 section 5.2.2
+				$rel_parts['path'] = $base_parts['path'] ?? '';
+
+				if (!isset($rel_parts['query']) && isset($base_parts['query']))
+					$rel_parts['query'] = $base_parts['query'];
 			}
 
 			return self::validate(self::build_url($rel_parts));
@@ -202,9 +208,11 @@ class UrlHelper {
 	}
 
 	/** extended filtering involves validation for safe ports and loopback
+	 * @param ?string $error set to why the URL was rejected
 	 * @return false|string false if something went wrong, otherwise the URL string
 	 */
-	static function validate(string $url, bool $extended_filtering = false): false|string {
+	static function validate(string $url, bool $extended_filtering = false, ?string &$error = null): false|string {
+		$error = null;
 
 		$url = clean($url);
 
@@ -216,11 +224,15 @@ class UrlHelper {
 
 		// this isn't really necessary because filter_var(... FILTER_VALIDATE_URL) requires host and scheme
 		// as per https://php.watch/versions/7.3/filter-var-flag-deprecation but it might save time
-		if (empty($tokens['host']))
+		if (empty($tokens['host'])) {
+			$error = $tokens === false ? 'malformed URL' : 'no host name in URL';
 			return false;
+		}
 
-		if (!in_array(strtolower($tokens['scheme']), ['http', 'https']))
+		if (!in_array(strtolower($tokens['scheme']), ['http', 'https'])) {
+			$error = 'scheme is not http or https';
 			return false;
+		}
 
 		//convert IDNA hostname to punycode if possible
 		if (function_exists("idn_to_ascii")) {
@@ -233,6 +245,7 @@ class UrlHelper {
 
 				// if `idn_to_ascii` failed
 				if ($tokens['host'] === false) {
+					$error = 'invalid internationalized host name';
 					return false;
 				}
 			}
@@ -252,15 +265,21 @@ class UrlHelper {
 		$url = self::build_url($tokens);
 		$url_filter_var = self::build_url($tokens_filter_var);
 
-		if (filter_var($url_filter_var, FILTER_VALIDATE_URL) === false)
+		if (filter_var($url_filter_var, FILTER_VALIDATE_URL) === false) {
+			$error = 'malformed URL';
 			return false;
+		}
 
 		if (!getenv('IS_INTEGRATION_TESTING') && $extended_filtering) {
-			if (!in_array($tokens['port'] ?? '', [80, 443, '']))
+			if (!in_array($tokens['port'] ?? '', [80, 443, ''])) {
+				$error = 'port is not 80 or 443';
 				return false;
+			}
 
-			if (self::has_disallowed_ip($tokens, true))
+			if (self::has_disallowed_ip($tokens, true)) {
+				$error = 'host could not be resolved or resolves to a disallowed IP address';
 				return false;
+			}
 		}
 
 		return $url;
@@ -543,10 +562,10 @@ class UrlHelper {
 
 		Debug::log("[UrlHelper] handling URL: $url", Debug::LOG_EXTENDED);
 
-		$url = self::validate($url, true);
+		$url = self::validate($url, true, $validation_error);
 
 		if (!$url) {
-			self::$fetch_last_error = 'Requested URL failed extended validation.';
+			self::$fetch_last_error = "Requested URL failed extended validation: $validation_error.";
 			return false;
 		}
 
@@ -574,11 +593,12 @@ class UrlHelper {
 			$req_options[GuzzleHttp\RequestOptions::ALLOW_REDIRECTS] = [
 				'max' => 20,
 				'track_redirects' => true,
-				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip) {
-					if (!self::validate($uri, true)
+				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip, &$validation_error) {
+					if (!self::validate($uri, true, $validation_error)
 							|| ($strict_private_ip === true && self::has_disallowed_ip((string) $uri, true, false) === true)) {
 						self::$fetch_effective_url = (string) $uri;
-						throw new GuzzleHttp\Exception\ResponseException('URL received during redirection failed extended validation.',
+						throw new GuzzleHttp\Exception\ResponseException("URL received during redirection failed extended validation: " .
+							($validation_error ?: 'the redirect target is not allowed') . '.',
 							$request, $response);
 					}
 				},
@@ -687,8 +707,8 @@ class UrlHelper {
 		self::$fetch_effective_url = $history_header ? end($history_header) : $url;
 
 		// This shouldn't be necessary given the checks that occur during potential redirects, but we'll do it anyway.
-		if (!self::validate(self::$fetch_effective_url, true)) {
-			self::$fetch_last_error = "URL received after redirection failed extended validation.";
+		if (!self::validate(self::$fetch_effective_url, true, $validation_error)) {
+			self::$fetch_last_error = "URL received after redirection failed extended validation: $validation_error.";
 			return false;
 		}
 
