@@ -1959,13 +1959,19 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
+/* The pill paints the icon against its own tinted background, so it needs
+   rounded corners of its own and a little air before the feed name. */
 .feed-icon {
+  flex: 0 0 auto;
+  border-radius: 3px;
+  object-fit: contain;
   vertical-align: middle;
 }
 
 .icon-feed {
   display: inline-flex;
   align-items: center;
+  margin-right: 4px;
   cursor: pointer;
 }
 
