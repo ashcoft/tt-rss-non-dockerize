@@ -936,6 +936,9 @@ const onSystemThemeChange = () => {
 };
 
 // Polling (Phase 5: real-time updates)
+/** How far the reader has scrolled into the headline list. */
+const listScrollTop = (): number => document.querySelector('.headlines-list')?.scrollTop ?? 0;
+
 /**
  * Reload the current feed and its counters.
  *
@@ -978,10 +981,13 @@ const startPolling = () => {
       // currentFeedId is null when nothing is selected; 0 is the Archived feed.
       if (feedsStore.currentFeedId === null) return;
 
-      // Always refresh the view: an unread total that did not move does not
-      // mean the rows did not change (a star, a read flag or a title edited in
-      // another client). The background loader keeps the list in place, so a
-      // tick that finds nothing new costs no visible work.
+      // A tick that finds page one moved replaces every row with a fresh copy,
+      // and the reader sees that as the feed refreshing itself: the open
+      // article loses its place, its media reloads and the scroll position
+      // jumps. Leave a scrolled list alone - the counters above still move -
+      // and refresh the rows only while the list is at its top.
+      if (listScrollTop() > 0) return;
+
       await refreshCurrentFeed({ background: true });
     })(), 'polling refresh');
   }, POLL_INTERVAL_MS);

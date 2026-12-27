@@ -572,7 +572,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         search: searchQuery.value,
         searchLanguage: searchLanguage.value,
         orderBy: orderBy.value,
-        firstId: headlines.value[0]?.id,
+        // Feeds/view answers -1 ("first article changed") instead of a page when
+        // the first row of the result set is not the one the client names. That
+        // check only holds for a view whose result set is stable: in an unread
+        // view every row read while scrolling leaves it, so the server's first
+        // row is a different article and paging would stop after page one.
+        firstId: unreadOnly ? undefined : headlines.value[0]?.id,
       });
 
       if (sequence !== loadSequence) return;
@@ -676,33 +681,51 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // Captured before the request: the reader may switch views while it runs.
     const virtualFeedId = feedsStore.currentIsCat ? null : feedsStore.currentFeedId;
     const action = read ? 'mark_read' : 'mark_unread';
+    const step = read ? -1 : 1;
+
+    // The flags and the counter deltas go in before the request: a row that
+    // scrolled past has to look read, and the badges have to drop with it,
+    // while the reader keeps scrolling. Waiting for the round trip leaves the
+    // unread counts standing for as long as the slowest batch takes. A failed
+    // request puts every row and counter back.
+    const changed: Headline[] = [];
+    const feedUnreadDeltas = new Map<number, number>();
+    let virtualChanged = 0;
+
+    for (const id of articleIds) {
+      const headline = headlines.value.find(h => h.id === id);
+      if (!headline || headline.is_read === read) continue;
+
+      headline.is_read = read;
+      changed.push(headline);
+      feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
+      if (typeof virtualFeedId === 'number' && virtualFeedLists(virtualFeedId, headline)) {
+        virtualChanged += 1;
+      }
+    }
+
+    const applyCounters = (factor: 1 | -1) => {
+      feedUnreadDeltas.forEach((delta, feedId) => {
+        feedsStore.updateFeedUnread(feedId, factor * delta);
+      });
+      if (typeof virtualFeedId === 'number' && virtualChanged > 0) {
+        feedsStore.updateSpecialUnread(virtualFeedId, factor * step * virtualChanged);
+      }
+    };
+
+    applyCounters(1);
 
     try {
       await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
-
-      const feedUnreadDeltas = new Map<number, number>();
-      const step = read ? -1 : 1;
-      let virtualChanged = 0;
-
-      for (const id of articleIds) {
-        const headline = headlines.value.find(h => h.id === id);
-        if (!headline || headline.is_read === read) continue;
-
-        headline.is_read = read;
-        feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
-        if (typeof virtualFeedId === 'number' && virtualFeedLists(virtualFeedId, headline)) {
-          virtualChanged += 1;
-        }
-      }
-
-      feedUnreadDeltas.forEach((delta, feedId) => {
-        feedsStore.updateFeedUnread(feedId, delta);
-      });
-      if (typeof virtualFeedId === 'number' && virtualChanged > 0) {
-        feedsStore.updateSpecialUnread(virtualFeedId, step * virtualChanged);
-      }
       void feedsStore.refreshCounters();
     } catch (err) {
+      for (const row of changed) {
+        // Compare against the state this call set: a newer mutation for the
+        // same row must keep its own result.
+        const visible = headlines.value.find(h => h.id === row.id) ?? row;
+        if (visible.is_read === read) visible.is_read = !read;
+      }
+      applyCounters(-1);
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     }

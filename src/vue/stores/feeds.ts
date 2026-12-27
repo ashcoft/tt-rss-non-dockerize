@@ -185,17 +185,39 @@ export const useFeedsStore = defineStore('feeds', () => {
   async function loadFeeds() {
     loading.value = true;
     error.value = null;
+    // The tree carries its own counter snapshot, taken when the request
+    // started. Reading articles moves the counters locally while it is in
+    // flight, so a response that predates those changes must not put the old
+    // numbers back on the badges: the numbers on screen win.
+    const generation = countersGeneration;
 
     try {
       const response = await api.getFeedTree();
 
       if (response.status === 0) {
+        const stale = generation !== countersGeneration;
+        const localUnread = stale ? new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)) : null;
+        const localCategoryUnread = stale ? new Map(categories.value.map(cat => [cat.id, cat.unread] as const)) : null;
+        const localSpecial = stale ? specialCounters.value : null;
+
         feeds.value = response.content.feeds;
         categories.value = response.content.categories;
         feedsLoaded.value = true;
         specialCounters.value = response.content.special ?? {};
         specialAuxCounters.value = response.content.specialAux ?? {};
         specialMeta.value = response.content.specialMeta;
+
+        if (localUnread && localCategoryUnread && localSpecial) {
+          for (const feed of feeds.value) {
+            const unread = localUnread.get(feed.id);
+            if (typeof unread === 'number') feed.unread = unread;
+          }
+          for (const category of categories.value) {
+            const unread = localCategoryUnread.get(category.id);
+            if (typeof unread === 'number') category.unread = unread;
+          }
+          specialCounters.value = localSpecial;
+        }
 
         const runtime = response.content.runtime;
         if (runtime) {
@@ -256,7 +278,27 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
+  /**
+   * Counter snapshots the server sends are older than any read-state change
+   * made while they were in flight, so applying one blindly pulls the badges
+   * back up. Every local counter change bumps a generation, and a snapshot is
+   * dropped when the generation moved on; the reader sees the numbers only
+   * ever follow their own actions, and a re-read catches up with the server.
+   */
+  let countersGeneration = 0;
+  let countersRequest: Promise<void> | null = null;
+  let countersRerun = false;
+
+  const countersChanged = () => {
+    countersGeneration += 1;
+  };
+
   function updateFeedUnread(feedId: number, delta: number) {
+    // The global counter covers every feed, including rows whose feed is not in
+    // the tree (archived articles), so it moves even when the feed lookup fails.
+    globalUnread.value = Math.max(0, globalUnread.value + delta);
+    countersChanged();
+
     const feed = feeds.value.find(f => f.id === feedId);
     if (!feed) return;
 
@@ -282,65 +324,94 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
-  /** Re-read every counter, e.g. after an article action changed unread state. */
+  /**
+   * Re-read every counter, e.g. after an article action changed unread state.
+   * Concurrent calls share one request; a snapshot that a local change made
+   * obsolete is dropped and the request is repeated once.
+   */
   async function refreshCounters(): Promise<void> {
+    if (countersRequest) {
+      countersRerun = true;
+      return countersRequest;
+    }
+
+    countersRequest = (async () => {
+      const generation = countersGeneration;
+
+      try {
+        const response = await api.getCounters();
+
+        if (response.status !== 0) return;
+
+        if (generation !== countersGeneration) {
+          countersRerun = true;
+          return;
+        }
+
+        // The Dojo client fed plugin JS a flat list of counters before and after
+        // applying them; plugins (favicon badges, for one) still expect that.
+        globalUnread.value = response.content.global;
+        const legacyCounters = [
+          { id: 'global-unread', kind: '', counter: globalUnread.value },
+          ...feeds.value.map((feed) => ({
+            id: feed.id,
+            kind: 'feed',
+            counter: feed.unread ?? 0,
+            auxcounter: 0,
+            markedcounter: 0,
+            publishedcounter: 0,
+            error: '',
+            ts: 0,
+            updated: '',
+          })),
+          ...categories.value.map((category) => ({
+            id: category.id,
+            kind: 'cat',
+            counter: category.unread ?? 0,
+          })),
+        ];
+        runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+
+        specialCounters.value = response.content.special;
+        specialAuxCounters.value = response.content.specialAux;
+
+        for (const feed of feeds.value) {
+          const unread = response.content.feeds[feed.id];
+          if (typeof unread === 'number') feed.unread = unread;
+        }
+
+        for (const category of categories.value) {
+          const unread = response.content.categories[category.id];
+          if (typeof unread === 'number') category.unread = unread;
+        }
+
+        const runtime = response.content.runtime;
+        if (runtime) {
+          recentLogEvents.value = runtime.recentLogEvents;
+          daemonIsRunning.value = runtime.daemonIsRunning;
+          daemonStampOk.value = runtime.daemonStampOk;
+        }
+
+        syncLegacyCounters(
+          Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
+          globalUnread.value,
+          specialCounters.value
+        );
+        runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+      } catch (err) {
+        console.error('Failed to refresh counters:', err);
+      }
+    })();
+
     try {
-      const response = await api.getCounters();
+      await countersRequest;
+    } finally {
+      countersRequest = null;
+    }
 
-      if (response.status !== 0) return;
-
-      // The Dojo client fed plugin JS a flat list of counters before and after
-      // applying them; plugins (favicon badges, for one) still expect that.
-      globalUnread.value = response.content.global;
-      const legacyCounters = [
-        { id: 'global-unread', kind: '', counter: globalUnread.value },
-        ...feeds.value.map((feed) => ({
-          id: feed.id,
-          kind: 'feed',
-          counter: feed.unread ?? 0,
-          auxcounter: 0,
-          markedcounter: 0,
-          publishedcounter: 0,
-          error: '',
-          ts: 0,
-          updated: '',
-        })),
-        ...categories.value.map((category) => ({
-          id: category.id,
-          kind: 'cat',
-          counter: category.unread ?? 0,
-        })),
-      ];
-      runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
-
-      specialCounters.value = response.content.special;
-      specialAuxCounters.value = response.content.specialAux;
-
-      for (const feed of feeds.value) {
-        const unread = response.content.feeds[feed.id];
-        if (typeof unread === 'number') feed.unread = unread;
-      }
-
-      for (const category of categories.value) {
-        const unread = response.content.categories[category.id];
-        if (typeof unread === 'number') category.unread = unread;
-      }
-
-      const runtime = response.content.runtime;
-      if (runtime) {
-        recentLogEvents.value = runtime.recentLogEvents;
-        daemonIsRunning.value = runtime.daemonIsRunning;
-        daemonStampOk.value = runtime.daemonStampOk;
-      }
-
-      syncLegacyCounters(
-        Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-        globalUnread.value,
-        specialCounters.value
-      );
-      runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
-    } catch (err) {
-      console.error('Failed to refresh counters:', err);
+    if (countersRerun) {
+      countersRerun = false;
+      void refreshCounters();
     }
   }
 
@@ -359,12 +430,14 @@ export const useFeedsStore = defineStore('feeds', () => {
       ...entries.filter(([key]) => Number(key) !== feedId),
       [String(feedId), next],
     ]);
+    countersChanged();
   }
 
   function updateCategoryUnread(catId: number, delta: number) {
     const cat = categories.value.find(c => c.id === catId);
     if (cat) {
       cat.unread = Math.max(0, cat.unread + delta);
+      countersChanged();
     }
   }
 
