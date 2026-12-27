@@ -296,16 +296,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * when it settles, so a clear only happens while the owner is the same.
    */
   const pendingReadOwner = new Map<number, object>();
-  /**
-   * Rows whose visible flag came from a write that has not settled: the request
-   * flipped them, or the overlay did when the page brought them. A page can
-   * also bring a row that already carries the requested flag, and undoing that
-   * would invent a change the server never saw.
-   */
-  const pendingReadApplied = new Set<number>();
-  /** Writes in flight per row: the last one to settle decides the rollback. */
-  const pendingRowWrites = new Map<number, number>();
-
   /** Show `read` for this row until the request that wrote it settles. */
   function markPendingRead(id: number, read: boolean): object {
     const owner = {};
@@ -326,43 +316,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     return true;
   }
 
-  /** Count one write for these rows; the last one to settle owns the rollback. */
-  function beginRowWrites(ids: Iterable<number>) {
-    for (const id of ids) pendingRowWrites.set(id, (pendingRowWrites.get(id) ?? 0) + 1);
-  }
-
   /**
-   * Settle one write for these rows and return the rows it has to put back: a
-   * row is undone only when the last write for it failed and its flag still
-   * came from a write. A write that succeeded leaves nothing to undo, and a row
-   * with another write still in flight waits for that one.
+   * Put back the rows this request flipped, and only the ones no other write has
+   * taken over. Two overlapping writes can ask for opposite flags, so a local
+   * inverse cannot know which one the server kept; the reload below answers it
+   * instead.
    */
-  function settleRowWrites(ids: Iterable<number>, ok: boolean): number[] {
-    const undo: number[] = [];
-
-    for (const id of ids) {
-      // A write that succeeded put the row's flag on the server, so there is
-      // nothing left for any other write to undo.
-      if (ok) pendingReadApplied.delete(id);
-
-      const left = (pendingRowWrites.get(id) ?? 1) - 1;
-      if (left > 0) {
-        pendingRowWrites.set(id, left);
-
-        continue;
-      }
-
-      pendingRowWrites.delete(id);
-      if (!ok && pendingReadApplied.has(id)) undo.push(id);
-    }
-
-    return undo;
-  }
-
-  /** Put rows back to the flag they had before the failed write. */
   function revertRows(ids: number[], read: boolean) {
     for (const id of ids) {
-      pendingReadApplied.delete(id);
+      if (pendingReadState.has(id)) continue;
 
       const visible = headlines.value.find(h => h.id === id);
       if (visible?.is_read === read) visible.is_read = !read;
@@ -557,7 +519,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       if (pending === undefined || row.is_read === pending) continue;
 
       row.is_read = pending;
-      pendingReadApplied.add(row.id);
     }
   }
 
@@ -861,13 +822,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   /**
-   * Undo a read the server refused: drop what this request wrote, then ask for
-   * the numbers again and, if that fails too, take back what it moved.
+   * Undo a read the server refused. A request that was alone in flight knows
+   * exactly what it moved and puts it back; one that overlapped another write
+   * cannot, because either write may have reached the server first. Both cases
+   * end with a read from the server, which is the only party that knows.
    */
   async function settleFailedRead(state: {
     owned: Map<number, { owner: object }>;
     read: boolean;
-    articleIds: number[];
+    flipped: Set<Headline>;
     countersBefore: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
     feedIds: Iterable<number>;
     specialIds: number[];
@@ -875,20 +838,36 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const feedsStore = useFeedsStore();
 
     // The overlays belong to the change that just failed: drop them first so the
-    // refresh below can show the server's flag. Rows another write has taken
-    // over are left to that write.
-    revertRows(settleRowWrites(state.articleIds, false), state.read);
+    // read below can show the server's flag.
     forgetPendingReads(state.owned);
     // The window has to close first: a counters request started inside it is
-    // dropped as stale, and its failure would look like a dead network.
-    feedsStore.endCounterMutation();
+    // dropped as stale, and its failure would look like a dead network. The
+    // answer also says whether another mutation could have moved these numbers.
+    const overlapping = feedsStore.endCounterMutation();
 
-    // The optimistic deltas may have been clamped at zero or superseded by a
-    // newer mutation, so the server's own numbers are the only safe answer.
+    if (!overlapping) {
+      revertRows([...state.flipped].map(row => row.id), state.read);
+    }
+
     const refreshed = await feedsStore.refreshCounters();
-    if (refreshed) return;
+    if (!refreshed && !overlapping) {
+      feedsStore.restoreCounters(state.countersBefore, state.feedIds, state.specialIds);
+    }
 
-    feedsStore.restoreCounters(state.countersBefore, state.feedIds, state.specialIds);
+    // Rows are the one thing a local inverse cannot always settle: a page can
+    // bring a row after the request flipped its copy, and another write may have
+    // taken it over. The list itself knows, so it is asked.
+    await reloadCurrentView();
+  }
+
+  /** Re-read the list the reader is looking at, keeping their scroll position. */
+  async function reloadCurrentView() {
+    const feedsStore = useFeedsStore();
+    if (feedsStore.currentFeedId === null) return;
+
+    await loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, {
+      background: true,
+    }).catch(() => {});
   }
 
   /**
@@ -916,13 +895,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // the requested state: a second request for the same row takes a new owner,
     // and the older one must not clear that overlay or undo the row when it
     // fails. Only rows this request wrote are undone, and only while owned here.
-    const flagged = new Set(changed);
+    const flipped = new Set(changed);
     const owned = new Map<number, { owner: object }>();
-    beginRowWrites(articleIds);
-    for (const id of articleIds) {
-      if (headlines.value.some(h => h.id === id && flagged.has(h))) pendingReadApplied.add(id);
-      owned.set(id, { owner: markPendingRead(id, read) });
-    }
+    for (const id of articleIds) owned.set(id, { owner: markPendingRead(id, read) });
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
     });
@@ -936,7 +911,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         await settleFailedRead({
           owned,
           read,
-          articleIds,
+          flipped,
           countersBefore,
           feedIds: feedDeltas.keys(),
           specialIds,
@@ -947,7 +922,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         throw new Error(failure);
       }
 
-      settleRowWrites(articleIds, true);
       forgetPendingReads(owned);
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);

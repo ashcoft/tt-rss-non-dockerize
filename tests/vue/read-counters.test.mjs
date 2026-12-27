@@ -19,9 +19,17 @@ function headline(id, feedId = 7) {
   return { id, title: `Article ${id}`, is_read: false, feed_id: feedId };
 }
 
-/** The legacy bridge reads the CSRF token from the page, so tests stub it. */
-function stubPage() {
+/**
+ * A page with a backend that answers nothing: the CSRF token the legacy bridge
+ * reads, and an empty list for the re-read a failed write makes. Tests that
+ * care what the server holds stub `getHeadlines` after this.
+ */
+function freshBackend() {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  // A failed write re-reads the list. Answering with the rows already on screen
+  // leaves it alone; a test that cares what the server holds stubs its own.
+  const store = useHeadlinesStore();
+  api.getHeadlines = async () => pageResponse([...store.headlines.value]);
 }
 
 /** A catch-up that stays in flight until the test releases it. */
@@ -269,7 +277,7 @@ test('a background page that lands after the reader scrolled away is dropped', a
 });
 
 test('a failed open leaves the row the list now shows unread', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -294,7 +302,7 @@ test('a failed open leaves the row the list now shows unread', async () => {
 });
 
 test('a failed read leaves the rows that were already read alone', async () => {
-  stubPage();
+  freshBackend();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [{ ...headline(10), is_read: true }, headline(11)];
@@ -308,7 +316,7 @@ test('a failed read leaves the rows that were already read alone', async () => {
 });
 
 test('a failed read keeps the decrease of a read that succeeded', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10), headline(11)];
@@ -329,7 +337,7 @@ test('a failed read keeps the decrease of a read that succeeded', async () => {
 });
 
 test('a failed read after a logout leaves the next session alone', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -347,7 +355,7 @@ test('a failed read after a logout leaves the next session alone', async () => {
 });
 
 test('a row that arrives during a failed read is undone too', async () => {
-  stubPage();
+  freshBackend();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
@@ -367,7 +375,7 @@ test('a row that arrives during a failed read is undone too', async () => {
 });
 
 test('a failed read that moved nothing leaves the badges alone', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   // The row is already read, so this request has nothing to move.
@@ -381,7 +389,7 @@ test('a failed read that moved nothing leaves the badges alone', async () => {
 });
 
 test('a failed read leaves a row that arrived already read alone', async () => {
-  stubPage();
+  freshBackend();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
@@ -401,7 +409,7 @@ test('a failed read leaves a row that arrived already read alone', async () => {
 });
 
 test('a failed read does not raise a badge that was already empty', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   feedsStore.feeds.value = [{ id: 7, title: 'Feed', unread: 0, cat_id: null }];
   feedsStore.specialCounters.value = { '-3': 0 };
@@ -417,10 +425,12 @@ test('a failed read does not raise a badge that was already empty', async () => 
 });
 
 test('a failed open does not undo a read that took the row over', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
+  // The re-read after the failure answers with the server's flag.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), is_read: true }]);
   const releases = [];
   api.catchupArticles = () => new Promise((resolve) => {
     releases.push((ok) => resolve(ok ? { status: 0, content: true } : { status: 1, content: false }));
@@ -435,6 +445,8 @@ test('a failed open does not undo a read that took the row over', async () => {
   api.getHeadlines = async () => pageResponse([{ ...headline(10), title: 'Replaced' }]);
   await store.loadHeadlines(7, false, false, { background: true });
   const reread = store.markAsRead([10]);
+  // The re-read after the failure reports the flag the newer write left.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), title: 'Replaced', is_read: true }]);
 
   releases[1](true);
   await reread;
@@ -446,7 +458,7 @@ test('a failed open does not undo a read that took the row over', async () => {
 });
 
 test('two failed writes for the same row put the row back once', async () => {
-  stubPage();
+  freshBackend();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -455,6 +467,8 @@ test('two failed writes for the same row put the row back once', async () => {
     releases.push((ok) => resolve(ok ? { status: 0, content: true } : { status: 1, content: false }));
   });
   api.getCounters = async () => ({ status: 1, content: null });
+  // Neither write reached the server, so the re-read still has the row unread.
+  api.getHeadlines = async () => pageResponse([headline(10)]);
 
   // A plugin repeats the request while the first is still in flight: the
   // second write changes nothing, so only the last failure can undo the flag.
@@ -472,7 +486,7 @@ test('two failed writes for the same row put the row back once', async () => {
 });
 
 test('a failed read repairs the row the pane still shows', async () => {
-  stubPage();
+  freshBackend();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -491,7 +505,7 @@ test('a failed read repairs the row the pane still shows', async () => {
 });
 
 test('a failed open corrects the badge when the counters request fails too', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -504,7 +518,7 @@ test('a failed open corrects the badge when the counters request fails too', asy
 });
 
 test('an older read settling does not clear the overlay of a newer one', async () => {
-  stubPage();
+  freshBackend();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];

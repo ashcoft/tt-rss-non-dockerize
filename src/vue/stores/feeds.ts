@@ -428,7 +428,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     pendingMutations += 1;
   }
 
-  function endCounterMutation() {
+  /** Close one mutation and say whether any other is still in flight. */
+  function endCounterMutation(): boolean {
     pendingMutations = Math.max(0, pendingMutations - 1);
     countersChanged();
     // A snapshot dropped while the mutation was in flight waits for the last
@@ -437,6 +438,8 @@ export const useFeedsStore = defineStore('feeds', () => {
       countersRerun = false;
       void refreshCounters();
     }
+
+    return pendingMutations > 0;
   }
 
   /**
