@@ -54,6 +54,11 @@ class Bookmarklets extends Plugin {
 				$update_interval = 0;
 			}
 
+			// The form below echoes both numbers into attributes, so escape them once
+			// here instead of at each of the four places that print them.
+			$cat_id_html = htmlspecialchars((string)$cat_id);
+			$update_interval_html = htmlspecialchars((string)$update_interval);
+
 			header('Content-Type: text/html; charset=utf-8');
 			?>
 			<!DOCTYPE html>
@@ -97,12 +102,12 @@ class Bookmarklets extends Plugin {
 
 					<fieldset>
 						<label for="cat_id"><?= __("Category:") ?></label>
-						<?= \Controls\select_feeds_cats("cat_id", $cat_id, [], true, null, 0, "cat_id") ?>
+						<?= \Controls\select_feeds_cats("cat_id", (int) $cat_id_html, [], true, null, 0, "cat_id") ?>
 					</fieldset>
 
 					<fieldset>
 						<label for="update_interval"><?= __("Update interval:") ?></label>
-						<?= \Controls\select_hash("update_interval", $update_interval, Feeds::_get_update_intervals(), [], "update_interval") ?>
+						<?= \Controls\select_hash("update_interval", (int) $update_interval_html, Feeds::_get_update_intervals(), [], "update_interval") ?>
 					</fieldset>
 
 					<fieldset>
@@ -164,8 +169,8 @@ class Bookmarklets extends Plugin {
 					<form method='post' action='public.php'>
 						<?= \Controls\public_method_tags($this, "subscribe") ?>
 						<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
-						<?= \Controls\hidden_tag("cat_id", (string)$cat_id) ?>
-						<?= \Controls\hidden_tag("update_interval", (string)$update_interval) ?>
+						<?= \Controls\hidden_tag("cat_id", $cat_id_html) ?>
+						<?= \Controls\hidden_tag("update_interval", $update_interval_html) ?>
 						<?php if ($need_auth === true) { ?>
 							<?= \Controls\hidden_tag("need_auth", "on") ?>
 							<p class="feed_auth_note"><?= __("Credentials are not carried over; add them in the subscription options.") ?></p>
