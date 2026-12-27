@@ -1,26 +1,9 @@
 /* stylelint-disable color-function-alias-notation -- Vuetify theme vars are comma-separated RGB */
-#headlines-frame.card-view-vue .headlines-list-content {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-  align-items: start;
-  gap: 12px;
-  padding: 12px;
-}
 
-#headlines-frame.card-view-vue .headlines-list-content > .cdm {
-  display: flex;
-  flex-direction: column;
-  overflow: clip;
-  border: 1px solid rgba(var(--v-theme-on-background), 0.12);
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  box-shadow: 0 1px 2px rgba(var(--v-theme-on-background), 0.06);
-}
-
-#headlines-frame.card-view-vue .headlines-list-content > .feed-title {
-  grid-column: 1 / -1;
-}
-
+/* Tiling and the card chrome belong to the app: `CDM_ENABLE_GRID` adds
+   `.headlines-grid`, which also sizes the header. This plugin only fills the
+   card body, so it must not draw a second grid: two grids meant two column
+   floors, and card widths that disagreed with the header they contained. */
 #headlines-frame.card-view-vue .headlines-list-content > .cdm > .header {
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.08);
 }
@@ -33,10 +16,29 @@
   margin: 0 10px;
 }
 
-@media (width <= 900px) {
-  #headlines-frame.card-view-vue .headlines-list-content {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    padding: 8px;
-  }
+/* The poster wears the list's preview class so it picks up the thumbnail
+   styling; these rules only fix its size, since the article-body rules in the
+   theme would otherwise render it at full width. */
+#headlines-frame.card-view-vue .content-inner .card-poster {
+  float: right;
+  max-width: 45%;
+  max-height: 130px;
+  margin: 0 0 8px 12px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+#headlines-frame.card-view-vue .headlines-grid > .v-list-item .card-poster {
+  float: none;
+  width: 100%;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 0 0 10px;
+}
+
+#headlines-frame.card-view-vue .content-inner .card-excerpt {
+  margin: 0;
+  color: rgba(var(--v-theme-on-background), 0.7);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }

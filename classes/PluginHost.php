@@ -275,7 +275,9 @@ class PluginHost {
 		return $this->plugins;
 	}
 
-	function get_plugin(string $name): ?Plugin {
+	function get_plugin(?string $name): ?Plugin {
+		if ($name === null || $name === '') return null;
+
 		return $this->plugins[strtolower($name)] ?? null;
 	}
 

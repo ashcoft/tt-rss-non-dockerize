@@ -479,7 +479,14 @@ class UserHelper {
 
 			return $authenticator->check_password($owner_uid, $password);
 		} else {
-			$authenticator = PluginHost::getInstance()->get_plugin($_SESSION["auth_module"]);
+			// Sessions created before an auth module was recorded (and the
+			// single-user shortcut) have no module to ask, and the built-in one is
+			// what they were authenticated against.
+			$auth_module = $_SESSION["auth_module"] ?? null;
+
+			$authenticator = $auth_module
+				? PluginHost::getInstance()->get_plugin($auth_module)
+				: new Auth_Internal();
 
 			if ($authenticator &&
 						method_exists($authenticator, "check_password") &&

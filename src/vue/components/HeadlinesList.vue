@@ -785,6 +785,9 @@ const imageKey = (src: string | null): string => {
   }
 };
 
+/** Markers a card-view plugin leaves once it has rewritten a card body. */
+const CARD_BODY_SELECTOR = '[data-card-view="1"], .card-title';
+
 /**
  * Card-view plugins replace the body with the article image. The inline video
  * already renders that same image as a click-to-play poster, so drop the
@@ -792,7 +795,7 @@ const imageKey = (src: string | null): string => {
  */
 const dropDuplicateCardPosters = (row: HTMLElement): void => {
   const content = row.querySelector('.content-inner');
-  if (!content?.querySelector('.card-title')) return;
+  if (!content?.querySelector(CARD_BODY_SELECTOR)) return;
 
   const posterIds = new Set(
     [...row.querySelectorAll<HTMLElement>('.headline-content > .embed-responsive')]
@@ -827,7 +830,10 @@ const dedupeRenderedImages = (row: HTMLElement): void => {
     else seen.add(key);
   }
 
-  const preview = row.querySelector<HTMLImageElement>('.headline-image-preview');
+  // Only the row's own thumbnail is a sibling of the article body; a plugin's
+  // card poster lives inside `.content-inner` and carries the same class, so an
+  // unscoped lookup would delete the poster Vue just kept.
+  const preview = row.querySelector<HTMLImageElement>(':scope > .headline-image-preview');
   if (preview && seen.has(imageKey(preview.getAttribute('src')))) preview.remove();
 };
 
@@ -2583,7 +2589,7 @@ const sanitizePreview = (headline: Headline): string => {
    520px column and the cards are clipped past the right edge. */
 .headlines-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   align-items: start;
   gap: 12px;
   padding: 12px;
@@ -2595,6 +2601,15 @@ const sanitizePreview = (headline: Headline): string => {
   align-items: stretch;
   border: 1px solid rgba(var(--v-theme-on-background), 0.12);
   border-radius: 4px;
+}
+
+/* A card is only a few hundred pixels wide, so its header has to be measured
+   against the card instead of the whole list: the row template squeezes the
+   headline into a narrow middle column otherwise. An open row is skipped,
+   because `contain: layout` would also make it the containing block for the
+   article it positions, tearing the open article out of the page. */
+.headlines-grid > .v-list-item:not(.expanded) {
+  container-type: inline-size;
 }
 
 .headlines-grid > .v-list-item.grid-span {

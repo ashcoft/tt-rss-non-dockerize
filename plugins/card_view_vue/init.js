@@ -3,6 +3,7 @@
 (function () {
   const FRAME_CLASS = 'card-view-vue';
   const SAFE_URL = /^https?:\/\//i;
+  const MIN_POSTER_WIDTH = 100;
 
   const apply = () => {
     const frame = document.getElementById('headlines-frame');
@@ -10,20 +11,20 @@
     frame.classList.toggle(FRAME_CLASS, frame.classList.contains('cdm'));
   };
 
-  const cardLink = (headline) => {
-    const link = document.createElement('a');
-    link.className = 'card-title';
-    link.title = String(headline.title || '');
-    link.textContent = String(headline.title || '');
+  const previewImage = (headline) => String((headline.flavor || {}).image || '');
 
-    const href = String(headline.link || '');
-    if (SAFE_URL.test(href)) {
-      link.href = href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-    }
+  // Feeds without a preview image still put the picture in the article body, so
+  // borrow that one instead of rendering a text-only card. Icons and tracking
+  // pixels are skipped when the width is known.
+  const bodyImage = (target) => {
+    const inline = [...target.querySelectorAll('img')].find((img) => {
+      const src = img.getAttribute('src') || '';
+      if (!SAFE_URL.test(src)) return false;
+      const width = img.naturalWidth || Number(img.getAttribute('width')) || 0;
+      return !width || width >= MIN_POSTER_WIDTH;
+    });
 
-    return link;
+    return inline ? inline.getAttribute('src') : '';
   };
 
   const renderCard = (article) => {
@@ -41,31 +42,36 @@
     if (!target) return true;
 
     // Another card-view plugin may have rendered this row already.
-    if (target.querySelector('.card-title')) return true;
-
-    const wrapper = document.createElement('span');
-    wrapper.className = 'hlMenuAttach';
-    wrapper.append(cardLink(headline));
+    if (target.dataset.cardView === '1') return true;
+    if (target.querySelector('.card-title, .card-poster')) return true;
 
     const fragment = document.createDocumentFragment();
-    fragment.append(wrapper);
 
-    const image = String((headline.flavor || {}).image || '');
-    if (SAFE_URL.test(image)) {
+    let poster = previewImage(headline);
+    if (!SAFE_URL.test(poster)) poster = bodyImage(target);
+
+    if (poster) {
       const img = document.createElement('img');
-      img.src = image;
+      img.className = 'headline-image-preview card-poster';
+      img.src = poster;
       img.alt = '';
+      img.loading = 'lazy';
       fragment.append(img);
     }
 
-    const preview = String(headline.content_preview || '').replace('&mdash;', '');
-    if (preview) {
+    // The row header already shows the title and the feed, so the card body is
+    // the poster plus a short teaser.
+    const title = String(headline.title || '').trim();
+    const preview = String(headline.content_preview || '').replace('&mdash;', '').trim();
+
+    if (preview && preview !== title) {
       const paragraph = document.createElement('p');
-      paragraph.className = 'text-muted text-small';
+      paragraph.className = 'card-excerpt';
       paragraph.textContent = preview;
       fragment.append(paragraph);
     }
 
+    target.dataset.cardView = '1';
     target.replaceChildren(fragment);
     return true;
   };
