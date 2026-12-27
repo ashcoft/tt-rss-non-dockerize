@@ -745,6 +745,13 @@ class Article extends Handler_Protected {
 			return false;
 		}
 
+		// A cached negative entry means we already probed and found nothing;
+		// report it as a miss so callers re-probe when the entry ages out.
+		$cached = (string)$cache->get($cacheKey);
+		if ($cached === self::NO_REMOTE_IMAGE) {
+			return false;
+		}
+
 		return !self::isStaleMiss($cache, $cacheKey);
 	}
 
@@ -755,16 +762,12 @@ class Article extends Handler_Protected {
 	private static function isStaleMiss(DiskCache $cache, string $cacheKey): bool {
 		$cached = (string)$cache->get($cacheKey);
 
-		// A negative entry ("none") always looks like a miss so callers
-		// re-probe once the page may have gained an image.
-		if ($cached === self::NO_REMOTE_IMAGE) {
-			return true;
-		}
-
-		if ($cached !== "") {
+		// A positive cache hit is never stale.
+		if ($cached !== "" && $cached !== self::NO_REMOTE_IMAGE) {
 			return false;
 		}
 
+		// Negative markers and empty entries age out via NEGATIVE_CACHE_TTL.
 		$stamp = $cache->get_mtime($cacheKey);
 
 		return $stamp === false || time() - $stamp > self::NEGATIVE_CACHE_TTL;
