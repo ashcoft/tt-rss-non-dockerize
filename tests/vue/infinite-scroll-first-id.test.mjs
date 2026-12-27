@@ -95,3 +95,67 @@ test('paging a view with a stable result set still checks the first article', as
   assert.equal(sent[0].skip, pageSize);
   assert.equal(sent[0].firstId, 100, 'new articles above the page must still be noticed');
 });
+
+test('the next offset does not count a row whose read is still in flight', async () => {
+  // The server may already have recorded the catch-up, in which case counting
+  // the row would ask for a page that starts past articles nobody has seen.
+  // Asking one row early instead returns a row the append drops as a duplicate.
+  const store = storeWithPage('adaptive');
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  const pending = store.markAsRead([100, 101, 102, 103, 104]);
+
+  const sent = [];
+  api.getHeadlines = async (_feedId, options) => {
+    sent.push(options);
+    // 125 is already loaded: the server may still return it, and it must not
+    // shift the rows after it.
+    return page([headline(125), headline(130)]);
+  };
+
+  await store.loadMore(FEED, false);
+  assert.equal(sent[0].skip, 25, 'a row with a read in flight keeps no slot');
+  assert.equal(store.headlines.value.length, 31, 'the duplicate 125 is not loaded twice');
+  assert.equal(store.headlines.value.at(-1).id, 130, 'the new row still lands');
+
+  release();
+  await pending;
+});
+
+test('a page that lands after a read settled does not reuse its offset', async () => {
+  // The page was requested while the read was still in flight, so the offset it
+  // computes counts rows the server no longer returns. Reusing it would start
+  // the next load past articles nobody has seen.
+  const store = storeWithPage('adaptive');
+  let settlePage;
+  api.getHeadlines = () => new Promise((resolve) => {
+    // A full page of rows the list already holds: the one case that installs an
+    // offset instead of dropping it.
+    const rows = Array.from({ length: pageSize }, (_, index) => headline(100 + index));
+    settlePage = () => resolve(page(rows));
+  });
+
+  const more = store.loadMore(FEED, false);
+
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  api.getCounters = async () => ({ status: 1, content: null });
+  const pending = store.markAsRead([100]);
+  release();
+  await pending;
+
+  settlePage();
+  await more;
+
+  const sent = [];
+  api.getHeadlines = async (_feedId, options) => {
+    sent.push(options);
+
+    return page([headline(200)]);
+  };
+  await store.loadMore(FEED, false);
+
+  assert.equal(sent[0].skip, pageSize - 1, 'the offset counts the rows the read uncovered');
+});

@@ -249,29 +249,41 @@ test('loadMore stops when the backend reports new articles at the top', async ()
   assert.equal(store.hasMore.value, false);
 });
 
-test('loadMore stops when a page contains no new rows', async () => {
+test('loadMore steps past a full page that brought only rows already held', async () => {
+  const calls = [];
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   globalThis.document = { createElement: () => ({ sandbox: true }) };
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    text: async () =>
-      JSON.stringify({
-        headlines: {
-          content: Array.from({ length: 30 }, (_, index) => headline(index + 1)),
-          first_id: 1,
-        },
-        'headlines-info': { count: 30 },
-      }),
-  });
+  globalThis.fetch = async (_url, options = {}) => {
+    calls.push(options.body ?? '');
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          headlines: {
+            content: Array.from({ length: 30 }, (_, index) => headline(index + 1)),
+            first_id: 1,
+          },
+          'headlines-info': { count: 30 },
+        }),
+    };
+  };
 
   const store = storeWith(Array.from({ length: 30 }, (_, index) => index + 1));
   store.hasMore.value = true;
 
   await store.loadMore(6, false);
 
+  // The rows the server sent back are the ones already on screen: asking for the
+  // same offset again would return them forever, and stopping would hide the
+  // rows behind them.
   assert.equal(store.headlines.value.length, 30);
-  assert.equal(store.hasMore.value, false);
+  assert.equal(store.hasMore.value, true);
+
+  store.hasMore.value = true;
+  await store.loadMore(6, false);
+
+  assert.match(calls.at(-1), /skip=60/);
 });
 
 test('loadMore stops paging after a request failure', async () => {

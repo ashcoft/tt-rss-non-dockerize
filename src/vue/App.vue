@@ -955,7 +955,7 @@ const refreshCurrentFeed = async (options: { background?: boolean; onlyAtTop?: b
     background: options.background,
     shouldApply: options.onlyAtTop ? () => listScrollTop() === 0 : undefined,
   });
-  await feedsStore.loadFeeds();
+  await feedsStore.loadFeeds({ background: options.background });
 };
 
 /** Phone pull-to-refresh: force the backend to update the feed, then reload. */
@@ -980,21 +980,36 @@ const startPolling = () => {
   // current feed refresh.
   runDetached(feedsStore.refreshCounters(), 'counter refresh');
 
+  // One tick at a time: a request that stalls must not stack another tick on
+  // top of it every interval.
+  let ticking = false;
+
   pollTimer = setInterval(() => {
+    if (ticking) return;
+    ticking = true;
     runDetached((async () => {
-      await feedsStore.refreshCounters();
+      try {
+        await feedsStore.refreshCounters();
 
-      // currentFeedId is null when nothing is selected; 0 is the Archived feed.
-      if (feedsStore.currentFeedId === null) return;
+        // currentFeedId is null when nothing is selected; 0 is the Archived feed.
+        if (feedsStore.currentFeedId === null) return;
 
-      // A tick that finds page one moved replaces every row with a fresh copy,
-      // and the reader sees that as the feed refreshing itself: the open
-      // article loses its place, its media reloads and the scroll position
-      // jumps. Leave a scrolled list alone - the counters above still move -
-      // and refresh the rows only while the list is at its top.
-      if (listScrollTop() > 0) return;
+        // A tick that finds page one moved replaces every row with a fresh copy,
+        // and the reader sees that as the feed refreshing itself: the open
+        // article loses its place, its media reloads and the scroll position
+        // jumps. Leave a scrolled list alone - the counters above still move -
+        // and refresh the rows only while the list is at its top.
+        if (listScrollTop() > 0) {
+          // Keep the rows and the scroll position, but let the sidebar pick up
+          // subscriptions, renames and moves made elsewhere.
+          await feedsStore.loadFeeds({ background: true });
+          return;
+        }
 
-      await refreshCurrentFeed({ background: true, onlyAtTop: true });
+        await refreshCurrentFeed({ background: true, onlyAtTop: true });
+      } finally {
+        ticking = false;
+      }
     })(), 'polling refresh');
   }, POLL_INTERVAL_MS);
 };
@@ -2381,7 +2396,12 @@ onMounted(async () => {
       getActive: () => headlinesStore.cursorId,
       getSelectedIds: () => [...headlinesStore.selectedHeadlineIds],
       toggleUnread: (id, read) => {
-        void (read ? headlinesStore.markAsRead([id]) : headlinesStore.markAsUnread([id]));
+        // A plugin call cannot await: report a failure instead of leaving the
+        // rejection unhandled.
+        runDetached(
+          read ? headlinesStore.markAsRead([id]) : headlinesStore.markAsUnread([id]),
+          'plugin unread toggle'
+        );
       },
       selectFeed: (feedId, isCat) => {
         void handleFeedSelect(feedId, isCat);

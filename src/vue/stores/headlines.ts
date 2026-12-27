@@ -266,6 +266,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const searchLanguage = ref('english');
   const hasMore = ref(false);
   const skip = ref(0);
+  /**
+   * Offset to use instead of the one derived from the held rows. Set when a full
+   * page brought only rows already in the list: the same offset would fetch them
+   * again, so the next page starts after them.
+   */
+  let skipPast: number | null = null;
+  /** Bumped when a read settles, which invalidates any offset a page saved. */
+  let skipEpoch = 0;
+  let skipPastEpoch = 0;
   const pageSize = PAGE_SIZE;
   /** Id of the headline under the keyboard cursor, if any. */
   const cursorId = ref<number | null>(null);
@@ -281,6 +290,52 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * overwrite these rows when it lands.
    */
   const pendingReadState = new Map<number, boolean>();
+  /**
+   * Owner of each entry: the write that set it. Two reads can be in flight for
+   * the same row, and the older request must not clear the newer one's overlay
+   * when it settles, so a clear only happens while the owner is the same.
+   */
+  const pendingReadOwner = new Map<number, object>();
+  /** Show `read` for this row until the request that wrote it settles. */
+  function markPendingRead(id: number, read: boolean): object {
+    const owner = {};
+
+    pendingReadState.set(id, read);
+    pendingReadOwner.set(id, owner);
+
+    return owner;
+  }
+
+  /** Drop an overlay, but only while it is still the one this write made. */
+  function clearPendingRead(id: number, owner: object): boolean {
+    if (!Object.is(pendingReadOwner.get(id), owner)) return false;
+
+    pendingReadState.delete(id);
+    pendingReadOwner.delete(id);
+
+    return true;
+  }
+
+  /**
+   * Put back the rows this request flipped, and only the ones no other write has
+   * taken over. Two overlapping writes can ask for opposite flags, so a local
+   * inverse cannot know which one the server kept; the reload below answers it
+   * instead.
+   */
+  function revertRows(ids: number[], read: boolean) {
+    for (const id of ids) {
+      if (pendingReadState.has(id)) continue;
+
+      const visible = headlines.value.find(h => h.id === id);
+      if (visible?.is_read === read) visible.is_read = !read;
+
+      // The pane keeps its own copy of the row when a refresh drops it from the
+      // list, so it needs the same repair.
+      if (selectedArticle.value?.id === id && selectedArticle.value.is_read === read) {
+        selectedArticle.value.is_read = !read;
+      }
+    }
+  }
 
   // Getters
   const unreadCount = computed(() => {
@@ -434,6 +489,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         : (incoming[0]?.id ?? null);
       selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
       skip.value = headlines.value.length;
+      skipPast = null;
       // Re-run the render hooks only when a body actually changed: they pause
       // videos and rebuild cards, which should not touch untouched rows.
       if (applied.bodiesChanged) contentRevision.value += 1;
@@ -441,6 +497,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       headlines.value = incoming;
       fullTextOriginal.clear();
       skip.value = 0;
+      skipPast = null;
       cursorId.value = incoming[0]?.id ?? null;
       selectedHeadlineIds.value = new Set();
     }
@@ -459,7 +516,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (pendingReadState.size === 0) return;
     for (const row of headlines.value) {
       const pending = pendingReadState.get(row.id);
-      if (pending !== undefined) row.is_read = pending;
+      if (pending === undefined || row.is_read === pending) continue;
+
+      row.is_read = pending;
     }
   }
 
@@ -565,6 +624,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (loadingMore.value || !hasMore.value) return;
 
     const sequence = loadSequence;
+    // A read that settles while this page is in flight moves the server's
+    // result set, so any offset this page computes is stale by the time it
+    // lands. Remember the epoch it started under.
+    const epoch = skipEpoch;
     // The offset below is computed against this exact array. If a refresh
     // replaces the list while the page is in flight, appending rows fetched for
     // the old list would skip the rows the new list introduced.
@@ -573,11 +636,19 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     // Unread-only views drop rows from the result set as they are marked read
     // (including read-on-scroll), so the next offset must be the number of
-    // loaded rows that still match the view, not a fixed page counter.
+    // loaded rows that still match the view, not a fixed page counter. A row
+    // with a read in flight is left out: the server may have committed it
+    // already, and counting it would move the page past articles nobody has
+    // seen. The other order costs one row that comes back in the page and is
+    // dropped as a duplicate below.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
-    const offset = unreadOnly
+    // A read that settled since this offset was saved moved the server's
+    // result set, so the offset would skip rows the read uncovered.
+    const stepPast = skipPastEpoch === skipEpoch ? skipPast : null;
+    skipPast = null;
+    const offset = stepPast ?? (unreadOnly
       ? headlines.value.filter(headline => !headline.is_read).length
-      : headlines.value.length;
+      : headlines.value.length);
     skip.value = offset;
 
     try {
@@ -609,21 +680,32 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // Legacy stops appending and shows the reload link when the first
         // article changed; continuing here mixes the old and new result sets.
         if (response.content.firstIdChanged) {
+          skipPast = null;
           hasMore.value = false;
           return;
         }
 
         headlines.value.push(...unique);
-        // Stop when the page made no progress, otherwise duplicate-only pages
-        // would keep the infinite-scroll loop requesting the same rows.
-        hasMore.value = unique.length > 0 && newHeadlines.length >= pageSize;
+        // A full page that brought nothing new would come back from the same
+        // offset forever, so step past it once instead of stopping: the previous
+        // client grew its offset the same way, and the rows behind it have not
+        // been seen yet. Keeping the override would then skip the rows the reads
+        // uncover, so it is dropped as soon as a read settles.
+        skipPast = unique.length > 0 || newHeadlines.length < pageSize
+          ? null
+          : offset + newHeadlines.length;
+        skipPastEpoch = epoch;
+        // Only a short page means the end of the list.
+        hasMore.value = newHeadlines.length >= pageSize;
       } else {
         console.warn('Load more returned non-success status:', response.status);
+        skipPast = null;
         hasMore.value = false;
       }
     } catch (err) {
       // Stop auto-paging after a failure; the post-load re-check would
       // otherwise immediately retry the same request in a loop.
+      skipPast = null;
       hasMore.value = false;
       console.error('Failed to load more headlines:', err);
     } finally {
@@ -651,25 +733,24 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       selectedArticle.value = article;
 
       if (!headline.is_read) {
-        const feedsStore = useFeedsStore();
-        // Optimistically update local state first
-        headline.is_read = true;
+        // The copy in the reader pane shows the article as read at once. The row
+        // itself is left to markAsRead, which flags it, holds the overlay that
+        // keeps an older page from showing it unread, and owns the counter
+        // deltas, so a failure undoes exactly what it wrote.
         article.is_read = true;
-        feedsStore.updateFeedUnread(headline.feed_id, -1);
 
         try {
           await markAsRead([articleId]);
         } catch {
-          // Revert the optimistic update if the API rejects. Compare against
-          // the captured reference: the user may have opened another article
-          // while this request was in flight.
-          headline.is_read = false;
-
+          // Nothing to report here: markAsRead put the row back, and the counters
+          // with it, or it lost the row to a newer write that keeps its state.
+        } finally {
+          // The list may hold a copy of the article now: the reader shows what
+          // the row shows, not what the captured object did.
+          const visible = headlines.value.find(h => h.id === articleId);
           if (selectedArticle.value === article) {
-            article.is_read = false;
+            article.is_read = visible ? visible.is_read : headline.is_read;
           }
-
-          feedsStore.updateFeedUnread(headline.feed_id, 1);
         }
       }
     } catch (err) {
@@ -696,6 +777,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * standing for as long as the slowest batch takes.
    */
   function flagRows(articleIds: number[], read: boolean) {
+    // Which rows the server considers unread may have changed with this write,
+    // so an offset derived from an older page no longer holds.
+    skipPast = null;
+
     const step = read ? -1 : 1;
     const changed: Headline[] = [];
     const feedDeltas = new Map<number, number>();
@@ -726,18 +811,63 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
-  /** Put back the rows a failed request set; a newer mutation keeps its own. */
-  function revertReadRows(changed: Headline[], read: boolean) {
-    for (const row of changed) {
-      const visible = headlines.value.find(h => h.id === row.id) ?? row;
-      if (visible.is_read === read) visible.is_read = !read;
-    }
+  /**
+   * Put back the rows a failed request flagged, but only the ones it still
+   * owns: a newer request for the same row has taken over both the overlay and
+   * the state, and this one must not undo it.
+   */
+  /** Drop the overlays this request wrote, leaving a newer write in place. */
+  function forgetPendingReads(owned: Map<number, { owner: object }>) {
+    for (const [id, entry] of owned) clearPendingRead(id, entry.owner);
   }
 
-  function forgetPendingReads(changed: Headline[], read: boolean) {
-    for (const row of changed) {
-      if (pendingReadState.get(row.id) === read) pendingReadState.delete(row.id);
+  /**
+   * Undo a read the server refused. A request that was alone in flight knows
+   * exactly what it moved and puts it back; one that overlapped another write
+   * cannot, because either write may have reached the server first. Both cases
+   * end with a read from the server, which is the only party that knows.
+   */
+  async function settleFailedRead(state: {
+    owned: Map<number, { owner: object }>;
+    read: boolean;
+    flipped: Set<Headline>;
+    countersBefore: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
+    feedIds: Iterable<number>;
+    specialIds: number[];
+  }) {
+    const feedsStore = useFeedsStore();
+
+    // The overlays belong to the change that just failed: drop them first so the
+    // read below can show the server's flag.
+    forgetPendingReads(state.owned);
+    // The window has to close first: a counters request started inside it is
+    // dropped as stale, and its failure would look like a dead network. The
+    // answer also says whether another mutation could have moved these numbers.
+    const overlapping = feedsStore.endCounterMutation();
+
+    if (!overlapping) {
+      revertRows([...state.flipped].map(row => row.id), state.read);
     }
+
+    const refreshed = await feedsStore.refreshCounters();
+    if (!refreshed && !overlapping) {
+      feedsStore.restoreCounters(state.countersBefore, state.feedIds, state.specialIds);
+    }
+
+    // Rows are the one thing a local inverse cannot always settle: a page can
+    // bring a row after the request flipped its copy, and another write may have
+    // taken it over. The list itself knows, so it is asked.
+    await reloadCurrentView();
+  }
+
+  /** Re-read the list the reader is looking at, keeping their scroll position. */
+  async function reloadCurrentView() {
+    const feedsStore = useFeedsStore();
+    if (feedsStore.currentFeedId === null) return;
+
+    await loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, {
+      background: true,
+    }).catch(() => {});
   }
 
   /**
@@ -756,31 +886,55 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       : 0;
 
     feedsStore.beginCounterMutation();
-    for (const row of changed) pendingReadState.set(row.id, read);
+    let settled = false;
+    // What the badges said before the optimistic deltas: a clamped decrement has
+    // no inverse, so a failed recovery puts these numbers back verbatim.
+    const countersBefore = feedsStore.captureCounters();
+    const specialIds = typeof virtualFeedId === 'number' && virtualRows > 0 ? [virtualFeedId] : [];
+    // Every row this request names gets an owner, including the ones already in
+    // the requested state: a second request for the same row takes a new owner,
+    // and the older one must not clear that overlay or undo the row when it
+    // fails. Only rows this request wrote are undone, and only while owned here.
+    const flipped = new Set(changed);
+    const owned = new Map<number, { owner: object }>();
+    for (const id of articleIds) owned.set(id, { owner: markPendingRead(id, read) });
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
     });
     if (typeof virtualFeedId === 'number' && virtualRows > 0) {
       feedsStore.updateSpecialUnread(virtualFeedId, step * virtualRows);
     }
-
     try {
       const failure = await requestReadState(articleIds, read);
 
       if (failure) {
-        revertReadRows(changed, read);
-        // The optimistic deltas may have been clamped at zero or superseded by
-        // a newer mutation, so the server's own numbers are the only safe
-        // answer.
-        await feedsStore.refreshCounters();
+        await settleFailedRead({
+          owned,
+          read,
+          flipped,
+          countersBefore,
+          feedIds: feedDeltas.keys(),
+          specialIds,
+        });
+        // The failure path closed the mutation window itself.
+        settled = true;
+
         throw new Error(failure);
       }
+
+      forgetPendingReads(owned);
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
-      forgetPendingReads(changed, read);
-      feedsStore.endCounterMutation();
+      // The server now holds the rows this request named, so a paging offset
+      // derived from the page it fetched before is no longer the right one.
+      skipPast = null;
+      skipEpoch += 1;
+
+      if (!settled) {
+        feedsStore.endCounterMutation();
+      }
     }
 
     void feedsStore.refreshCounters();
@@ -1131,6 +1285,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     searchQuery.value = '';
     hasMore.value = false;
     skip.value = 0;
+    skipPast = null;
     cursorId.value = null;
     selectedHeadlineIds.value = new Set();
     fullTextOriginal.clear();

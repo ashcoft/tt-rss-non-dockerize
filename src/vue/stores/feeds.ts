@@ -182,13 +182,50 @@ export const useFeedsStore = defineStore('feeds', () => {
   });
 
   // Actions
-  /** Counters as they stand now, keyed the way a tree snapshot is. */
+  /** Counters as they stand now, for a caller that may have to put them back. */
   function captureCounters() {
     return {
+      session,
       feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
       categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
-      special: specialCounters.value,
+      special: specialCountersNow(),
+      global: globalUnread.value,
     };
+  }
+
+  /**
+   * Put back the counters one request moved, and only those: the feeds it named,
+   * the categories above them, the virtual feeds it touched and the global
+   * total. Everything else keeps the number it has, so a request that failed
+   * cannot take back a change another request made.
+   *
+   * A snapshot from a session that has since been reset is ignored. A delta is
+   * the wrong way to undo a counter: a decrement at zero is clamped, so adding
+   * it back would invent an article.
+   */
+  function restoreCounters(
+    snapshot: ReturnType<typeof captureCounters>,
+    feedIds: Iterable<number>,
+    specialIds: number[] = []
+  ): boolean {
+    if (snapshot.session !== session) return false;
+
+    for (const feedId of feedIds) {
+      forEachInChain(feedId, (target, kind) => {
+        const unread = kind === 'feed' ? snapshot.feeds.get(target.id) : snapshot.categories.get(target.id);
+        if (typeof unread === 'number') target.unread = unread;
+      });
+    }
+
+    for (const specialId of specialIds) {
+      const unread = snapshot.special.get(specialId);
+      if (typeof unread === 'number') setSpecialCounter(specialId, unread);
+    }
+
+    globalUnread.value = snapshot.global;
+    countersChanged();
+
+    return true;
   }
 
   /**
@@ -227,12 +264,60 @@ export const useFeedsStore = defineStore('feeds', () => {
       const unread = local.categories.get(category.id);
       if (typeof unread === 'number') category.unread = unread;
     }
-    specialCounters.value = local.special;
+    specialCounters.value = Object.fromEntries(local.special);
   }
 
-  async function loadFeeds() {
-    loading.value = true;
-    error.value = null;
+  /**
+   * Apply an answer to the tree request: the tree itself, or the message a
+   * foreground load shows. A poll that restores the sidebar also retires the
+   * banner an earlier failed load left behind.
+   */
+  function applyTreeAnswer(
+    response: Awaited<ReturnType<typeof api.getFeedTree>>,
+    options: { background: boolean; generation: number; pending: number }
+  ) {
+    if (response.status === 0) {
+      applyFeedTree(response.content, countersStale(options.generation, options.pending));
+      if (treeError !== null && error.value === treeError) error.value = null;
+      treeError = null;
+
+      return;
+    }
+
+    if (options.background) {
+      // The poll runs while someone is reading: a failed sidebar refresh must
+      // not push an error banner into the headline list.
+      console.warn('Background feed tree refresh failed:', response.error ?? response.status);
+
+      return;
+    }
+
+    error.value = treeError = response.error ?? 'Failed to load feeds';
+  }
+
+  function reportTreeFailure(err: unknown, background: boolean) {
+    if (!background) {
+      error.value = treeError = err instanceof Error ? err.message : 'Unknown error';
+    }
+    console.error('Failed to load feeds:', err);
+  }
+
+  async function loadFeeds(options: { background?: boolean } = {}) {
+    // A poll must not invalidate a load someone is waiting for: the reload after
+    // a subscription would be dropped by a poll that started later, and a failed
+    // poll would leave the new feed out of the sidebar.
+    if (options.background && foregroundLoads.size > 0) return;
+
+    // A slower answer must not put an older tree back on top of a newer one, and
+    // reset() bumps this so an answer that outlives a logout is dropped.
+    const sequence = (treeSequence += 1);
+    const token = (loadToken += 1);
+    if (!options.background) {
+      foregroundLoads.add(token);
+      loading.value = true;
+      error.value = null;
+      treeError = null;
+    }
     // A tree answer is only as new as the moment its request started.
     const generation = countersGeneration;
     const pending = pendingMutations;
@@ -240,16 +325,22 @@ export const useFeedsStore = defineStore('feeds', () => {
     try {
       const response = await api.getFeedTree();
 
-      if (response.status === 0) {
-        applyFeedTree(response.content, countersStale(generation, pending));
-      } else {
-        error.value = response.error ?? 'Failed to load feeds';
-      }
+      if (sequence !== treeSequence) return;
+
+      applyTreeAnswer(response, {
+        background: options.background === true,
+        generation,
+        pending,
+      });
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Unknown error';
-      console.error('Failed to load feeds:', err);
+      reportTreeFailure(err, options.background === true);
     } finally {
-      loading.value = false;
+      if (!options.background) {
+        // The spinner belongs to the loads, not to the newest sequence: a poll
+        // that bumps the sequence would otherwise leave it on forever.
+        foregroundLoads.delete(token);
+        if (foregroundLoads.size === 0) loading.value = false;
+      }
     }
   }
 
@@ -304,9 +395,22 @@ export const useFeedsStore = defineStore('feeds', () => {
    * catches up with the server.
    */
   let countersGeneration = 0;
+  /** Bumped by every tree request and by reset(), so a stale answer is dropped. */
+  let treeSequence = 0;
+  /**
+   * Loads whose caller is waiting for the answer; the spinner belongs to them.
+   * Keyed per load, so a load reset() dropped cannot clear the spinner of the
+   * one that replaced it.
+   */
+  const foregroundLoads = new Set<number>();
+  let loadToken = 0;
+  /** The message the last failed foreground load put in `error`, if any. */
+  let treeError: string | null = null;
   let pendingMutations = 0;
-  let countersRequest: Promise<void> | null = null;
+  let countersRequest: Promise<boolean> | null = null;
   let countersRerun = false;
+  /** Bumped by reset(), so a rollback from the session that ended is ignored. */
+  let session = 0;
 
   const countersChanged = () => {
     countersGeneration += 1;
@@ -324,7 +428,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     pendingMutations += 1;
   }
 
-  function endCounterMutation() {
+  /** Close one mutation and say whether any other is still in flight. */
+  function endCounterMutation(): boolean {
     pendingMutations = Math.max(0, pendingMutations - 1);
     countersChanged();
     // A snapshot dropped while the mutation was in flight waits for the last
@@ -333,6 +438,50 @@ export const useFeedsStore = defineStore('feeds', () => {
       countersRerun = false;
       void refreshCounters();
     }
+
+    return pendingMutations > 0;
+  }
+
+  /**
+   * Visit the feed and every category above it. Category counters include their
+   * subcategories, so a feed change reaches the whole chain.
+   */
+  function forEachInChain(
+    feedId: number,
+    visit: (target: Feed | Category, kind: 'feed' | 'category') => void
+  ) {
+    const feed = feeds.value.find(f => f.id === feedId);
+    if (!feed) return;
+
+    visit(feed, 'feed');
+
+    let categoryId: number | null = feed.cat_id;
+    const seen = new Set<number>();
+
+    while (categoryId !== null && !seen.has(categoryId)) {
+      seen.add(categoryId);
+      const category = categories.value.find(c => c.id === categoryId);
+      if (!category) break;
+
+      visit(category, 'category');
+      categoryId = category.parent_id;
+    }
+  }
+
+  /** The virtual-feed counters by id, so a lookup never indexes a variable key. */
+  function specialCountersNow() {
+    return new Map(
+      Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
+    );
+  }
+
+  /** Set one virtual-feed counter without indexing an object with a variable. */
+  function setSpecialCounter(feedId: number, unread: number) {
+    specialCounters.value = Object.fromEntries([
+      ...Object.entries(specialCounters.value).filter(([key]) => Number(key) !== feedId),
+      [String(feedId), unread],
+    ]);
+    countersChanged();
   }
 
   function updateFeedUnread(feedId: number, delta: number) {
@@ -351,31 +500,27 @@ export const useFeedsStore = defineStore('feeds', () => {
     const actualDelta = feed.unread - previous;
     if (actualDelta === 0) return;
 
-    // Category counters include their subcategories, so propagate the change
-    // up the whole ancestor chain.
-    let categoryId: number | null = feed.cat_id;
-    const seen = new Set<number>();
+    forEachInChain(feedId, (target, kind) => {
+      if (kind === 'feed') return;
 
-    while (categoryId !== null && !seen.has(categoryId)) {
-      seen.add(categoryId);
-      const category = categories.value.find(c => c.id === categoryId);
-      if (!category) break;
-
-      category.unread = Math.max(0, category.unread + actualDelta);
-      categoryId = category.parent_id;
-    }
+      target.unread = Math.max(0, target.unread + actualDelta);
+    });
   }
 
   /**
    * Re-read every counter, e.g. after an article action changed unread state.
    * Concurrent calls share one request; a snapshot that a local change made
-   * obsolete is dropped and the request is repeated once.
+   * obsolete is dropped and the request is repeated once. Resolves false when
+   * the server's numbers never landed, so a caller that rolled something back
+   * knows the badges still need its own correction.
    */
-  async function refreshCounters(): Promise<void> {
+  async function refreshCounters(): Promise<boolean> {
     if (countersRequest) {
       countersRerun = true;
       return countersRequest;
     }
+
+    let applied = false;
 
     countersRequest = (async () => {
       const generation = countersGeneration;
@@ -384,11 +529,11 @@ export const useFeedsStore = defineStore('feeds', () => {
       try {
         const response = await api.getCounters();
 
-        if (response.status !== 0) return;
+        if (response.status !== 0) return false;
 
         if (countersStale(generation, pending)) {
           countersRerun = true;
-          return;
+          return false;
         }
 
         // The Dojo client fed plugin JS a flat list of counters before and after
@@ -413,7 +558,14 @@ export const useFeedsStore = defineStore('feeds', () => {
             counter: category.unread ?? 0,
           })),
         ];
-        runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+        // The Dojo bridge and the plugin hooks only paint what is already
+        // decided here; a page without them must not turn a landed snapshot
+        // into a failed one.
+        try {
+          runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+        } catch (err) {
+          console.warn('Counter hook failed:', err);
+        }
 
         specialCounters.value = response.content.special;
         specialAuxCounters.value = response.content.specialAux;
@@ -435,14 +587,23 @@ export const useFeedsStore = defineStore('feeds', () => {
           daemonStampOk.value = runtime.daemonStampOk;
         }
 
-        syncLegacyCounters(
-          Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-          globalUnread.value,
-          specialCounters.value
-        );
-        runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+        try {
+          syncLegacyCounters(
+            Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
+            globalUnread.value,
+            specialCounters.value
+          );
+          runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+        } catch (err) {
+          console.warn('Legacy counters bridge failed:', err);
+        }
+        applied = true;
+
+        return true;
       } catch (err) {
         console.error('Failed to refresh counters:', err);
+
+        return false;
       }
     })();
 
@@ -454,8 +615,13 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     if (countersRerun && pendingMutations === 0) {
       countersRerun = false;
-      await refreshCounters();
+
+      // The repeat exists for a mutation that landed mid-request; its failure
+      // does not take back numbers this request already applied.
+      return (await refreshCounters()) || applied;
     }
+
+    return applied;
   }
 
   /**
@@ -464,16 +630,12 @@ export const useFeedsStore = defineStore('feeds', () => {
    * would sit still while catch-up marks rows read in that view.
    */
   function updateSpecialUnread(feedId: number, delta: number) {
-    const entries = Object.entries(specialCounters.value);
-    const current = entries.find(([key]) => Number(key) === feedId)?.[1] ?? 0;
+    const current = Object.entries(specialCounters.value)
+      .find(([key]) => Number(key) === feedId)?.[1] ?? 0;
     const next = Math.max(0, current + delta);
     if (next === current) return;
 
-    specialCounters.value = Object.fromEntries([
-      ...entries.filter(([key]) => Number(key) !== feedId),
-      [String(feedId), next],
-    ]);
-    countersChanged();
+    setSpecialCounter(feedId, next);
   }
 
   function updateCategoryUnread(catId: number, delta: number) {
@@ -485,6 +647,12 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   function reset() {
+    // Any answer still in flight belongs to the session that just ended.
+    session += 1;
+    treeSequence += 1;
+    foregroundLoads.clear();
+    loading.value = false;
+    treeError = null;
     feeds.value = [];
     categories.value = [];
     currentFeedId.value = null;
@@ -1119,6 +1287,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateFeedUnread,
     updateCategoryUnread,
     updateSpecialUnread,
+    captureCounters,
+    restoreCounters,
     refreshCounters,
     beginCounterMutation,
     endCounterMutation,
