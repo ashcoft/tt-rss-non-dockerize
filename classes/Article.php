@@ -7,6 +7,16 @@ class Article extends Handler_Protected {
 	/** how many article pages to probe for an image in one request */
 	private const MAX_REMOTE_IMAGE_FETCHES = 10;
 
+	/** Versioned so a miss cached by an older extraction stops blocking a page
+	 *  that does have an image. */
+	private const REMOTE_IMAGE_CACHE_PREFIX = "og_image:v2:";
+
+	private const NO_REMOTE_IMAGE = "none";
+
+	/** How long a page without a preview image is remembered before it is probed
+	 *  again: pages gain images, and a permanent miss is a permanent blind spot. */
+	private const NEGATIVE_CACHE_TTL = 604800;
+
 	private static int $remoteImageFetches = 0;
 
 	const CATCHUP_MODE_MARK_AS_READ = 0;
@@ -729,8 +739,27 @@ class Article extends Handler_Protected {
 		}
 
 		$cache = DiskCache::instance("images");
+		$cacheKey = self::remoteImageCacheKey($url);
 
-		return $cache->exists(hash("sha256", "og_image:" . $url));
+		if ($cache->exists($cacheKey) === false) {
+			return false;
+		}
+
+		return !self::isStaleMiss($cache, $cacheKey);
+	}
+
+	private static function remoteImageCacheKey(string $url): string {
+		return self::REMOTE_IMAGE_CACHE_PREFIX . hash("sha256", $url);
+	}
+
+	private static function isStaleMiss(DiskCache $cache, string $cacheKey): bool {
+		if ((string)$cache->get($cacheKey) !== self::NO_REMOTE_IMAGE) {
+			return false;
+		}
+
+		$stamp = $cache->get_mtime($cacheKey);
+
+		return $stamp === false || time() - $stamp > self::NEGATIVE_CACHE_TTL;
 	}
 
 	/**
@@ -753,16 +782,17 @@ class Article extends Handler_Protected {
 
 		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, false) === false) {
 			$cache = DiskCache::instance("images");
-			$cacheKey = hash("sha256", "og_image:" . $url);
+			$cacheKey = self::remoteImageCacheKey($url);
 
-			if ($cache->exists($cacheKey) === true) {
-				$image = (string)$cache->get($cacheKey);
+			if ($cache->exists($cacheKey) === true && self::isStaleMiss($cache, $cacheKey) === false) {
+				$cached = (string)$cache->get($cacheKey);
+				$image = $cached === self::NO_REMOTE_IMAGE ? "" : $cached;
 			} elseif ($allowDownload === true
 					&& self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES
 					&& $cache->is_writable() === true) {
 				self::$remoteImageFetches++;
 				$image = self::downloadRemoteImage($url);
-				$cache->put($cacheKey, $image);
+				$cache->put($cacheKey, $image !== "" ? $image : self::NO_REMOTE_IMAGE);
 			}
 		}
 
