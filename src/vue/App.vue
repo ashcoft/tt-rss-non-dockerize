@@ -992,7 +992,12 @@ const startPolling = () => {
       // article loses its place, its media reloads and the scroll position
       // jumps. Leave a scrolled list alone - the counters above still move -
       // and refresh the rows only while the list is at its top.
-      if (listScrollTop() > 0) return;
+      if (listScrollTop() > 0) {
+        // Keep the rows and the scroll position, but let the sidebar pick up
+        // subscriptions, renames and moves made elsewhere.
+        await feedsStore.loadFeeds();
+        return;
+      }
 
       await refreshCurrentFeed({ background: true, onlyAtTop: true });
     })(), 'polling refresh');
@@ -2381,7 +2386,12 @@ onMounted(async () => {
       getActive: () => headlinesStore.cursorId,
       getSelectedIds: () => [...headlinesStore.selectedHeadlineIds],
       toggleUnread: (id, read) => {
-        void (read ? headlinesStore.markAsRead([id]) : headlinesStore.markAsUnread([id]));
+        // A plugin call cannot await: report a failure instead of leaving the
+        // rejection unhandled.
+        runDetached(
+          read ? headlinesStore.markAsRead([id]) : headlinesStore.markAsUnread([id]),
+          'plugin unread toggle'
+        );
       },
       selectFeed: (feedId, isCat) => {
         void handleFeedSelect(feedId, isCat);

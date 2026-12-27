@@ -575,8 +575,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // (including read-on-scroll), so the next offset must be the number of
     // loaded rows that still match the view, not a fixed page counter.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
+    // A row whose read is still in flight may not have left the server's result
+    // set yet, so it keeps its slot in the offset.
     const offset = unreadOnly
-      ? headlines.value.filter(headline => !headline.is_read).length
+      ? headlines.value.filter(headline => !headline.is_read || pendingReadState.has(headline.id)).length
       : headlines.value.length;
     skip.value = offset;
 
@@ -652,9 +654,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
       if (!headline.is_read) {
         const feedsStore = useFeedsStore();
-        // Optimistically update local state first
+        // Optimistically update local state first. The row is already read here,
+        // so the mutation below does not own it: the overlay is what keeps a
+        // page that was requested before the change from showing it unread.
         headline.is_read = true;
         article.is_read = true;
+        pendingReadState.set(articleId, true);
         feedsStore.updateFeedUnread(headline.feed_id, -1);
 
         try {
@@ -670,6 +675,8 @@ export const useHeadlinesStore = defineStore('headlines', () => {
           }
 
           feedsStore.updateFeedUnread(headline.feed_id, 1);
+        } finally {
+          if (pendingReadState.get(articleId) === true) pendingReadState.delete(articleId);
         }
       }
     } catch (err) {
@@ -768,6 +775,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const failure = await requestReadState(articleIds, read);
 
       if (failure) {
+        // The overlay belongs to the change that just failed: drop it first so
+        // the refresh below can show the server's flag.
+        forgetPendingReads(changed, read);
         revertReadRows(changed, read);
         // The optimistic deltas may have been clamped at zero or superseded by
         // a newer mutation, so the server's own numbers are the only safe

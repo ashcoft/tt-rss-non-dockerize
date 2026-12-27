@@ -95,3 +95,26 @@ test('paging a view with a stable result set still checks the first article', as
   assert.equal(sent[0].skip, pageSize);
   assert.equal(sent[0].firstId, 100, 'new articles above the page must still be noticed');
 });
+
+test('the next offset keeps the slot of a row whose read is still in flight', async () => {
+  // The server still counts those rows: the catch-up has not reached it yet, so
+  // skipping them would ask for rows the client already has.
+  const store = storeWithPage('adaptive');
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  const pending = store.markAsRead([100, 101, 102, 103, 104]);
+
+  const sent = [];
+  api.getHeadlines = async (_feedId, options) => {
+    sent.push(options);
+    return page([headline(130)]);
+  };
+
+  await store.loadMore(FEED, false);
+  assert.equal(sent[0].skip, pageSize, 'a row that is still on the server keeps its slot');
+
+  release();
+  await pending;
+});
