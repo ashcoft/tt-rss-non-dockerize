@@ -185,6 +185,7 @@ export const useFeedsStore = defineStore('feeds', () => {
   /** Counters as they stand now, for a caller that may have to put them back. */
   function captureCounters() {
     return {
+      session,
       feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
       categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
       special: specialCounters.value,
@@ -192,19 +193,50 @@ export const useFeedsStore = defineStore('feeds', () => {
     };
   }
 
-  /** Put the counters back exactly as they were: a clamped delta has no inverse. */
-  function restoreCounters(snapshot: ReturnType<typeof captureCounters>) {
-    for (const feed of feeds.value) {
-      const unread = snapshot.feeds.get(feed.id);
-      if (typeof unread === 'number') feed.unread = unread;
+  /**
+   * Put back the counters one request moved, and only those: the feeds it named,
+   * the categories above them, the virtual feeds it touched and the global
+   * total. A snapshot from a session that has since been reset is ignored.
+   *
+   * A delta is the wrong way to undo a counter: a decrement at zero is clamped,
+   * so adding it back would invent an article.
+   */
+  function restoreCounters(
+    snapshot: ReturnType<typeof captureCounters>,
+    feedIds: Iterable<number>,
+    specialIds: number[] = []
+  ): boolean {
+    if (snapshot.session !== session) return false;
+
+    for (const feedId of feedIds) {
+      const feed = feeds.value.find(f => f.id === feedId);
+      const unread = snapshot.feeds.get(feedId);
+      if (feed && typeof unread === 'number') feed.unread = unread;
+
+      // Category counters include their subcategories, so the whole chain above
+      // the feed carries the delta this request applied.
+      let categoryId = feed?.cat_id ?? null;
+      const seen = new Set<number>();
+      while (categoryId !== null && !seen.has(categoryId)) {
+        seen.add(categoryId);
+        const category = categories.value.find(c => c.id === categoryId);
+        const categoryUnread = snapshot.categories.get(categoryId);
+        if (category && typeof categoryUnread === 'number') category.unread = categoryUnread;
+        categoryId = category?.parent_id ?? null;
+      }
     }
-    for (const category of categories.value) {
-      const unread = snapshot.categories.get(category.id);
-      if (typeof unread === 'number') category.unread = unread;
+
+    for (const specialId of specialIds) {
+      const unread = snapshot.special[specialId];
+      if (typeof unread === 'number') {
+        specialCounters.value = { ...specialCounters.value, [specialId]: unread };
+      }
     }
-    specialCounters.value = snapshot.special;
+
     globalUnread.value = snapshot.global;
     countersChanged();
+
+    return true;
   }
 
   /**
@@ -388,6 +420,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   let pendingMutations = 0;
   let countersRequest: Promise<boolean> | null = null;
   let countersRerun = false;
+  /** Bumped by reset(), so a rollback from the session that ended is ignored. */
+  let session = 0;
 
   const countersChanged = () => {
     countersGeneration += 1;
@@ -581,6 +615,7 @@ export const useFeedsStore = defineStore('feeds', () => {
 
   function reset() {
     // Any answer still in flight belongs to the session that just ended.
+    session += 1;
     treeSequence += 1;
     foregroundLoads.clear();
     loading.value = false;

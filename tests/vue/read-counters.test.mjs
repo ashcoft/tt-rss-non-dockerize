@@ -292,6 +292,71 @@ test('a failed read leaves the rows that were already read alone', async () => {
   assert.equal(store.headlines.value[1].is_read, false, 'the read that failed is undone');
 });
 
+test('a failed read keeps the decrease of a read that succeeded', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10), headline(11)];
+  let calls = 0;
+  api.catchupArticles = async () => {
+    calls += 1;
+
+    return calls === 1 ? { status: 0, content: true } : { status: 1, content: false };
+  };
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  await store.markAsRead([10]);
+  await store.markAsRead([11]).catch(() => {});
+
+  // The rollback may only take back what the failed request moved: the read that
+  // landed keeps its decrease.
+  assert.equal(feedsStore.feeds.value[0].unread, 4);
+});
+
+test('a failed read after a logout leaves the next session alone', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => {
+    release = () => resolve({ status: 1, content: false });
+  });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  const opening = store.markAsRead([10]);
+  feedsStore.reset();
+  release();
+  await opening.catch(() => {});
+
+  assert.equal(feedsStore.globalUnread.value, 0, 'the previous session does not come back');
+  assert.deepEqual(feedsStore.feeds.value, []);
+  assert.deepEqual(feedsStore.specialCounters.value, {});
+});
+
+test('a row that arrives during a failed read is undone too', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => {
+    release = () => resolve({ status: 1, content: false });
+  });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  // A plugin can mark an article read before the list holds it.
+  const opening = store.markAsRead([10]);
+  api.getHeadlines = async () => pageResponse([headline(10)]);
+  await store.loadHeadlines(7, false, false, { background: true });
+  assert.equal(store.headlines.value[0].is_read, true, 'the overlay flags the row when it arrives');
+
+  release();
+  await opening.catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, false, 'the failed read is undone on the new row');
+});
+
 test('a failed read does not raise a badge that was already empty', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   const feedsStore = feedsWithUnread();

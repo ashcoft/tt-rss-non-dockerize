@@ -784,19 +784,19 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * owns: a newer request for the same row has taken over both the overlay and
    * the state, and this one must not undo it.
    */
-  function revertOwnedRows(owned: Map<number, { owner: object; row: Headline | null }>, read: boolean) {
+  function revertOwnedRows(owned: Map<number, { owner: object; wrote: boolean }>, read: boolean) {
     for (const [id, entry] of owned) {
       if (!clearPendingRead(id, entry.owner)) continue;
 
       // A row this request never wrote stays as it is: an article that was
       // already read did not turn unread because the request failed.
-      if (!entry.row) continue;
+      if (!entry.wrote) continue;
 
       // The overlay was applied to whatever row the list holds for this id, so
       // that row is the one to repair, even when a page replaced the captured
       // one. Reaching here means no newer write has taken the row over.
-      const visible = headlines.value.find(h => h.id === id) ?? entry.row;
-      if (visible.is_read === read) visible.is_read = !read;
+      const visible = headlines.value.find(h => h.id === id);
+      if (visible && visible.is_read === read) visible.is_read = !read;
     }
   }
 
@@ -821,22 +821,26 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       : 0;
 
     feedsStore.beginCounterMutation();
+    let settled = false;
     // What the badges said before the optimistic deltas: a clamped decrement has
     // no inverse, so a failed recovery puts these numbers back verbatim.
     const countersBefore = feedsStore.captureCounters();
+    const specialIds = typeof virtualFeedId === 'number' && virtualRows > 0 ? [virtualFeedId] : [];
     // Every row this request names gets an owner, including the ones already in
     // the requested state: a second request for the same row takes a new owner,
     // and the older one must not clear that overlay or undo the row when it
     // fails. Only rows this request wrote are undone, and only while owned here.
     const flagged = new Set(changed);
-    const owned = new Map<number, { owner: object; row: Headline | null }>();
+    const owned = new Map<number, { owner: object; wrote: boolean }>();
     for (const id of articleIds) {
-      // A row is undone only when this request changed it or a write still in
-      // flight had: an article that was already read stays read, and so does one
-      // a newer read owns.
+      // A row is undone only when this request wrote it: an article that was
+      // already read stays read, and so does one a newer read owns. A row that
+      // arrives while the overlay is pending takes the flag from it, so it is
+      // this request's to undo even though it was not in the list yet.
       const inFlight = pendingReadState.has(id);
       const row = headlines.value.find(h => h.id === id) ?? null;
-      owned.set(id, { owner: markPendingRead(id, read), row: row && (flagged.has(row) || inFlight) ? row : null });
+      const wrote = row === null || flagged.has(row) || inFlight;
+      owned.set(id, { owner: markPendingRead(id, read), wrote });
     }
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
@@ -852,20 +856,31 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // The overlays belong to the change that just failed: drop them first so
         // the refresh below can show the server's flag.
         revertOwnedRows(owned, read);
+        forgetPendingReads(owned);
+        // The window has to close first: a counters request started inside it is
+        // dropped as stale, and its failure would look like a dead network.
+        feedsStore.endCounterMutation();
+        settled = true;
+
         // The optimistic deltas may have been clamped at zero or superseded by
         // a newer mutation, so the server's own numbers are the only safe
-        // answer. When that request fails too, put back the numbers from before
-        // this request: a clamped decrement cannot be undone by adding one.
+        // answer. When that request fails too, put back the counters this
+        // request moved: a clamped decrement cannot be undone by adding one.
         const refreshed = await feedsStore.refreshCounters();
-        if (!refreshed) feedsStore.restoreCounters(countersBefore);
+        if (!refreshed) {
+          feedsStore.restoreCounters(countersBefore, feedDeltas.keys(), specialIds);
+        }
+
         throw new Error(failure);
       }
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
-      forgetPendingReads(owned);
-      feedsStore.endCounterMutation();
+      if (!settled) {
+        forgetPendingReads(owned);
+        feedsStore.endCounterMutation();
+      }
     }
 
     void feedsStore.refreshCounters();
