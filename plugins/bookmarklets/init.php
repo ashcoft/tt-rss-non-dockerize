@@ -27,197 +27,249 @@ class Bookmarklets extends Plugin {
 			UserHelper::login_sequence();
 		}
 
-		if (!empty($_SESSION["uid"])) {
+		if (empty($_SESSION["uid"])) {
+			Handler_Public::_render_login_form($this->host->get_public_method_url($this, "subscribe"));
+			return;
+		}
 
-			$feed_url = clean($_REQUEST["feed_url"] ?? "");
-			$csrf_token = clean($_POST["csrf_token"] ?? "");
+		$feed_url = clean($_REQUEST["feed_url"] ?? "");
+		$csrf_token = clean($_POST["csrf_token"] ?? "");
+		$prefill = $this->_read_prefill(intval($_SESSION["uid"]));
 
-			// The bookmarklet can carry the category, the interval and the auth flag in the
-			// query string, so a category-specific bookmarklet prefills the form. Credentials
-			// are read from the POST body only: a password in a URL lands in browser history,
-			// in the proxy log and in the referer.
-			$cat_id = intval($_POST["cat_id"] ?? $_GET["cat_id"] ?? 0);
-			$update_interval = intval($_POST["update_interval"] ?? $_GET["update_interval"] ?? 0);
-			$need_auth = !empty($_POST["need_auth"]) || !empty($_GET["need_auth"]);
-			$auth_login = (string) ($_POST["login"] ?? "");
-			$auth_pass = (string) ($_POST["pass"] ?? "");
-
-			// ttrss_feeds.cat_id has a foreign key, so an unknown category would make the
-			// insert fail. Fall back to Uncategorized instead.
-			if (in_array($cat_id, $this->_get_category_ids(intval($_SESSION["uid"])), true) === false) {
-				$cat_id = 0;
-			}
-
-			// A prefilled interval the select does not offer would leave its first option
-			// selected in the browser, and that option is "disable updates".
-			if (array_key_exists($update_interval, Feeds::_get_update_intervals()) === false) {
-				$update_interval = 0;
-			}
-
-			// The form below echoes both numbers into attributes, so escape them once
-			// here instead of at each of the four places that print them.
-			$cat_id_html = htmlspecialchars((string)$cat_id);
-			$update_interval_html = htmlspecialchars((string)$update_interval);
-
-			header('Content-Type: text/html; charset=utf-8');
-			?>
-			<!DOCTYPE html>
-			<html>
-			<head>
-				<title><?= __("Subscribe to feed...") ?></title>
-				<?= javascript_tag("js/utility.js") ?>
-				<?= javascript_tag("js/common.js") ?>
-				<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-				<link rel="shortcut icon" type="image/png" href="images/favicon.png">
-				<link rel="icon" type="image/png" sizes="72x72" href="images/favicon-72px.png">
-				<style type="text/css">
-					@media (prefers-color-scheme: dark) {
-						body {
-							background : #303030;
-						}
+		header('Content-Type: text/html; charset=utf-8');
+		?>
+		<!DOCTYPE html>
+		<html>
+		<head>
+			<title><?= __("Subscribe to feed...") ?></title>
+			<?= javascript_tag("js/utility.js") ?>
+			<?= javascript_tag("js/common.js") ?>
+			<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+			<link rel="shortcut icon" type="image/png" href="images/favicon.png">
+			<link rel="icon" type="image/png" sizes="72x72" href="images/favicon-72px.png">
+			<style type="text/css">
+				@media (prefers-color-scheme: dark) {
+					body {
+						background : #303030;
 					}
-
-					body.css_loading * {
-						display : none;
-					}
-				</style>
-				<?= Config::get_override_links() ?>
-			</head>
-			<body class='flat ttrss_utility css_loading'>
-			<div class="container">
-			<h1><?= __("Subscribe to feed...") ?></h1>
-			<div class='content'>
-			<?php
-
-			if (!$feed_url || !validate_csrf($csrf_token)) {
-				?>
-				<form method="post" action='public.php'>
-					<?= \Controls\public_method_tags($this, "subscribe") ?>
-					<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
-
-					<fieldset>
-						<label for="feed_url"><?= __("Feed or site URL:") ?></label>
-						<input id="feed_url" style="width: 300px" required="1" name="feed_url" value="<?= htmlspecialchars($feed_url) ?>">
-					</fieldset>
-
-					<fieldset>
-						<label for="cat_id"><?= __("Category:") ?></label>
-						<?= \Controls\select_feeds_cats("cat_id", (int) $cat_id_html, [], true, null, 0, "cat_id") ?>
-					</fieldset>
-
-					<fieldset>
-						<label for="update_interval"><?= __("Update interval:") ?></label>
-						<?= \Controls\select_hash("update_interval", (int) $update_interval_html, Feeds::_get_update_intervals(), [], "update_interval") ?>
-					</fieldset>
-
-					<fieldset>
-						<label for="need_auth"><?= __("This feed requires authentication") ?></label>
-						<?= \Controls\checkbox_tag("need_auth", $need_auth, "on", [], "need_auth") ?>
-					</fieldset>
-
-					<fieldset>
-						<label for="login"><?= __("Login:") ?></label>
-						<input id="login" name="login" autocomplete="off" value="<?= htmlspecialchars($auth_login) ?>">
-					</fieldset>
-
-					<fieldset>
-						<label for="pass"><?= __("Password:") ?></label>
-						<input id="pass" type="password" name="pass" autocomplete="off" value="" placeholder="<?= $auth_pass !== "" ? __("saved password") : "" ?>">
-					</fieldset>
-
-					<button class="alt-primary" type="submit">
-						<?= __("Subscribe") ?>
-					</button>
-
-					<a href="index.php"><?= __("Return to Tiny Tiny RSS") ?></a>
-				</form>
-				<?php
-			} else {
-
-				$rc = Feeds::_subscribe($feed_url, $cat_id,
-					$need_auth === true ? $auth_login : "",
-					$need_auth === true ? $auth_pass : "",
-					$update_interval);
-				$feed_urls = false;
-
-				switch ($rc['code']) {
-					case 0:
-						print_warning(T_sprintf("Already subscribed to <b>%s</b>.", $feed_url));
-						break;
-					case 1:
-						print_notice(T_sprintf("Subscribed to <b>%s</b>.", $feed_url));
-						break;
-					case 2:
-						print_error(T_sprintf("Could not subscribe to <b>%s</b>.", $feed_url));
-						break;
-					case 3:
-						print_error(T_sprintf("No feeds found in <b>%s</b>.", $feed_url));
-						break;
-					case 4:
-						$feed_urls = $rc["feeds"];
-						break;
-					case 5:
-						print_error(T_sprintf("Could not subscribe to <b>%s</b>.<br>Can't download the Feed URL.", $feed_url));
-						break;
-					case 9:
-						print_error(__("Invalid update interval."));
-						break;
 				}
 
-				if ($feed_urls) {
-					?>
-					<form method='post' action='public.php'>
-						<?= \Controls\public_method_tags($this, "subscribe") ?>
-						<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
-						<?= \Controls\hidden_tag("cat_id", $cat_id_html) ?>
-						<?= \Controls\hidden_tag("update_interval", $update_interval_html) ?>
-						<?php if ($need_auth === true) { ?>
-							<?= \Controls\hidden_tag("need_auth", "on") ?>
-							<p class="feed_auth_note"><?= __("Credentials are not carried over; add them in the subscription options.") ?></p>
-						<?php } ?>
-
-						<fieldset>
-							<label for='feed_url_select' style='display : inline'><?= __("Multiple feed URLs found:") ?></label>
-							<select name='feed_url' id='feed_url_select'>
-							<?php foreach ($feed_urls as $url => $name) { ?>
-								<option value="<?= htmlspecialchars($url) ?>"><?= htmlspecialchars($name) ?></option>
-							<?php } ?>
-							</select>
-						</fieldset>
-
-						<button class='alt-primary' type='submit'><?= __("Subscribe to selected feed") ?></button>
-						<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
-					</form>
-					<?php
+				body.css_loading * {
+					display : none;
 				}
+			</style>
+			<?= Config::get_override_links() ?>
+		</head>
+		<body class='flat ttrss_utility css_loading'>
+		<div class="container">
+		<h1><?= __("Subscribe to feed...") ?></h1>
+		<div class='content'>
+		<?php
 
-				$feed_id = $rc['feed_id'] ?? ($rc['code'] <= 2 ? Feeds::_find_by_url($feed_url, $_SESSION['uid']) : 0);
-
-				if ($feed_id) {
-					?>
-					<form method='GET' action="<?= htmlspecialchars(Config::get_self_url() . "/prefs.php") ?>">
-						<input type='hidden' name='tab' value='feeds'>
-						<input type='hidden' name='method' value='editfeed'>
-						<input type='hidden' name='methodparam' value="<?= $feed_id ?>">
-						<button class='alt-info' type='submit'><?= __("Edit subscription options") ?></button>
-						<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
-					</form>
-					<?php
-				} else if (!$feed_urls) {
-					?>
-					<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
-					<?php
-				}
-			}
-			?>
-			</div>
+		if (!$feed_url || !validate_csrf($csrf_token)) {
+			$this->_render_form($prefill, $feed_url);
+		} else {
+			$this->_submit($prefill, $feed_url);
+		}
+		?>
+		</div>
 		</div>
 		</body>
 		</html>
-			<?php
-		} else {
-			Handler_Public::_render_login_form($this->host->get_public_method_url($this, "subscribe"));
+		<?php
+	}
+
+	/**
+	 * The category, interval and credentials a bookmarklet may prefill.
+	 *
+	 * The category, the interval and the auth flag can ride in the query string, so a
+	 * category-specific bookmarklet prefills the form. Credentials come from the POST body
+	 * only: a password in a URL lands in browser history, in the proxy log and in the referer.
+	 *
+	 * @return array{cat_id: int, update_interval: int, need_auth: bool, login: string, pass: string}
+	 */
+	private function _read_prefill(int $uid): array {
+
+		$cat_id = intval($_POST["cat_id"] ?? $_GET["cat_id"] ?? 0);
+
+		// ttrss_feeds.cat_id has a foreign key, so an unknown category would make the
+		// insert fail. Fall back to Uncategorized instead.
+		if (in_array($cat_id, $this->_get_category_ids($uid), true) === false) {
+			$cat_id = 0;
 		}
+
+		$update_interval = intval($_POST["update_interval"] ?? $_GET["update_interval"] ?? 0);
+
+		// A prefilled interval the select does not offer would leave its first option
+		// selected in the browser, and that option is "disable updates".
+		if (array_key_exists($update_interval, Feeds::_get_update_intervals()) === false) {
+			$update_interval = 0;
+		}
+
+		return [
+			"cat_id" => $cat_id,
+			"update_interval" => $update_interval,
+			"need_auth" => !empty($_POST["need_auth"]) || !empty($_GET["need_auth"]),
+			"login" => (string) ($_POST["login"] ?? ""),
+			"pass" => (string) ($_POST["pass"] ?? ""),
+		];
+	}
+
+	/**
+	 * The form that prefills a new subscription.
+	 *
+	 * @param array{cat_id: int, update_interval: int, need_auth: bool, login: string, pass: string} $prefill
+	 */
+	private function _render_form(array $prefill, string $feed_url): void {
+
+		// The form echoes both numbers into attributes, so escape them once here.
+		$cat_id_html = htmlspecialchars((string)$prefill["cat_id"]);
+		$update_interval_html = htmlspecialchars((string)$prefill["update_interval"]);
+		?>
+		<form method="post" action='public.php'>
+			<?= \Controls\public_method_tags($this, "subscribe") ?>
+			<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
+
+			<fieldset>
+				<label for="feed_url"><?= __("Feed or site URL:") ?></label>
+				<input id="feed_url" style="width: 300px" required="1" name="feed_url" value="<?= htmlspecialchars($feed_url) ?>">
+			</fieldset>
+
+			<fieldset>
+				<label for="cat_id"><?= __("Category:") ?></label>
+				<?= \Controls\select_feeds_cats("cat_id", (int) $cat_id_html, [], true, null, 0, "cat_id") ?>
+			</fieldset>
+
+			<fieldset>
+				<label for="update_interval"><?= __("Update interval:") ?></label>
+				<?= \Controls\select_hash("update_interval", (int) $update_interval_html, Feeds::_get_update_intervals(), [], "update_interval") ?>
+			</fieldset>
+
+			<fieldset>
+				<label for="need_auth"><?= __("This feed requires authentication") ?></label>
+				<?= \Controls\checkbox_tag("need_auth", $prefill["need_auth"], "on", [], "need_auth") ?>
+			</fieldset>
+
+			<fieldset>
+				<label for="login"><?= __("Login:") ?></label>
+				<input id="login" name="login" autocomplete="off" value="<?= htmlspecialchars($prefill["login"]) ?>">
+			</fieldset>
+
+			<fieldset>
+				<label for="pass"><?= __("Password:") ?></label>
+				<input id="pass" type="password" name="pass" autocomplete="off" value="" placeholder="<?= $prefill["pass"] !== "" ? __("saved password") : "" ?>">
+			</fieldset>
+
+			<button class="alt-primary" type="submit">
+				<?= __("Subscribe") ?>
+			</button>
+
+			<a href="index.php"><?= __("Return to Tiny Tiny RSS") ?></a>
+		</form>
+		<?php
+	}
+
+	/**
+	 * @param array{cat_id: int, update_interval: int, need_auth: bool, login: string, pass: string} $prefill
+	 */
+	private function _submit(array $prefill, string $feed_url): void {
+
+		$rc = Feeds::_subscribe($feed_url, $prefill["cat_id"],
+			$prefill["need_auth"] === true ? $prefill["login"] : "",
+			$prefill["need_auth"] === true ? $prefill["pass"] : "",
+			$prefill["update_interval"]);
+
+		$feed_urls = $this->_print_result($rc, $feed_url);
+
+		if ($feed_urls) {
+			$this->_render_multi_feed_form($feed_urls, $prefill);
+		}
+
+		$feed_id = intval($rc['feed_id']
+			?? ($rc['code'] <= 2 ? Feeds::_find_by_url($feed_url, intval($_SESSION['uid'])) : 0));
+
+		if ($feed_id) {
+			?>
+			<form method='GET' action="<?= htmlspecialchars(Config::get_self_url() . "/prefs.php") ?>">
+				<input type='hidden' name='tab' value='feeds'>
+				<input type='hidden' name='method' value='editfeed'>
+				<input type='hidden' name='methodparam' value="<?= $feed_id ?>">
+				<button class='alt-info' type='submit'><?= __("Edit subscription options") ?></button>
+				<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
+			</form>
+			<?php
+		} else if (!$feed_urls) {
+			?>
+			<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
+			<?php
+		}
+	}
+
+	/**
+	 * Print what Feeds::_subscribe() did, and hand back the choice of feeds it found.
+	 *
+	 * @param array<string, mixed> $rc
+	 * @return false|array<string, string>
+	 */
+	private function _print_result(array $rc, string $feed_url) {
+
+		switch ($rc['code']) {
+			case 0:
+				print_warning(T_sprintf("Already subscribed to <b>%s</b>.", $feed_url));
+				break;
+			case 1:
+				print_notice(T_sprintf("Subscribed to <b>%s</b>.", $feed_url));
+				break;
+			case 2:
+				print_error(T_sprintf("Could not subscribe to <b>%s</b>.", $feed_url));
+				break;
+			case 3:
+				print_error(T_sprintf("No feeds found in <b>%s</b>.", $feed_url));
+				break;
+			case 4:
+				return $rc["feeds"];
+			case 5:
+				print_error(T_sprintf("Could not subscribe to <b>%s</b>.<br>Can't download the Feed URL.", $feed_url));
+				break;
+			case 9:
+				print_error(__("Invalid update interval."));
+				break;
+		}
+
+		return false;
+	}
+
+	/**
+	 * The subscription is ambiguous: offer the feeds the URL advertised.
+	 *
+	 * @param array<string, string> $feed_urls
+	 * @param array{cat_id: int, update_interval: int, need_auth: bool, login: string, pass: string} $prefill
+	 */
+	private function _render_multi_feed_form(array $feed_urls, array $prefill): void {
+		?>
+		<form method='post' action='public.php'>
+			<?= \Controls\public_method_tags($this, "subscribe") ?>
+			<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
+			<?= \Controls\hidden_tag("cat_id", htmlspecialchars((string)$prefill["cat_id"])) ?>
+			<?= \Controls\hidden_tag("update_interval", htmlspecialchars((string)$prefill["update_interval"])) ?>
+			<?php if ($prefill["need_auth"] === true) { ?>
+				<?= \Controls\hidden_tag("need_auth", "on") ?>
+				<p class="feed_auth_note"><?= __("Credentials are not carried over; add them in the subscription options.") ?></p>
+			<?php } ?>
+
+			<fieldset>
+				<label for='feed_url_select' style='display : inline'><?= __("Multiple feed URLs found:") ?></label>
+				<select name='feed_url' id='feed_url_select'>
+				<?php foreach ($feed_urls as $url => $name) { ?>
+					<option value="<?= htmlspecialchars($url) ?>"><?= htmlspecialchars($name) ?></option>
+				<?php } ?>
+				</select>
+			</fieldset>
+
+			<button class='alt-primary' type='submit'><?= __("Subscribe to selected feed") ?></button>
+			<a href='index.php'><?= __("Return to Tiny Tiny RSS") ?></a>
+		</form>
+		<?php
 	}
 
 	/**
