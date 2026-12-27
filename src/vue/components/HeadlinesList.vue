@@ -419,6 +419,19 @@
                   class="preview headline-preview"
                   v-html="sanitizePreview(headline)"
                 ></span>
+                <!-- Labels sit inside the title line, the way the legacy row
+                     rendered them: a separate grid child had no area in the
+                     legacy theme's row template and pushed a second line. -->
+                <span v-if="headline.tags.length > 0" class="tags hl-tags">
+                  <v-icon size="14">mdi-tag-outline</v-icon>
+                  <span v-for="tag in headline.tags" :key="tag" class="hl-tag">{{ tag }}</span>
+                  <a
+                    href="#"
+                    class="headline-label-add"
+                    title="Assign labels"
+                    @click.prevent.stop="emit('action', headline, 'label')"
+                  >(+)</a>
+                </span>
               </span>
             </div>
 
@@ -500,16 +513,6 @@
                 <v-icon v-else size="16">mdi-rss</v-icon>
               </span>
             </div>
-            <span v-if="headline.tags.length > 0" class="tags hl-tags">
-              <v-icon size="14">mdi-tag-outline</v-icon>
-              <span v-for="tag in headline.tags" :key="tag" class="hl-tag">{{ tag }}</span>
-              <a
-                href="#"
-                class="headline-label-add"
-                title="Assign labels"
-                @click.prevent.stop="emit('action', headline, 'label')"
-              >(+)</a>
-            </span>
           </template>
 
           <!-- Combined mode: full body only when the row is expanded. -->
@@ -1992,19 +1995,15 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
-/* A headline is a single line with an ellipsis in the list and in a collapsed
-   card. In both places that hides most of a long title: the list row has room
-   for a second or third line, and in card view the header carries the only
-   visible title (the card body renders its own, which local overrides hide).
-   Wrap the headline in both, leave the excerpt and the byline on one line, and
-   keep the title track clipping so nothing runs over the feed pill or date.
+/* A collapsed card shows the headline in its one-line sticky header, where a
+   plain ellipsis hides most of a long title. Wrap it there; the list row keeps
+   the legacy single line (see below), because wrapped rows made the list an
+   uneven stack of two and three line rows.
 
    The card rule tests `.expanded`, not `.active`: with CDM_EXPANDED every row
    is expanded while only one carries `.active`, and an expanded card keeps its
    one-line sticky header. Both selectors match the theme's
    `#content-wrap#content-wrap` specificity. */
-#content-wrap#content-wrap #headlines-frame
-  .headlines-list-content > .v-list-item.hl > .hl-title,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
@@ -2019,8 +2018,6 @@ const sanitizePreview = (headline: Headline): string => {
   white-space: normal !important;
 }
 
-#content-wrap#content-wrap #headlines-frame
-  .headlines-list-content > .v-list-item.hl > .hl-title .hl-title-link,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title-link {
   /* Not `flex-grow: 1`: a short headline must not stretch across the row, or a
@@ -2055,19 +2052,20 @@ const sanitizePreview = (headline: Headline): string => {
   text-overflow: ellipsis !important;
 }
 
-/* The list row puts the link, the byline and the excerpt in one flex line
-   (`.hl-content`) that does not wrap, so a long headline used to squeeze the
-   byline to an ellipsis and, on a phone, the other way round. Let that line
-   wrap: whatever does not fit beside the headline moves below it. */
-#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .hl-content {
+/* A wrapped card header puts the byline and the excerpt on the line below the
+   headline when they do not fit beside it. */
+#content-wrap#content-wrap #headlines-frame.card-view-vue
+  .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title .hl-content {
   flex-wrap: wrap !important;
 }
 
 /* The byline may shrink so its own ellipsis draws (a `flex: 0 0 auto` box is
-   as wide as its text, so the container clipped it with no ellipsis). It is not
-   squeezed by a long headline any more: `.hl-content` wraps and puts it on the
-   next line instead. */
-#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author,
+   as wide as its text, so the container clipped it with no ellipsis). */
+#content-wrap#content-wrap #headlines-frame .headlines-list-content > .v-list-item.hl > .hl-title .headline-author {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header .hl-title .headline-author {
   flex: 0 1 auto !important;
@@ -2148,6 +2146,19 @@ const sanitizePreview = (headline: Headline): string => {
   font-size: var(--ttrss-text-xs, 0.75rem);
 }
 
+/* Labels ride along on the list row's title line rather than wrapping in a
+   column of their own. */
+.headlines-list-content > .v-list-item.hl .hl-title .hl-tags {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  padding-bottom: 0;
+}
+
+.headlines-list-content > .v-list-item.hl .hl-title .hl-tag,
+.headlines-list-content > .v-list-item.hl .hl-title .headline-label-add {
+  white-space: nowrap;
+}
+
 .headline-preview {
   flex: 1 1 0;
   /* The title link keeps its content width, so without a floor the preview
@@ -2166,8 +2177,9 @@ const sanitizePreview = (headline: Headline): string => {
 
 .hl-feed {
   grid-area: feed;
-  justify-self: end;
-  max-width: 180px;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 4px;
   padding: 0 6px;
   overflow: hidden;
@@ -2183,13 +2195,13 @@ const sanitizePreview = (headline: Headline): string => {
 
 /* The Feedly theme caps the combined header's feed pill at 25% width and the
    small font size, which truncates longer feed names. Match its specificity so
-   the name has room; the pill still truncates rather than pushing the title
-   out entirely. */
+   the name has room; the cap stays at the width of the pill's own grid track,
+   or a long name would spill out of it. */
 .headlines-list-content > .cdm > .header > .feed.hl-feed,
 .headlines-list-content > .v-list-item > .feed.hl-feed {
   display: inline-flex;
   align-items: center;
-  max-width: min(40vw, 360px);
+  max-width: 100%;
   color: rgba(var(--v-theme-on-background), 0.82);
   font-size: 0.8125rem;
 }
@@ -2197,8 +2209,16 @@ const sanitizePreview = (headline: Headline): string => {
 /* The theme reserves 26px for an absolutely positioned icon; the Vue pill puts
    the icon inside the link, so that offset only wastes space. */
 .headlines-list-content .hl-feed a {
+  min-width: 0;
   max-width: 100% !important;
   margin-left: 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headlines-list-content .hl-feed a > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hl-updated {
