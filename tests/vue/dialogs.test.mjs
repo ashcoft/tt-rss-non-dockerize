@@ -37,6 +37,7 @@ const LOCAL_SOURCES = {
   '../../utils/pluginUpdates': '../../src/vue/utils/pluginUpdates.ts',
   '../../utils/updateVersion': '../../src/vue/utils/updateVersion.ts',
   '../../utils/subscribeFailure': '../../src/vue/utils/subscribeFailure.ts',
+  '../utils/clipboard': '../../src/vue/utils/clipboard.ts',
   '../utils/pluginIcons': '../../src/vue/utils/pluginIcons.ts',
   '../utils/sanitizeArticle': '../../src/vue/utils/sanitizeArticle.ts',
   '../../utils/feedGroupVisibility': '../../src/vue/utils/feedGroupVisibility.ts',

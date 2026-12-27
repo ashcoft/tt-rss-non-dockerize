@@ -331,7 +331,19 @@ const sanitizedContent = computed(() =>
     <article class="article-content content">
       <header class="article-header header">
         <div class="article-header-inner">
-          <v-btn icon="mdi-close" variant="text" @click="closeArticle" class="mr-2" />
+          <!-- On a phone the pane covers the list, so the way out has to name
+               itself: an arrow with the word "Articles" instead of a bare X. -->
+          <v-btn
+            variant="text"
+            class="article-close mr-2"
+            title="Back to the article list"
+            aria-label="Back to the article list"
+            @click="closeArticle"
+          >
+            <v-icon class="article-close-icon">mdi-close</v-icon>
+            <v-icon class="article-close-arrow">mdi-arrow-left</v-icon>
+            <span class="article-close-label">Articles</span>
+          </v-btn>
           <h1 class="title">
             <a :href="article.link" target="_blank" rel="noopener noreferrer">
               {{ article.title }}
@@ -585,6 +597,18 @@ const sanitizedContent = computed(() =>
   display: flex;
   align-items: flex-start;
   gap: 4px;
+}
+
+/* Desktop keeps the bare X; the phone layout (below) swaps in a back arrow
+   with a label, because there the pane covers the whole list. */
+.article-close-arrow,
+.article-close-label {
+  display: none;
+}
+
+.article-close {
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .article-view .article-header h1 {
@@ -900,5 +924,23 @@ const sanitizedContent = computed(() =>
     margin-top: 2px !important;
     margin-bottom: 0 !important;
   }
+
+  /* The pane is the whole screen on a phone, so the control that leaves it has
+     to say what it does. */
+  #content-wrap#content-wrap .article-view .article-header .article-close-icon {
+    display: none;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-close-arrow {
+    display: inline-flex;
+  }
+
+  #content-wrap#content-wrap .article-view .article-header .article-close-label {
+    display: inline;
+    margin-left: 2px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
 }
 </style>

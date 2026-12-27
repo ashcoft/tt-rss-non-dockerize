@@ -135,6 +135,7 @@
             @update:model-value="(open: boolean) => { if (!open && contextMenuId === headline.id) contextMenuId = null; }"
           >
             <v-list density="compact">
+              <v-list-item @click="copyArticleLink(headline)">Copy link</v-list-item>
               <v-list-item @click="openOriginal(headline)">Open original</v-list-item>
               <v-list-item @click="emit('action', headline, 'toggle_read')">
                 {{ headline.is_read ? 'Mark as unread' : 'Mark as read' }}
@@ -419,21 +420,20 @@
                   class="preview headline-preview"
                   v-html="sanitizePreview(headline)"
                 ></span>
-                <!-- Labels sit inside the title line, the way the legacy row
-                     rendered them: a separate grid child had no area in the
-                     legacy theme's row template and pushed a second line. -->
-                <span v-if="headline.tags.length > 0" class="tags hl-tags">
-                  <v-icon size="14">mdi-tag-outline</v-icon>
-                  <span v-for="tag in headline.tags" :key="tag" class="hl-tag">{{ tag }}</span>
-                  <a
-                    href="#"
-                    class="headline-label-add"
-                    title="Assign labels"
-                    @click.prevent.stop="emit('action', headline, 'label')"
-                  >(+)</a>
-                </span>
               </span>
             </div>
+
+            <!-- Labels get their own line under the headline. -->
+            <span v-if="headline.tags.length > 0" class="tags hl-tags">
+              <v-icon size="14">mdi-tag-outline</v-icon>
+              <span v-for="tag in headline.tags" :key="tag" class="hl-tag">{{ tag }}</span>
+              <a
+                href="#"
+                class="headline-label-add"
+                title="Assign labels"
+                @click.prevent.stop="emit('action', headline, 'label')"
+              >(+)</a>
+            </span>
 
             <span class="feed hl-feed headline-feed-label">
               <a
@@ -485,7 +485,7 @@
               </button>
               <button
                 type="button"
-                class="hl-icon"
+                class="hl-icon hl-open-original"
                 title="Open original"
                 @click.stop="openOriginal(headline)"
               >
@@ -665,6 +665,10 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <v-snackbar v-model="copySnackbar" :timeout="2500" location="bottom">
+      {{ copySnackbarText }}
+    </v-snackbar>
   </div>
 </template>
 
@@ -679,6 +683,7 @@ import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
 import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
+import { copyText } from '../utils/clipboard';
 import { pluginIcon } from '../utils/pluginIcons';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import api from '@/api/client';
@@ -1267,6 +1272,17 @@ onUnmounted(() => {
 
 
 const contextMenuId = ref<number | null>(null);
+const copySnackbar = ref(false);
+const copySnackbarText = ref('');
+
+/** Right-click "Copy link": the article's own URL, not the tt-rss one. */
+const copyArticleLink = async (headline: Headline): Promise<void> => {
+  const copied = await copyText(headline.link);
+  copySnackbarText.value = copied
+    ? 'Link copied to the clipboard'
+    : 'Could not copy the link';
+  copySnackbar.value = true;
+};
 /** Feed ids whose icon failed to load, so the RSS glyph is used instead. */
 const iconFailed = ref<Set<number>>(new Set());
 
@@ -1746,18 +1762,23 @@ const sanitizePreview = (headline: Headline): string => {
 }
 
 /* Rows mirror the legacy .hl / .cdm header: compact, separated by rules, not
-   cards. */
+   cards. A list row stacks three lines: the feed, its controls and the date;
+   the headline, up to three lines; then the labels. The legacy row put all of
+   it on one line, which left a long headline with an ellipsis after twenty
+   characters. */
 .headlines-list-content > .v-list-item {
   display: grid;
   grid-template-areas:
-    "left title feed updated right"
-    "left tags tags tags tags";
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  grid-template-rows: auto auto;
+    "left feed updated right"
+    "title title title title"
+    "tags tags tags tags";
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto auto;
   align-items: center;
+  row-gap: 2px;
   min-height: 32px;
   margin: 0;
-  padding: 1px var(--ttrss-space-2, 8px);
+  padding: 4px var(--ttrss-space-2, 8px);
   border: 0;
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.09);
   border-radius: 0;
@@ -1995,15 +2016,43 @@ const sanitizePreview = (headline: Headline): string => {
   text-decoration: underline;
 }
 
-/* A collapsed card shows the headline in its one-line sticky header, where a
-   plain ellipsis hides most of a long title. Wrap it there; the list row keeps
-   the legacy single line (see below), because wrapped rows made the list an
-   uneven stack of two and three line rows.
+/* The headline gets the full row width on its own line, up to three lines, in
+   the list as well as in a collapsed card, instead of squeezing past the feed
+   pill, the date and the controls.
 
    The card rule tests `.expanded`, not `.active`: with CDM_EXPANDED every row
    is expanded while only one carries `.active`, and an expanded card keeps its
    one-line sticky header. Both selectors match the theme's
    `#content-wrap#content-wrap` specificity. */
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title {
+  display: block !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  white-space: normal !important;
+}
+
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title .hl-content {
+  display: block !important;
+  white-space: normal !important;
+}
+
+#content-wrap#content-wrap #headlines-frame
+  .headlines-list-content > .v-list-item.hl > .hl-title .hl-title-link {
+  display: -webkit-box !important;
+  overflow: hidden !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+  /* Three lines, then an ellipsis: enough for a long headline and still a
+     predictable row height. */
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 3 !important;
+  /* The focus ring would be clipped by the clamp box. */
+  outline-offset: -2px !important;
+}
+
 #content-wrap#content-wrap #headlines-frame.card-view-vue
   .headlines-list-content > .cdm:not(.expanded) > .header > .hl-title,
 #content-wrap#content-wrap #headlines-frame.card-view-vue
@@ -2146,17 +2195,11 @@ const sanitizePreview = (headline: Headline): string => {
   font-size: var(--ttrss-text-xs, 0.75rem);
 }
 
-/* Labels ride along on the list row's title line rather than wrapping in a
-   column of their own. */
-.headlines-list-content > .v-list-item.hl .hl-title .hl-tags {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  padding-bottom: 0;
-}
-
-.headlines-list-content > .v-list-item.hl .hl-title .hl-tag,
-.headlines-list-content > .v-list-item.hl .hl-title .headline-label-add {
-  white-space: nowrap;
+/* Labels own the last line of a list row, so a long one truncates there
+   instead of pushing the headline or the controls out of the row. */
+.headlines-list-content > .v-list-item.hl > .hl-tags {
+  padding: 0;
+  overflow: hidden;
 }
 
 .headline-preview {
@@ -2350,6 +2393,12 @@ const sanitizePreview = (headline: Headline): string => {
   .headline-content > .embed-responsive .youtube-poster:hover .youtube-play {
     transform: scale(1.08);
   }
+}
+
+/* A list row is three text lines high, so the thumbnail would only push the
+   labels down; the card view keeps it. */
+.headlines-list-content > .v-list-item.hl > .headline-image-preview {
+  display: none;
 }
 
 .headline-image-preview {
@@ -2626,12 +2675,11 @@ const sanitizePreview = (headline: Headline): string => {
   #content-wrap#content-wrap .headlines-list-content > .v-list-item,
   #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
-      'left updated updated updated'
-      'feed feed feed feed'
+      'left feed right updated'
       'title title title title'
       'tags tags tags tags' !important;
     grid-template-columns: auto minmax(0, 1fr) auto auto !important;
-    grid-template-rows: auto auto auto auto !important;
+    grid-template-rows: auto auto auto !important;
     gap: 2px 6px !important;
     min-height: 0 !important;
     padding: 4px 6px !important;
@@ -2647,11 +2695,12 @@ const sanitizePreview = (headline: Headline): string => {
     min-width: 0 !important;
   }
 
-  /* The header action cluster does not fit beside the feed pill and date.
-     Scope it to the header so footer plugin buttons and article `.right`
-     elements stay visible. */
-  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .right,
-  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .right {
+  /* Only the open-original action fits beside the feed pill and the date; the
+     score, the readability toggle and the feed icon would push the row over the
+     screen edge. Scoped to the header so footer plugin buttons and article
+     `.right` elements stay visible. */
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header > .right > :not(.hl-open-original),
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item > .right > :not(.hl-open-original) {
     display: none !important;
   }
 
