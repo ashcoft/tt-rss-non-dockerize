@@ -246,6 +246,41 @@ export const useFeedsStore = defineStore('feeds', () => {
     specialCounters.value = local.special;
   }
 
+  /**
+   * Apply an answer to the tree request: the tree itself, or the message a
+   * foreground load shows. A poll that restores the sidebar also retires the
+   * banner an earlier failed load left behind.
+   */
+  function applyTreeAnswer(
+    response: Awaited<ReturnType<typeof api.getFeedTree>>,
+    options: { background: boolean; generation: number; pending: number }
+  ) {
+    if (response.status === 0) {
+      applyFeedTree(response.content, countersStale(options.generation, options.pending));
+      if (treeError !== null && error.value === treeError) error.value = null;
+      treeError = null;
+
+      return;
+    }
+
+    if (options.background) {
+      // The poll runs while someone is reading: a failed sidebar refresh must
+      // not push an error banner into the headline list.
+      console.warn('Background feed tree refresh failed:', response.error ?? response.status);
+
+      return;
+    }
+
+    error.value = treeError = response.error ?? 'Failed to load feeds';
+  }
+
+  function reportTreeFailure(err: unknown, background: boolean) {
+    if (!background) {
+      error.value = treeError = err instanceof Error ? err.message : 'Unknown error';
+    }
+    console.error('Failed to load feeds:', err);
+  }
+
   async function loadFeeds(options: { background?: boolean } = {}) {
     // A poll must not invalidate a load someone is waiting for: the reload after
     // a subscription would be dropped by a poll that started later, and a failed
@@ -271,24 +306,13 @@ export const useFeedsStore = defineStore('feeds', () => {
 
       if (sequence !== treeSequence) return;
 
-      if (response.status === 0) {
-        applyFeedTree(response.content, countersStale(generation, pending));
-        // A poll that restores the sidebar also retires the banner that an
-        // earlier failed load left behind.
-        if (treeError !== null && error.value === treeError) error.value = null;
-        treeError = null;
-      } else if (options.background) {
-        // The poll runs while someone is reading: a failed sidebar refresh must
-        // not push an error banner into the headline list.
-        console.warn('Background feed tree refresh failed:', response.error ?? response.status);
-      } else {
-        error.value = treeError = response.error ?? 'Failed to load feeds';
-      }
+      applyTreeAnswer(response, {
+        background: options.background === true,
+        generation,
+        pending,
+      });
     } catch (err) {
-      if (!options.background) {
-        error.value = treeError = err instanceof Error ? err.message : 'Unknown error';
-      }
-      console.error('Failed to load feeds:', err);
+      reportTreeFailure(err, options.background === true);
     } finally {
       if (!options.background) {
         // The spinner belongs to the loads, not to the newest sequence: a poll

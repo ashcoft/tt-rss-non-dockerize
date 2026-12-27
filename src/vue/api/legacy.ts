@@ -340,7 +340,9 @@ export class LegacyBackend {
     timeoutMs: number
   ): Promise<{ response: Response; raw: string }> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, timeoutMs);
 
     try {
       const response = await fetch(this.baseUrl, { ...init, signal: controller.signal });

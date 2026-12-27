@@ -280,7 +280,7 @@ test('a failed open leaves the row the list now shows unread', async () => {
 
 test('a failed read leaves the rows that were already read alone', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
-  const feedsStore = feedsWithUnread();
+  feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [{ ...headline(10), is_read: true }, headline(11)];
   api.catchupArticles = async () => ({ status: 1, content: false });
