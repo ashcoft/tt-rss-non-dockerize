@@ -1766,14 +1766,19 @@ const sanitizePreview = (headline: Headline): string => {
    the headline, up to three lines; then the labels. The legacy row put all of
    it on one line, which left a long headline with an ellipsis after twenty
    characters. */
-.headlines-list-content > .v-list-item {
+/* `:not(.cdm)`: a combined row is also a `.v-list-item`, and it lays out its
+   own `.header` grid instead of this one. */
+#content-wrap#content-wrap .headlines-list-content > .v-list-item:not(.cdm) {
   display: grid;
+  /* A theme can also put the rows into a grid of its own shape
+     (`data-enable-grid`, `data-is-wide-screen`), so the template above only
+     holds if it outranks that too. */
   grid-template-areas:
     "left feed updated right"
     "title title title title"
-    "tags tags tags tags";
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto auto;
+    "tags tags tags tags" !important;
+  grid-template-columns: auto minmax(0, 1fr) auto auto !important;
+  grid-template-rows: auto auto auto !important;
   align-items: center;
   row-gap: 2px;
   min-height: 32px;
@@ -1806,13 +1811,55 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 0;
 }
 
-.headlines-list-content > .cdm > .header {
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header {
   display: grid;
-  grid-template-areas: "left title feed updated right";
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "left title feed updated right" !important;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto !important;
   align-items: center;
   min-height: 32px;
   padding: 1px 8px;
+}
+
+/* The Feedly theme places these cells for its own one-line row - the controls
+   in `actions`, the action cluster in `icon`, the fourth child in `updated` -
+   so in the Vue templates above those cells have no area and get auto-placed
+   into extra implicit rows. Restate the areas the templates use, at the theme's
+   specificity, and drop the 43px per-cell floor it also sets. */
+#content-wrap#content-wrap .headlines-list-content > .hl > *,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > * {
+  min-height: 0;
+  padding-block: 0;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .hl-left,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-left {
+  grid-area: left;
+  flex-direction: row;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .hl-title,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-title {
+  grid-area: title;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .hl-tags,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-tags {
+  grid-area: tags;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .hl-feed,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-feed {
+  grid-area: feed;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .updated-wrap,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .updated-wrap {
+  grid-area: updated;
+}
+
+#content-wrap#content-wrap .headlines-list-content > .hl > .hl-right,
+#content-wrap#content-wrap .headlines-list-content > .cdm > .header > .hl-right {
+  grid-area: right;
 }
 
 /* Only the title track flexes, so once the fixed columns (controls, feed pill,
@@ -1823,15 +1870,15 @@ const sanitizePreview = (headline: Headline): string => {
    This has to come after both row templates above: it matches them at equal
    specificity, so declaration order decides. */
 @container (max-width: 560px) {
-  .headlines-list-content > .v-list-item,
-  .headlines-list-content > .cdm > .header {
+  #content-wrap#content-wrap .headlines-list-content > .v-list-item,
+  #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
     grid-template-areas:
       'left updated updated updated'
       'feed feed feed feed'
       'title title title title'
-      'tags tags tags tags';
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-rows: auto auto auto auto;
+      'tags tags tags tags' !important;
+    grid-template-columns: auto minmax(0, 1fr) auto auto !important;
+    grid-template-rows: auto auto auto auto !important;
   }
 
   /* The action cluster does not fit beside the feed pill and date, so the

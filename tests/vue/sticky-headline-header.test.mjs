@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compileScopedCss, componentPath, ruleBody, withoutMediaQueries } from './helpers/sfc-style.mjs';
+import { compileScopedCss, componentPath, ruleBodies, ruleBody, withoutMediaQueries } from './helpers/sfc-style.mjs';
 
 const compiledScopedCss = () => compileScopedCss(componentPath('HeadlinesList.vue'));
 
@@ -50,14 +50,18 @@ test('an expanded header paints an opaque surface', () => {
 
 test('the pinned header sits at the top of the list at every width', () => {
   const css = withoutMediaQueries(compiledScopedCss());
-  const body = ruleBody(css, '#content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-v-test]');
+  const bodies = ruleBodies(css, '#content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-v-test]');
 
-  assert.ok(body, 'the header needs a sticky offset that does not depend on the viewport width');
+  assert.ok(bodies.length > 0, 'the header needs a sticky offset that does not depend on the viewport width');
 
   // Feedly pulls its expanded header up by a headline height and the grid cards
   // lift theirs by 8px, both for the legacy scroll container. Pinning at zero
   // is what keeps the article from scrolling through the band above the header.
-  assert.match(body, /top:\s*0\s*!important/, 'the header has to pin to the top of the list, not a theme offset');
+  // The header carries several rules, so the pin is looked for in any of them.
+  assert.ok(
+    bodies.some((body) => /top:\s*0\s*!important/.test(body)),
+    'the header has to pin to the top of the list, not a theme offset'
+  );
 });
 
 test('the Feedly row shift is neutralised without touching the pull-refresh badge', () => {

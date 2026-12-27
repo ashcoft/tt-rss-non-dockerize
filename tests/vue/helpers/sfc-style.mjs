@@ -38,6 +38,20 @@ export function ruleBody(css, selector) {
   return css.slice(open + 1, close);
 }
 
+/** Bodies of every rule whose selector contains `selector`, in source order. */
+export function ruleBodies(css, selector) {
+  const out = [];
+  let start = css.indexOf(selector);
+  while (start !== -1) {
+    const open = css.indexOf('{', start);
+    const close = css.indexOf('}', open);
+    if (open === -1 || close === -1) break;
+    out.push(css.slice(open + 1, close));
+    start = css.indexOf(selector, close);
+  }
+  return out;
+}
+
 /** Drop balanced `@media { ... }` blocks so a rule can be checked at every width. */
 export function withoutMediaQueries(css) {
   let out = '';
