@@ -68,7 +68,7 @@ class Google_News_Image extends Plugin {
 		$enclosure = new FeedEnclosure();
 		$enclosure->link = $image;
 		$type = UrlHelper::guessContentTypeFromUrl($image);
-			$enclosure->type = ($type !== "" && $type !== false) ? $type : "image/generic";
+			$enclosure->type = ($type !== "") ? $type : "image/generic";
 		$enclosure->length = "0";
 		$enclosure->width = "0";
 		$enclosure->height = "0";
@@ -166,7 +166,7 @@ class Google_News_Image extends Plugin {
 	private static function hasImage(array $enclosures): bool {
 		foreach ($enclosures as $enclosure) {
 			$type = $enclosure->type;
-			if ($type === "" || $type === null) {
+			if ($type === "") {
 				$type = UrlHelper::guessContentTypeFromUrl($enclosure->link);
 			}
 
