@@ -720,6 +720,35 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   /**
+   * Clear the counters a full catch-up makes the server report as zero. A time
+   * window leaves newer articles unread, so it is left to the server counters.
+   */
+  function clearCatchupCounters(feedId: number | string, isCat: boolean) {
+    const numericId = Number(feedId);
+
+    if (!isCat) {
+      const feed = feeds.value.find(f => f.id === numericId);
+      if (feed) updateFeedUnread(feed.id, -feed.unread);
+      return;
+    }
+
+    if (!Number.isFinite(numericId)) return;
+
+    const ids = categorySubtreeIds(numericId);
+    const unread = feeds.value
+      .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
+      .reduce((sum, feed) => sum + feed.unread, 0);
+
+    for (const feed of feeds.value) {
+      if (feed.cat_id !== null && ids.has(feed.cat_id)) feed.unread = 0;
+    }
+    for (const category of categories.value) {
+      if (ids.has(category.id)) category.unread = 0;
+    }
+    if (unread > 0) adjustCategoryAncestors(numericId, -unread);
+  }
+
+  /**
    * Mark everything in a feed/category as read.
    *
    * `mode` mirrors the legacy "Mark as read" dropdown: 'all' (default) or a
@@ -736,30 +765,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     try {
       const response = await api.catchupFeed(feedId, isCat, mode);
       if (response.status === 0) {
-        // Optimistically clear unread counters only for a full catchup. A time
-        // window leaves newer articles unread, so wait for the server counters.
-        const clearAll = mode === 'all';
-        const numericFeedId = Number(feedId);
-
-        if (isCat) {
-          if (clearAll && Number.isFinite(numericFeedId)) {
-            const ids = categorySubtreeIds(numericFeedId);
-            const unread = feeds.value
-              .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
-              .reduce((sum, feed) => sum + feed.unread, 0);
-            for (const feed of feeds.value) {
-              if (feed.cat_id !== null && ids.has(feed.cat_id)) feed.unread = 0;
-            }
-            for (const category of categories.value) {
-              if (ids.has(category.id)) category.unread = 0;
-            }
-            if (unread > 0) adjustCategoryAncestors(numericFeedId, -unread);
-          }
-        } else if (clearAll) {
-          const feed = feeds.value.find(f => f.id === numericFeedId);
-          if (feed) updateFeedUnread(feed.id, -feed.unread);
-        }
-
+        if (mode === 'all') clearCatchupCounters(feedId, isCat);
         cleared = true;
       }
     } catch (err) {

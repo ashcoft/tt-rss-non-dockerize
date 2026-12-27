@@ -688,6 +688,55 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   /**
+   * Flip the rows that need it and collect the counter deltas they imply.
+   *
+   * The flags and the deltas go in before the request: a row that scrolled past
+   * has to look read, and the badges have to drop with it, while the reader
+   * keeps scrolling. Waiting for the round trip leaves the unread counts
+   * standing for as long as the slowest batch takes.
+   */
+  function flagRows(articleIds: number[], read: boolean) {
+    const step = read ? -1 : 1;
+    const changed: Headline[] = [];
+    const feedDeltas = new Map<number, number>();
+
+    for (const id of articleIds) {
+      const headline = headlines.value.find(h => h.id === id);
+      if (!headline || headline.is_read === read) continue;
+
+      headline.is_read = read;
+      changed.push(headline);
+      feedDeltas.set(headline.feed_id, (feedDeltas.get(headline.feed_id) ?? 0) + step);
+    }
+
+    return { changed, feedDeltas };
+  }
+
+  /** Ask the server for the new read state; a status answer counts as failure. */
+  async function mutateReadState(articleIds: number[], read: boolean) {
+    const action = read ? 'mark_read' : 'mark_unread';
+    const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
+
+    // `wrap` answers a failed request with a status instead of rejecting, so an
+    // HTTP error or a broken answer would otherwise count as success.
+    if (response.status !== 0) throw new Error(response.error ?? 'The server did not record the change');
+  }
+
+  /** Put back the rows a failed request set; a newer mutation keeps its own. */
+  function revertReadRows(changed: Headline[], read: boolean) {
+    for (const row of changed) {
+      const visible = headlines.value.find(h => h.id === row.id) ?? row;
+      if (visible.is_read === read) visible.is_read = !read;
+    }
+  }
+
+  function forgetPendingReads(changed: Headline[], read: boolean) {
+    for (const row of changed) {
+      if (pendingReadState.get(row.id) === read) pendingReadState.delete(row.id);
+    }
+  }
+
+  /**
    * Move rows to the requested read state, then keep the counters in step: the
    * source feeds, and the virtual feed the reader is in (which has no per-feed
    * counter, so catch-up would otherwise wait for the server poll).
@@ -696,63 +745,32 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const feedsStore = useFeedsStore();
     // Captured before the request: the reader may switch views while it runs.
     const virtualFeedId = feedsStore.currentIsCat ? null : feedsStore.currentFeedId;
-    const action = read ? 'mark_read' : 'mark_unread';
     const step = read ? -1 : 1;
-
-    // The flags and the counter deltas go in before the request: a row that
-    // scrolled past has to look read, and the badges have to drop with it,
-    // while the reader keeps scrolling. Waiting for the round trip leaves the
-    // unread counts standing for as long as the slowest batch takes.
-    const changed: Headline[] = [];
-    const feedUnreadDeltas = new Map<number, number>();
-    let virtualChanged = 0;
-
-    for (const id of articleIds) {
-      const headline = headlines.value.find(h => h.id === id);
-      if (!headline || headline.is_read === read) continue;
-
-      headline.is_read = read;
-      changed.push(headline);
-      feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
-      if (typeof virtualFeedId === 'number' && virtualFeedLists(virtualFeedId, headline)) {
-        virtualChanged += 1;
-      }
-    }
-
-    // A newer mutation for the same row owns its state, so only the rows this
-    // call still owns are put back.
-    const revertRows = () => {
-      for (const row of changed) {
-        const visible = headlines.value.find(h => h.id === row.id) ?? row;
-        if (visible.is_read === read) visible.is_read = !read;
-      }
-    };
+    const { changed, feedDeltas } = flagRows(articleIds, read);
+    const virtualRows = typeof virtualFeedId === 'number'
+      ? changed.filter(row => virtualFeedLists(virtualFeedId, row)).length
+      : 0;
 
     feedsStore.beginCounterMutation();
     for (const row of changed) pendingReadState.set(row.id, read);
-    feedUnreadDeltas.forEach((delta, feedId) => {
+    feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
     });
-    if (typeof virtualFeedId === 'number' && virtualChanged > 0) {
-      feedsStore.updateSpecialUnread(virtualFeedId, step * virtualChanged);
+    if (typeof virtualFeedId === 'number' && virtualRows > 0) {
+      feedsStore.updateSpecialUnread(virtualFeedId, step * virtualRows);
     }
 
     try {
-      const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
-      // `wrap` answers a failed request with a status instead of rejecting, so
-      // an HTTP error or a broken answer would otherwise count as success.
-      if (response.status !== 0) throw new Error(response.error ?? 'The server did not record the change');
+      await mutateReadState(articleIds, read);
     } catch (err) {
-      revertRows();
+      revertReadRows(changed, read);
       // The optimistic deltas may have been clamped at zero or superseded by a
       // newer mutation, so the server's own numbers are the only safe answer.
       await feedsStore.refreshCounters();
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
-      for (const row of changed) {
-        if (pendingReadState.get(row.id) === read) pendingReadState.delete(row.id);
-      }
+      forgetPendingReads(changed, read);
       feedsStore.endCounterMutation();
     }
 
