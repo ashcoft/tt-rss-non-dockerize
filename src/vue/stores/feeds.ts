@@ -196,51 +196,67 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   /**
-   * Put back the counters one request moved, and only those: the feeds it named,
-   * the categories above them, the virtual feeds it touched and the global
-   * total. A snapshot from a session that has since been reset is ignored.
+   * Take back what one request moved, and only that: each counter it touched
+   * goes back by the amount that request moved it, so a change another request
+   * made meanwhile survives. A request that moved nothing changes nothing.
    *
    * A delta is the wrong way to undo a counter: a decrement at zero is clamped,
-   * so adding it back would invent an article.
+   * so adding it back would invent an article. A snapshot from a session that
+   * has since been reset is ignored.
    */
-  function restoreCounters(
-    snapshot: ReturnType<typeof captureCounters>,
+  function revertCounters(
+    before: ReturnType<typeof captureCounters>,
+    after: ReturnType<typeof captureCounters>,
     feedIds: Iterable<number>,
     specialIds: number[] = []
   ): boolean {
-    if (snapshot.session !== session) return false;
+    if (before.session !== session) return false;
+
+    const moved = (was: number | undefined, now: number | undefined) => (now ?? 0) - (was ?? 0);
+    const takeBack = (current: number, was: number | undefined, now: number | undefined) => {
+      const delta = moved(was, now);
+
+      return delta === 0 ? current : Math.max(0, current - delta);
+    };
 
     for (const feedId of feedIds) {
       const feed = feeds.value.find(f => f.id === feedId);
-      const unread = snapshot.feeds.get(feedId);
-      if (feed && typeof unread === 'number') feed.unread = unread;
+      if (!feed) continue;
 
-      // Category counters include their subcategories, so the whole chain above
-      // the feed carries the delta this request applied.
-      let categoryId = feed?.cat_id ?? null;
+      feed.unread = takeBack(feed.unread, before.feeds.get(feedId), after.feeds.get(feedId));
+
+      // Category counters include their subcategories, so the chain above the
+      // feed carries the delta this request applied.
+      let categoryId = feed.cat_id;
       const seen = new Set<number>();
       while (categoryId !== null && !seen.has(categoryId)) {
         seen.add(categoryId);
         const category = categories.value.find(c => c.id === categoryId);
-        const categoryUnread = snapshot.categories.get(categoryId);
-        if (category && typeof categoryUnread === 'number') category.unread = categoryUnread;
-        categoryId = category?.parent_id ?? null;
+        if (!category) break;
+
+        category.unread = takeBack(
+          category.unread,
+          before.categories.get(categoryId),
+          after.categories.get(categoryId)
+        );
+        categoryId = category.parent_id;
       }
     }
 
     for (const specialId of specialIds) {
-      const unread = snapshot.special.get(specialId);
-      if (typeof unread !== 'number') continue;
+      const current = specialCounters.value[specialId] ?? 0;
+      const next = takeBack(current, before.special.get(specialId), after.special.get(specialId));
+      if (next === current) continue;
 
       // Built the way updateSpecialUnread() builds it, so the key never lands in
       // an object literal from a variable.
       specialCounters.value = Object.fromEntries([
         ...Object.entries(specialCounters.value).filter(([key]) => Number(key) !== specialId),
-        [String(specialId), unread],
+        [String(specialId), next],
       ]);
     }
 
-    globalUnread.value = snapshot.global;
+    globalUnread.value = takeBack(globalUnread.value, before.global, after.global);
     countersChanged();
 
     return true;
@@ -539,7 +555,14 @@ export const useFeedsStore = defineStore('feeds', () => {
             counter: category.unread ?? 0,
           })),
         ];
-        runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+        // The Dojo bridge and the plugin hooks only paint what is already
+        // decided here; a page without them must not turn a landed snapshot
+        // into a failed one.
+        try {
+          runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+        } catch (err) {
+          console.warn('Counter hook failed:', err);
+        }
 
         specialCounters.value = response.content.special;
         specialAuxCounters.value = response.content.specialAux;
@@ -561,12 +584,16 @@ export const useFeedsStore = defineStore('feeds', () => {
           daemonStampOk.value = runtime.daemonStampOk;
         }
 
-        syncLegacyCounters(
-          Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-          globalUnread.value,
-          specialCounters.value
-        );
-        runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+        try {
+          syncLegacyCounters(
+            Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
+            globalUnread.value,
+            specialCounters.value
+          );
+          runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+        } catch (err) {
+          console.warn('Legacy counters bridge failed:', err);
+        }
         applied = true;
 
         return true;
@@ -1262,7 +1289,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateCategoryUnread,
     updateSpecialUnread,
     captureCounters,
-    restoreCounters,
+    revertCounters,
     refreshCounters,
     beginCounterMutation,
     endCounterMutation,

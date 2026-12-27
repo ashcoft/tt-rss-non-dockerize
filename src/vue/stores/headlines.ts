@@ -293,6 +293,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * when it settles, so a clear only happens while the owner is the same.
    */
   const pendingReadOwner = new Map<number, object>();
+  /**
+   * Rows the overlay actually flipped. A page can bring a row that already
+   * carries the requested flag, and undoing that would invent a change the
+   * server never saw.
+   */
+  const pendingReadApplied = new Set<number>();
 
   /** Show `read` for this row until the request that wrote it settles. */
   function markPendingRead(id: number, read: boolean): object {
@@ -310,6 +316,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     pendingReadState.delete(id);
     pendingReadOwner.delete(id);
+    pendingReadApplied.delete(id);
 
     return true;
   }
@@ -493,7 +500,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (pendingReadState.size === 0) return;
     for (const row of headlines.value) {
       const pending = pendingReadState.get(row.id);
-      if (pending !== undefined) row.is_read = pending;
+      if (pending === undefined || row.is_read === pending) continue;
+
+      row.is_read = pending;
+      pendingReadApplied.add(row.id);
     }
   }
 
@@ -784,13 +794,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * owns: a newer request for the same row has taken over both the overlay and
    * the state, and this one must not undo it.
    */
-  function revertOwnedRows(owned: Map<number, { owner: object; wrote: boolean }>, read: boolean) {
+  function revertOwnedRows(owned: Map<number, { owner: object; flipped: boolean }>, read: boolean) {
     for (const [id, entry] of owned) {
-      if (!clearPendingRead(id, entry.owner)) continue;
+      // Only what this request wrote is undone: a row it flagged, or one the
+      // overlay flipped when the page brought it. An article that already had
+      // the flag did not turn unread because the request failed.
+      const wrote = entry.flipped || pendingReadApplied.has(id);
 
-      // A row this request never wrote stays as it is: an article that was
-      // already read did not turn unread because the request failed.
-      if (!entry.wrote) continue;
+      if (!clearPendingRead(id, entry.owner)) continue;
+      if (!wrote) continue;
 
       // The overlay was applied to whatever row the list holds for this id, so
       // that row is the one to repair, even when a page replaced the captured
@@ -831,16 +843,13 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // and the older one must not clear that overlay or undo the row when it
     // fails. Only rows this request wrote are undone, and only while owned here.
     const flagged = new Set(changed);
-    const owned = new Map<number, { owner: object; wrote: boolean }>();
+    const owned = new Map<number, { owner: object; flipped: boolean }>();
     for (const id of articleIds) {
-      // A row is undone only when this request wrote it: an article that was
-      // already read stays read, and so does one a newer read owns. A row that
-      // arrives while the overlay is pending takes the flag from it, so it is
-      // this request's to undo even though it was not in the list yet.
-      const inFlight = pendingReadState.has(id);
+      // A row is undone only when this request wrote it. A second request for
+      // the same row changes nothing, so its failure must not reverse the first
+      // one, which may have reached the server already.
       const row = headlines.value.find(h => h.id === id) ?? null;
-      const wrote = row === null || flagged.has(row) || inFlight;
-      owned.set(id, { owner: markPendingRead(id, read), wrote });
+      owned.set(id, { owner: markPendingRead(id, read), flipped: row !== null && flagged.has(row) });
     }
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
@@ -848,6 +857,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (typeof virtualFeedId === 'number' && virtualRows > 0) {
       feedsStore.updateSpecialUnread(virtualFeedId, step * virtualRows);
     }
+    // What this request moved, so a failed recovery can take back exactly that
+    // and leave whatever another request did meanwhile alone.
+    const countersAfter = feedsStore.captureCounters();
 
     try {
       const failure = await requestReadState(articleIds, read);
@@ -868,7 +880,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // request moved: a clamped decrement cannot be undone by adding one.
         const refreshed = await feedsStore.refreshCounters();
         if (!refreshed) {
-          feedsStore.restoreCounters(countersBefore, feedDeltas.keys(), specialIds);
+          feedsStore.revertCounters(countersBefore, countersAfter, feedDeltas.keys(), specialIds);
         }
 
         throw new Error(failure);
@@ -877,6 +889,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
+      // The server now holds the rows this request named, so a paging offset
+      // derived from the page it fetched before is no longer the right one.
+      skipPast = null;
+
       if (!settled) {
         forgetPendingReads(owned);
         feedsStore.endCounterMutation();

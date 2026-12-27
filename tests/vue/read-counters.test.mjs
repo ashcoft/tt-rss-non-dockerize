@@ -357,6 +357,44 @@ test('a row that arrives during a failed read is undone too', async () => {
   assert.equal(store.headlines.value[0].is_read, false, 'the failed read is undone on the new row');
 });
 
+test('a failed read that moved nothing leaves the badges alone', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  // The row is already read, so this request has nothing to move.
+  store.headlines.value = [{ ...headline(10), is_read: true }];
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  await store.markAsRead([10]).catch(() => {});
+
+  assert.equal(feedsStore.feeds.value[0].unread, 5);
+  assert.equal(feedsStore.globalUnread.value, 12);
+});
+
+test('a failed read leaves a row that arrived already read alone', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => {
+    release = () => resolve({ status: 1, content: false });
+  });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  const opening = store.markAsRead([10]);
+  // The page brings the row already read: the overlay changed nothing, so the
+  // failure has nothing to undo.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), is_read: true }]);
+  await store.loadHeadlines(7, false, false, { background: true });
+
+  release();
+  await opening.catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, true, 'the server had it read');
+});
+
 test('a failed read does not raise a badge that was already empty', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   const feedsStore = feedsWithUnread();
