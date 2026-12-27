@@ -60,4 +60,96 @@ final class RSSUtilsFaviconTest extends TestCase {
                         RSSUtils::with_favicon_fallback([], 'https://example.org/favicon.ico')
                 );
         }
+
+        public function test_publisher_backed_by_item_source_comes_before_the_item_link(): void {
+                $feed = <<<XML
+                        <rss version="2.0"><channel><item>
+                                <link>https://news.google.com/rss/articles/abc</link>
+                                <source url="https://www.janes.com">Janes</source>
+                        </item></channel></rss>
+                        XML;
+
+                $this->assertSame(
+                        ['https://www.janes.com', 'https://news.google.com'],
+                        RSSUtils::publisher_origins($feed)
+                );
+        }
+
+        public function test_publisher_origins_are_deduplicated_in_document_order(): void {
+                $feed = <<<XML
+                        <rss version="2.0"><channel>
+                                <item><source url="https://www.janes.com">Janes</source></item>
+                                <item><source url="https://www.janes.com/">Janes</source></item>
+                                <item><source url="https://shop.janes.com">Janes shop</source></item>
+                        </channel></rss>
+                        XML;
+
+                $this->assertSame(
+                        ['https://www.janes.com', 'https://shop.janes.com'],
+                        RSSUtils::publisher_origins($feed)
+                );
+        }
+
+        public function test_aggregator_hosts_are_skipped(): void {
+                $feed = <<<XML
+                        <rss version="2.0"><channel><item>
+                                <link>https://news.google.com/rss/articles/abc</link>
+                                <source url="https://www.janes.com">Janes</source>
+                        </item></channel></rss>
+                        XML;
+
+                $this->assertSame(
+                        ['https://www.janes.com'],
+                        RSSUtils::publisher_origins($feed, ['NEWS.google.com'])
+                );
+        }
+
+        public function test_atom_source_link_is_read(): void {
+                $feed = <<<XML
+                        <feed xmlns="http://www.w3.org/2005/Atom">
+                                <entry>
+                                        <link href="https://aggregator.example/articles/1"/>
+                                        <source><link href="https://www.janes.com/feed" rel="self"/></source>
+                                </entry>
+                        </feed>
+                        XML;
+
+                $this->assertSame(
+                        ['https://www.janes.com', 'https://aggregator.example'],
+                        RSSUtils::publisher_origins($feed)
+                );
+        }
+
+        public function test_item_links_are_the_last_resort(): void {
+                $rss = <<<XML
+                        <rss version="2.0"><channel><item><link>http://example.org:8080/article</link></item></channel></rss>
+                        XML;
+
+                $this->assertSame(['http://example.org:8080'], RSSUtils::publisher_origins($rss));
+
+                $atom = <<<XML
+                        <feed xmlns="http://www.w3.org/2005/Atom">
+                                <entry><link href="https://example.org/article"/></entry>
+                        </feed>
+                        XML;
+
+                $this->assertSame(['https://example.org'], RSSUtils::publisher_origins($atom));
+        }
+
+        public function test_unusable_urls_are_dropped(): void {
+                $feed = <<<XML
+                        <rss version="2.0"><channel><item>
+                                <source url="ftp://example.org/files">files</source>
+                                <source url="/relative/only">relative</source>
+                                <source url="https://example.org">Example</source>
+                        </item></channel></rss>
+                        XML;
+
+                $this->assertSame(['https://example.org'], RSSUtils::publisher_origins($feed));
+        }
+
+        public function test_a_document_that_is_not_xml_yields_nothing(): void {
+                $this->assertSame([], RSSUtils::publisher_origins('not xml at all'));
+                $this->assertSame([], RSSUtils::publisher_origins(''));
+        }
 }

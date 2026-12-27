@@ -17,6 +17,13 @@ class RSSUtils {
 	];
 
 	/**
+	 * Seconds allowed per request when chasing a publisher the feed merely names.
+	 *
+	 * Well below the 45s fetch default: this happens while someone waits on a subscribe.
+	 */
+	const PUBLISHER_FAVICON_TIMEOUT = 10;
+
+	/**
 	 * @param array<string, mixed> $article
 	 */
 	static function calculate_article_hash(array $article, PluginHost $pluginhost): string {
@@ -1915,13 +1922,26 @@ class RSSUtils {
 			->select_many('id', 'site_url', 'feed_url', 'favicon_is_custom')
 			->find_one($feed_id);
 
-		// The site URL is the page a favicon link lives on; the feed URL is the
-		// fallback for a feed whose site never parsed.
-		$icon_base = $feed && !$feed->favicon_is_custom ? ($feed->site_url ?: $feed->feed_url) : '';
-
 		// A custom icon or a feed without any URL needs no fetch. A failed fetch
 		// leaves favicon_last_checked alone, so the update daemon retries later.
-		if (!$icon_base || self::update_favicon($icon_base, $feed_id) === false) {
+		if (!$feed || $feed->favicon_is_custom) {
+			return false;
+		}
+
+		// The site URL is the page a favicon link lives on; the feed URL is the
+		// fallback for a feed whose site never parsed.
+		$icon_base = $feed->site_url ?: $feed->feed_url;
+
+		$found = $icon_base && self::update_favicon($icon_base, $feed_id) !== false;
+
+		// An aggregator feed names its publisher in the items, never in its own host:
+		// a Google News feed for one site carries that site in <source url="…">, while
+		// news.google.com itself serves neither a page we can parse nor /favicon.ico.
+		if (!$found && $feed->feed_url) {
+			$found = self::fetch_publisher_favicon($feed_id, $feed->feed_url, [$icon_base, $feed->feed_url]);
+		}
+
+		if (!$found) {
 			return false;
 		}
 
@@ -1939,8 +1959,131 @@ class RSSUtils {
 		return true;
 	}
 
-	static function update_favicon(string $site_url, int $feed): false|string {
-		$favicon_urls = self::get_favicon_urls($site_url);
+	/**
+	 * Look for an icon at the publishers a feed's items name.
+	 *
+	 * Only used when the feed's own host has no usable icon, so the extra feed download
+	 * costs nothing on the feeds that already worked. Every request here is bounded: this
+	 * runs inside a subscribe request, and a publisher that does not answer must not hold
+	 * it open for the fetch defaults.
+	 *
+	 * @param array<string> $tried_urls URLs whose hosts already refused to give an icon
+	 */
+	private static function fetch_publisher_favicon(int $feed_id, string $feed_url, array $tried_urls): bool {
+		$contents = UrlHelper::fetch([
+			'url' => $feed_url,
+			'max_size' => 4 * 1024 * 1024,
+			'timeout' => self::PUBLISHER_FAVICON_TIMEOUT,
+		]);
+
+		if (!$contents) {
+			return false;
+		}
+
+		$skip_hosts = [];
+		foreach ($tried_urls as $url) {
+			$host = parse_url($url, PHP_URL_HOST);
+
+			if ($host) {
+				$skip_hosts[] = (string)$host;
+			}
+		}
+
+		foreach (array_slice(self::publisher_origins($contents, $skip_hosts), 0, 2) as $origin) {
+			if (self::update_favicon($origin, $feed_id, self::PUBLISHER_FAVICON_TIMEOUT) !== false) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The origins a feed's items attribute their articles to, in document order.
+	 *
+	 * Google News puts the publisher in <source url="…"> on every item; Atom feeds do
+	 * the same with <source><link href="…">. Item links come last: they point at the
+	 * publisher unless the feed is an aggregator, which is exactly when this matters.
+	 *
+	 * @param array<string> $skip_hosts Hosts already asked for an icon
+	 * @return array<string> scheme://host[:port] origins, deduplicated
+	 */
+	public static function publisher_origins(string $contents, array $skip_hosts = []): array {
+		// loadXML() raises a ValueError, not a warning, for an empty document.
+		if (trim($contents) === '') {
+			return [];
+		}
+
+		$doc = new DOMDocument();
+
+		if (!@$doc->loadXML($contents, LIBXML_NONET)) {
+			return [];
+		}
+
+		$xpath = new DOMXPath($doc);
+		$urls = [];
+
+		// query() also yields namespace nodes, which have no attributes.
+		$elements = static function (string $query) use ($xpath): array {
+			$found = [];
+
+			foreach ($xpath->query($query) as $node) {
+				if ($node instanceof DOMElement) {
+					$found[] = $node;
+				}
+			}
+
+			return $found;
+		};
+
+		foreach ($elements('//*[local-name()="source"][@url]') as $source) {
+			$urls[] = $source->getAttribute('url');
+		}
+
+		foreach ($elements('//*[local-name()="source"]/*[local-name()="link"][@href]') as $link) {
+			$urls[] = $link->getAttribute('href');
+		}
+
+		foreach ($elements('//*[local-name()="item"]/*[local-name()="link"]') as $link) {
+			$urls[] = trim($link->textContent);
+		}
+
+		foreach ($elements('//*[local-name()="entry"]/*[local-name()="link"][@href]') as $link) {
+			$urls[] = $link->getAttribute('href');
+		}
+
+		$skip = array_map('strtolower', $skip_hosts);
+		$origins = [];
+
+		foreach ($urls as $url) {
+			$parts = parse_url(trim($url));
+
+			if (empty($parts['host']) || empty($parts['scheme'])) {
+				continue;
+			}
+
+			$scheme = strtolower($parts['scheme']);
+
+			if ($scheme !== 'http' && $scheme !== 'https') {
+				continue;
+			}
+
+			if (in_array(strtolower($parts['host']), $skip, true)) {
+				continue;
+			}
+
+			$origin = $scheme . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
+
+			if (!in_array($origin, $origins, true)) {
+				$origins[] = $origin;
+			}
+		}
+
+		return $origins;
+	}
+
+	static function update_favicon(string $site_url, int $feed, ?int $timeout = null): false|string {
+		$favicon_urls = self::get_favicon_urls($site_url, $timeout);
 
 		if (count($favicon_urls) == 0) {
 			Debug::log("favicon: couldn't find any favicon URLs for $site_url", Debug::LOG_VERBOSE);
@@ -1954,6 +2097,7 @@ class RSSUtils {
 			$contents = UrlHelper::fetch([
 				'url' => $favicon_url,
 				'max_size' => Config::get(Config::MAX_FAVICON_FILE_SIZE),
+				'timeout' => $timeout,
 				//'type' => 'image',
 			]);
 
@@ -2145,11 +2289,11 @@ class RSSUtils {
 	 * @access public
 	 * @return array<string> List of all determined favicon URLs or an empty array
 	 */
-	static function get_favicon_urls(string $url) : array {
+	static function get_favicon_urls(string $url, ?int $timeout = null) : array {
 
 		$favicon_urls = [];
 
-		if ($html = @UrlHelper::fetch(['url' => $url])) {
+		if ($html = @UrlHelper::fetch(['url' => $url, 'timeout' => $timeout])) {
 
 			$doc = new DOMDocument();
 			if (@$doc->loadHTML($html)) {
