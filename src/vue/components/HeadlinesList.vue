@@ -1811,7 +1811,15 @@ const sanitizePreview = (headline: Headline): string => {
   padding: 0;
 }
 
+/* A pinned CDM header has to sit exactly at the top of the list in every theme.
+   The themes were written for the legacy layout, where #headlines-frame began at
+   the viewport top: Feedly pushes every row down by a headline height and pulls
+   its expanded header up by the same amount, and the grid cards lift theirs by
+   8px. The Vue list already starts below the app header, so those offsets left
+   the header short of the list top - a gap above it that the article kept
+   scrolling through. */
 #content-wrap#content-wrap .headlines-list-content > .cdm > .header {
+  top: 0 !important;
   display: grid;
   grid-template-areas: "left title feed updated right" !important;
   grid-template-columns: auto minmax(0, 1fr) auto auto auto !important;
@@ -2097,7 +2105,7 @@ const sanitizePreview = (headline: Headline): string => {
   display: -webkit-box !important;
   overflow: hidden !important;
   white-space: normal !important;
-  word-break: break-word !important;
+  overflow-wrap: break-word !important;
   /* Three lines, then an ellipsis: enough for a long headline and still a
      predictable row height. */
   -webkit-box-orient: vertical !important;
@@ -2130,7 +2138,7 @@ const sanitizePreview = (headline: Headline): string => {
   overflow: visible !important;
   white-space: normal !important;
   text-overflow: clip !important;
-  word-break: break-word !important;
+  overflow-wrap: break-word !important;
   /* Feedly clamps `.cdm .title` to three lines with -webkit-box; unset it or a
      long headline stops at line three however much room there is. */
   display: block !important;
@@ -2677,17 +2685,6 @@ const sanitizePreview = (headline: Headline): string => {
    scroll above the list top and be marked read. */
 .headlines-list[data-auto-catchup='true'] .headlines-end:not(.headlines-end--inline) {
   min-height: calc(100vh - var(--app-header-height, 44px));
-}
-
-/* A pinned CDM header has to sit exactly at the top of the list in every
-   theme. The themes were written for the legacy layout, where #headlines-frame
-   began at the viewport top: Feedly pushes every row down by a headline height
-   and pulls its expanded header up by the same amount, and the grid cards lift
-   theirs by 8px. The Vue list already starts below the app header, so those
-   offsets left the header short of the list top - a gap above it that the
-   article kept scrolling through. */
-#content-wrap#content-wrap .headlines-list-content > .cdm > .header {
-  top: 0 !important;
 }
 
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame > :not(.pull-refresh) {

@@ -1905,32 +1905,23 @@ class RSSUtils {
 	 * @return bool true when the feed has an icon afterwards
 	 */
 	public static function update_feed_favicon(int $feed_id): bool {
-		$feed = ORM::for_table('ttrss_feeds')
-			->select_many('id', 'site_url', 'feed_url', 'favicon_is_custom')
-			->find_one($feed_id);
-
-		if (!$feed || $feed->favicon_is_custom) {
-			return false;
-		}
-
 		$favicon_cache = DiskCache::instance('feed-icons');
 
 		if ($favicon_cache->exists((string)$feed_id)) {
 			return true;
 		}
 
+		$feed = ORM::for_table('ttrss_feeds')
+			->select_many('id', 'site_url', 'feed_url', 'favicon_is_custom')
+			->find_one($feed_id);
+
 		// The site URL is the page a favicon link lives on; the feed URL is the
 		// fallback for a feed whose site never parsed.
-		$icon_base = $feed->site_url ?: $feed->feed_url;
+		$icon_base = $feed && !$feed->favicon_is_custom ? ($feed->site_url ?: $feed->feed_url) : '';
 
-		if (!$icon_base) {
-			return false;
-		}
-
-		Debug::log("favicon: fetching at subscribe time for feed $feed_id ($icon_base)", Debug::LOG_VERBOSE);
-
-		if (self::update_favicon($icon_base, $feed_id) === false) {
-			// Leave favicon_last_checked alone so the update daemon retries later.
+		// A custom icon or a feed without any URL needs no fetch. A failed fetch
+		// leaves favicon_last_checked alone, so the update daemon retries later.
+		if (!$icon_base || self::update_favicon($icon_base, $feed_id) === false) {
 			return false;
 		}
 
