@@ -36,21 +36,21 @@ class Bookmarklets extends Plugin {
 			// query string, so a category-specific bookmarklet prefills the form. Credentials
 			// are read from the POST body only: a password in a URL lands in browser history,
 			// in the proxy log and in the referer.
-			$cat_id = (int) ($_POST["cat_id"] ?? $_GET["cat_id"] ?? 0);
-			$update_interval = (int) ($_POST["update_interval"] ?? $_GET["update_interval"] ?? 0);
+			$cat_id = intval($_POST["cat_id"] ?? $_GET["cat_id"] ?? 0);
+			$update_interval = intval($_POST["update_interval"] ?? $_GET["update_interval"] ?? 0);
 			$need_auth = !empty($_POST["need_auth"]) || !empty($_GET["need_auth"]);
 			$auth_login = (string) ($_POST["login"] ?? "");
 			$auth_pass = (string) ($_POST["pass"] ?? "");
 
 			// ttrss_feeds.cat_id has a foreign key, so an unknown category would make the
 			// insert fail. Fall back to Uncategorized instead.
-			if (!in_array($cat_id, $this->_get_category_ids((int)$_SESSION["uid"]), true)) {
+			if (in_array($cat_id, $this->_get_category_ids(intval($_SESSION["uid"])), true) === false) {
 				$cat_id = 0;
 			}
 
 			// A prefilled interval the select does not offer would leave its first option
 			// selected in the browser, and that option is "disable updates".
-			if (!array_key_exists($update_interval, Feeds::_get_update_intervals())) {
+			if (array_key_exists($update_interval, Feeds::_get_update_intervals()) === false) {
 				$update_interval = 0;
 			}
 
@@ -117,7 +117,7 @@ class Bookmarklets extends Plugin {
 
 					<fieldset>
 						<label for="pass"><?= __("Password:") ?></label>
-						<input id="pass" type="password" name="pass" autocomplete="off" value="" placeholder="<?= $auth_pass ? __("saved password") : "" ?>">
+						<input id="pass" type="password" name="pass" autocomplete="off" value="" placeholder="<?= $auth_pass !== "" ? __("saved password") : "" ?>">
 					</fieldset>
 
 					<button class="alt-primary" type="submit">
@@ -130,8 +130,8 @@ class Bookmarklets extends Plugin {
 			} else {
 
 				$rc = Feeds::_subscribe($feed_url, $cat_id,
-					$need_auth ? $auth_login : "",
-					$need_auth ? $auth_pass : "",
+					$need_auth === true ? $auth_login : "",
+					$need_auth === true ? $auth_pass : "",
 					$update_interval);
 				$feed_urls = false;
 
@@ -166,7 +166,7 @@ class Bookmarklets extends Plugin {
 						<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
 						<?= \Controls\hidden_tag("cat_id", (string)$cat_id) ?>
 						<?= \Controls\hidden_tag("update_interval", (string)$update_interval) ?>
-						<?php if ($need_auth) { ?>
+						<?php if ($need_auth === true) { ?>
 							<?= \Controls\hidden_tag("need_auth", "on") ?>
 							<p class="feed_auth_note"><?= __("Credentials are not carried over; add them in the subscription options.") ?></p>
 						<?php } ?>

@@ -9,30 +9,35 @@
 export async function copyText(text: string): Promise<boolean> {
   if (!text) return false;
 
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  const clipboard = (globalThis as { navigator?: Navigator }).navigator?.clipboard;
+
+  if (clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(text);
+      await clipboard.writeText(text);
       return true;
     } catch {
       // Denied permission or an insecure context: try the fallback instead.
     }
   }
 
-  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') {
+  // Tests and non-browser callers have no document; there is nothing to fall back to.
+  const doc = (globalThis as { document?: Document }).document;
+
+  if (!doc || typeof doc.execCommand !== 'function') {
     return false;
   }
 
-  const holder = document.createElement('textarea');
+  const holder = doc.createElement('textarea');
   holder.value = text;
   holder.setAttribute('readonly', '');
   holder.style.position = 'fixed';
   holder.style.top = '0';
   holder.style.opacity = '0';
-  document.body.append(holder);
+  doc.body.append(holder);
   holder.select();
 
   try {
-    return document.execCommand('copy');
+    return doc.execCommand('copy');
   } catch {
     return false;
   } finally {
