@@ -165,7 +165,10 @@ class Google_News_Image extends Plugin {
 	/** @param array<int, FeedEnclosure> $enclosures */
 	private static function hasImage(array $enclosures): bool {
 		foreach ($enclosures as $enclosure) {
-			$type = $enclosure->type ?: UrlHelper::guessContentTypeFromUrl($enclosure->link);
+			$type = $enclosure->type;
+			if ($type === "" || $type === null) {
+				$type = UrlHelper::guessContentTypeFromUrl($enclosure->link);
+			}
 
 			if (str_starts_with($type, "image/") === true) {
 				return true;
