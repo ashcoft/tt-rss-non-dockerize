@@ -929,10 +929,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     if (typeof virtualFeedId === 'number' && virtualRows > 0) {
       feedsStore.updateSpecialUnread(virtualFeedId, step * virtualRows);
     }
-    // What this request moved, so a failed recovery can take back exactly that
-    // and leave whatever another request did meanwhile alone.
-    const countersAfter = feedsStore.captureCounters();
-
     try {
       const failure = await requestReadState(articleIds, read);
 
