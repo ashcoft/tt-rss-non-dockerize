@@ -453,6 +453,24 @@ test('reset drops an answer that outlives the session', async () => {
   assert.deepEqual(store.feeds.value, [], 'the sidebar stays empty after logout');
 });
 
+test('a background refresh retires the banner of a failed load', async () => {
+  const state = { fail: true };
+  const api = {
+    getFeedTree: async () => (
+      state.fail ? { status: 1, error: 'tree unavailable' } : treeContent('Restored')
+    ),
+  };
+  const store = loadFeedsStore(api);
+
+  await store.loadFeeds();
+  assert.equal(store.error.value, 'tree unavailable');
+
+  // The sidebar is healthy again: the banner that says otherwise must go.
+  state.fail = false;
+  await store.loadFeeds({ background: true });
+  assert.equal(store.error.value, null);
+});
+
 test('a poll cannot invalidate the reload a subscription waits for', async () => {
   const state = { answers: [] };
   const api = {

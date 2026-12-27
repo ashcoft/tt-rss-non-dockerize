@@ -613,7 +613,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // seen. The other order costs one row that comes back in the page and is
     // dropped as a duplicate below.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
-    const offset = skipPast ?? (unreadOnly
+    const stepPast = skipPast;
+    skipPast = null;
+    const offset = stepPast ?? (unreadOnly
       ? headlines.value.filter(headline => !headline.is_read).length
       : headlines.value.length);
     skip.value = offset;
@@ -654,8 +656,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
         headlines.value.push(...unique);
         // A full page that brought nothing new would come back from the same
-        // offset forever, so step past it instead of stopping: the rows after it
-        // have not been seen yet.
+        // offset forever, so step past it once instead of stopping: the previous
+        // client grew its offset the same way, and the rows behind it have not
+        // been seen yet. Keeping the override would then skip the rows the reads
+        // uncover, so it is dropped as soon as a read settles.
         skipPast = unique.length > 0 || newHeadlines.length < pageSize
           ? null
           : offset + newHeadlines.length;
@@ -697,7 +701,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       selectedArticle.value = article;
 
       if (!headline.is_read) {
-        const feedsStore = useFeedsStore();
         // The copy in the reader pane shows the article as read at once. The row
         // itself is left to markAsRead, which flags it, holds the overlay that
         // keeps an older page from showing it unread, and owns the counter
@@ -707,14 +710,14 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         try {
           await markAsRead([articleId]);
         } catch {
-          // The mutation re-read the counters after putting the row back; if
-          // that request failed as well the badge keeps the decrease from the
-          // read that never happened.
-          const applied = await feedsStore.refreshCounters();
-          if (!applied) feedsStore.updateFeedUnread(headline.feed_id, 1);
+          // Nothing to report here: markAsRead put the row back, and the counters
+          // with it, or it lost the row to a newer write that keeps its state.
         } finally {
+          // The list may hold a copy of the article now: the reader shows what
+          // the row shows, not what the captured object did.
+          const visible = headlines.value.find(h => h.id === articleId);
           if (selectedArticle.value === article) {
-            article.is_read = headline.is_read;
+            article.is_read = visible ? visible.is_read : headline.is_read;
           }
         }
       }
@@ -742,6 +745,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * standing for as long as the slowest batch takes.
    */
   function flagRows(articleIds: number[], read: boolean) {
+    // Which rows the server considers unread may have changed with this write,
+    // so an offset derived from an older page no longer holds.
+    skipPast = null;
+
     const step = read ? -1 : 1;
     const changed: Headline[] = [];
     const feedDeltas = new Map<number, number>();
@@ -781,11 +788,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     for (const [id, entry] of owned) {
       if (!clearPendingRead(id, entry.owner)) continue;
 
+      // A row this request never wrote stays as it is: an article that was
+      // already read did not turn unread because the request failed.
+      if (!entry.row) continue;
+
       // The overlay was applied to whatever row the list holds for this id, so
       // that row is the one to repair, even when a page replaced the captured
       // one. Reaching here means no newer write has taken the row over.
       const visible = headlines.value.find(h => h.id === id) ?? entry.row;
-      if (visible && visible.is_read === read) visible.is_read = !read;
+      if (visible.is_read === read) visible.is_read = !read;
     }
   }
 
@@ -810,13 +821,22 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       : 0;
 
     feedsStore.beginCounterMutation();
+    // What the badges said before the optimistic deltas: a clamped decrement has
+    // no inverse, so a failed recovery puts these numbers back verbatim.
+    const countersBefore = feedsStore.captureCounters();
     // Every row this request names gets an owner, including the ones already in
     // the requested state: a second request for the same row takes a new owner,
     // and the older one must not clear that overlay or undo the row when it
-    // fails. Only the rows flagged above are undone, and only while owned here.
+    // fails. Only rows this request wrote are undone, and only while owned here.
+    const flagged = new Set(changed);
     const owned = new Map<number, { owner: object; row: Headline | null }>();
     for (const id of articleIds) {
-      owned.set(id, { owner: markPendingRead(id, read), row: headlines.value.find(h => h.id === id) ?? null });
+      // A row is undone only when this request changed it or a write still in
+      // flight had: an article that was already read stays read, and so does one
+      // a newer read owns.
+      const inFlight = pendingReadState.has(id);
+      const row = headlines.value.find(h => h.id === id) ?? null;
+      owned.set(id, { owner: markPendingRead(id, read), row: row && (flagged.has(row) || inFlight) ? row : null });
     }
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
@@ -834,8 +854,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         revertOwnedRows(owned, read);
         // The optimistic deltas may have been clamped at zero or superseded by
         // a newer mutation, so the server's own numbers are the only safe
-        // answer.
-        await feedsStore.refreshCounters();
+        // answer. When that request fails too, put back the numbers from before
+        // this request: a clamped decrement cannot be undone by adding one.
+        const refreshed = await feedsStore.refreshCounters();
+        if (!refreshed) feedsStore.restoreCounters(countersBefore);
         throw new Error(failure);
       }
     } catch (err) {

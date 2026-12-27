@@ -85,7 +85,7 @@ function installGlobals({ csrf = 'session-token' } = {}) {
 function stubFetch(responses) {
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method, body: options.body ?? '' });
+    calls.push({ url: String(url), method: options.method, body: options.body ?? '', signal: options.signal });
     const next = responses.shift();
     if (next === undefined) throw new Error(`Unexpected fetch to ${url}`);
     return {
@@ -109,6 +109,55 @@ test('backend call posts the CSRF token in the body, never the query string', as
   assert.equal(calls[0].method, 'POST');
   assert.ok(calls[0].body.includes('csrf_token=real-token'));
   assert.equal(calls[0].url, '/backend.php');
+});
+
+test('every request carries a deadline', async () => {
+  installGlobals({ csrf: 'real-token' });
+  const calls = stubFetch([{ text: JSON.stringify({ counters: [] }) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('real-token');
+
+  await backend.call('RPC', 'getAllCounters');
+
+  assert.ok(calls[0].signal, 'the request is abortable');
+});
+
+test('a body that never arrives fails inside the transport', async () => {
+  installGlobals({ csrf: 'real-token' });
+  // fetch() resolves once the headers are in; the body can still stall, and the
+  // deadline has to cover it.
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => {
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    },
+  });
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('real-token');
+
+  await assert.rejects(
+    () => backend.call('RPC', 'getAllCounters'),
+    (error) => error instanceof LegacyProtocolError && /no answer within 60s/.test(error.message)
+  );
+});
+
+test('a browser without AbortSignal.timeout still reaches the backend', async () => {
+  installGlobals({ csrf: 'real-token' });
+  const saved = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+  delete AbortSignal.timeout;
+
+  try {
+    stubFetch([{ text: JSON.stringify({ counters: [] }) }]);
+    const backend = new LegacyBackend();
+    backend.setCsrfToken('real-token');
+
+    const response = await backend.call('RPC', 'getAllCounters');
+
+    assert.deepEqual(response.body, { counters: [] });
+  } finally {
+    if (saved) Object.defineProperty(AbortSignal, 'timeout', saved);
+  }
 });
 
 test('the literal "auto" placeholder is never sent as a CSRF token', async () => {

@@ -182,13 +182,29 @@ export const useFeedsStore = defineStore('feeds', () => {
   });
 
   // Actions
-  /** Counters as they stand now, keyed the way a tree snapshot is. */
+  /** Counters as they stand now, for a caller that may have to put them back. */
   function captureCounters() {
     return {
       feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
       categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
       special: specialCounters.value,
+      global: globalUnread.value,
     };
+  }
+
+  /** Put the counters back exactly as they were: a clamped delta has no inverse. */
+  function restoreCounters(snapshot: ReturnType<typeof captureCounters>) {
+    for (const feed of feeds.value) {
+      const unread = snapshot.feeds.get(feed.id);
+      if (typeof unread === 'number') feed.unread = unread;
+    }
+    for (const category of categories.value) {
+      const unread = snapshot.categories.get(category.id);
+      if (typeof unread === 'number') category.unread = unread;
+    }
+    specialCounters.value = snapshot.special;
+    globalUnread.value = snapshot.global;
+    countersChanged();
   }
 
   /**
@@ -234,15 +250,17 @@ export const useFeedsStore = defineStore('feeds', () => {
     // A poll must not invalidate a load someone is waiting for: the reload after
     // a subscription would be dropped by a poll that started later, and a failed
     // poll would leave the new feed out of the sidebar.
-    if (options.background && foregroundLoads > 0) return;
+    if (options.background && foregroundLoads.size > 0) return;
 
     // A slower answer must not put an older tree back on top of a newer one, and
     // reset() bumps this so an answer that outlives a logout is dropped.
     const sequence = (treeSequence += 1);
+    const token = (loadToken += 1);
     if (!options.background) {
-      foregroundLoads += 1;
+      foregroundLoads.add(token);
       loading.value = true;
       error.value = null;
+      treeError = null;
     }
     // A tree answer is only as new as the moment its request started.
     const generation = countersGeneration;
@@ -255,24 +273,28 @@ export const useFeedsStore = defineStore('feeds', () => {
 
       if (response.status === 0) {
         applyFeedTree(response.content, countersStale(generation, pending));
+        // A poll that restores the sidebar also retires the banner that an
+        // earlier failed load left behind.
+        if (treeError !== null && error.value === treeError) error.value = null;
+        treeError = null;
       } else if (options.background) {
         // The poll runs while someone is reading: a failed sidebar refresh must
         // not push an error banner into the headline list.
         console.warn('Background feed tree refresh failed:', response.error ?? response.status);
       } else {
-        error.value = response.error ?? 'Failed to load feeds';
+        error.value = treeError = response.error ?? 'Failed to load feeds';
       }
     } catch (err) {
       if (!options.background) {
-        error.value = err instanceof Error ? err.message : 'Unknown error';
+        error.value = treeError = err instanceof Error ? err.message : 'Unknown error';
       }
       console.error('Failed to load feeds:', err);
     } finally {
       if (!options.background) {
         // The spinner belongs to the loads, not to the newest sequence: a poll
         // that bumps the sequence would otherwise leave it on forever.
-        foregroundLoads = Math.max(0, foregroundLoads - 1);
-        if (foregroundLoads === 0) loading.value = false;
+        foregroundLoads.delete(token);
+        if (foregroundLoads.size === 0) loading.value = false;
       }
     }
   }
@@ -330,8 +352,15 @@ export const useFeedsStore = defineStore('feeds', () => {
   let countersGeneration = 0;
   /** Bumped by every tree request and by reset(), so a stale answer is dropped. */
   let treeSequence = 0;
-  /** Loads whose caller is waiting for the answer; the spinner belongs to them. */
-  let foregroundLoads = 0;
+  /**
+   * Loads whose caller is waiting for the answer; the spinner belongs to them.
+   * Keyed per load, so a load reset() dropped cannot clear the spinner of the
+   * one that replaced it.
+   */
+  const foregroundLoads = new Set<number>();
+  let loadToken = 0;
+  /** The message the last failed foreground load put in `error`, if any. */
+  let treeError: string | null = null;
   let pendingMutations = 0;
   let countersRequest: Promise<boolean> | null = null;
   let countersRerun = false;
@@ -397,12 +426,9 @@ export const useFeedsStore = defineStore('feeds', () => {
   /**
    * Re-read every counter, e.g. after an article action changed unread state.
    * Concurrent calls share one request; a snapshot that a local change made
-   * obsolete is dropped and the request is repeated once.
-   */
-  /**
-   * Re-read the counters. Resolves false when the server's numbers were not
-   * applied, so a caller that rolled something back locally knows the badges
-   * still need its own correction.
+   * obsolete is dropped and the request is repeated once. Resolves false when
+   * the server's numbers never landed, so a caller that rolled something back
+   * knows the badges still need its own correction.
    */
   async function refreshCounters(): Promise<boolean> {
     if (countersRequest) {
@@ -495,7 +521,9 @@ export const useFeedsStore = defineStore('feeds', () => {
     if (countersRerun && pendingMutations === 0) {
       countersRerun = false;
 
-      return refreshCounters();
+      // The repeat exists for a mutation that landed mid-request; its failure
+      // does not take back numbers this request already applied.
+      return (await refreshCounters()) || applied;
     }
 
     return applied;
@@ -530,8 +558,9 @@ export const useFeedsStore = defineStore('feeds', () => {
   function reset() {
     // Any answer still in flight belongs to the session that just ended.
     treeSequence += 1;
-    foregroundLoads = 0;
+    foregroundLoads.clear();
     loading.value = false;
+    treeError = null;
     feeds.value = [];
     categories.value = [];
     currentFeedId.value = null;
@@ -1166,6 +1195,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateFeedUnread,
     updateCategoryUnread,
     updateSpecialUnread,
+    captureCounters,
+    restoreCounters,
     refreshCounters,
     beginCounterMutation,
     endCounterMutation,

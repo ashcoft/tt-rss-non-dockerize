@@ -34,10 +34,11 @@ export class LegacyApiError extends Error {
 
 /**
  * A request that never answers would hold the poll, the sidebar spinner and the
- * counters forever, so every request gets a deadline.
+ * counters forever, so every request gets a deadline. Uploads carry a file, so
+ * they get the longer one.
  */
 const REQUEST_TIMEOUT_MS = 60_000;
-const UPLOAD_TIMEOUT_MS = 300_000;
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 /** Thrown when the request could not be completed as specified. */
 export class LegacyProtocolError extends Error {
@@ -229,8 +230,7 @@ export class LegacyBackend {
     method: string,
     body: URLSearchParams
   ): Promise<LegacyResponse> {
-    const response = await this.send(op, method, body);
-    const raw = await response.text();
+    const { raw } = await this.send(op, method, body);
     const parsed = parseBody(raw);
     throwIfBackendError(parsed);
 
@@ -261,8 +261,7 @@ export class LegacyBackend {
     }
     form.set(fileField, file, fileName);
 
-    const response = await this.sendMultipart(op, method, form);
-    const raw = await response.text();
+    const { raw } = await this.sendMultipart(op, method, form);
     const parsed = parseBody(raw);
     throwIfBackendError(parsed);
 
@@ -293,32 +292,23 @@ export class LegacyBackend {
     return token;
   }
 
-  /** POST the encoded request and surface transport/HTTP failures. */
-  private async send(op: string, method: string, body: URLSearchParams): Promise<Response> {
-    let response: Response;
-
-    try {
-      response = await fetch(this.baseUrl, {
+  /** POST the encoded request and read its body inside the deadline. */
+  private async send(
+    op: string,
+    method: string,
+    body: URLSearchParams
+  ): Promise<{ response: Response; raw: string }> {
+    return this.sendRequest(
+      op,
+      method,
+      {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-    } catch (cause) {
-      markNetworkFailure();
-      const detail = cause instanceof Error ? cause.message : String(cause);
-      throw new LegacyProtocolError(`${op}->${method} request failed: ${detail}`);
-    }
-
-    markNetworkSuccess();
-
-    if (!response.ok) {
-      if (response.status >= 500) markNetworkFailure();
-      throw new LegacyProtocolError(`${op}->${method} returned HTTP ${response.status}.`);
-    }
-
-    return response;
+      },
+      REQUEST_TIMEOUT_MS
+    );
   }
 
   /** POST a multipart body. The browser sets the Content-Type boundary. */
@@ -326,30 +316,55 @@ export class LegacyBackend {
     op: string,
     method: string,
     form: FormData
-  ): Promise<Response> {
-    let response: Response;
+  ): Promise<{ response: Response; raw: string }> {
+    return this.sendRequest(
+      op,
+      method,
+      { method: 'POST', credentials: 'include', body: form },
+      UPLOAD_TIMEOUT_MS
+    );
+  }
+
+  /**
+   * Send one request and read its body, all under the same deadline.
+   *
+   * `fetch()` resolves as soon as the headers arrive, so reading here is what
+   * keeps a stalled body inside the error handling; and the deadline is built
+   * from an `AbortController` so a browser without `AbortSignal.timeout()` can
+   * still reach the server.
+   */
+  private async sendRequest(
+    op: string,
+    method: string,
+    init: RequestInit,
+    timeoutMs: number
+  ): Promise<{ response: Response; raw: string }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      response = await fetch(this.baseUrl, {
-        method: 'POST',
-        credentials: 'include',
-        body: form,
-        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      });
+      const response = await fetch(this.baseUrl, { ...init, signal: controller.signal });
+      const raw = response.ok ? await response.text() : '';
+      markNetworkSuccess();
+
+      if (!response.ok) {
+        if (response.status >= 500) markNetworkFailure();
+        throw new LegacyProtocolError(`${op}->${method} returned HTTP ${response.status}.`);
+      }
+
+      return { response, raw };
     } catch (cause) {
+      // An HTTP failure already reported its own status above.
+      if (cause instanceof LegacyProtocolError) throw cause;
+
       markNetworkFailure();
-      const detail = cause instanceof Error ? cause.message : String(cause);
+      const detail = cause instanceof Error && cause.name === 'AbortError'
+        ? `no answer within ${Math.round(timeoutMs / 1000)}s`
+        : cause instanceof Error ? cause.message : String(cause);
       throw new LegacyProtocolError(`${op}->${method} request failed: ${detail}`);
+    } finally {
+      clearTimeout(timer);
     }
-
-    markNetworkSuccess();
-
-    if (!response.ok) {
-      if (response.status >= 500) markNetworkFailure();
-      throw new LegacyProtocolError(`${op}->${method} returned HTTP ${response.status}.`);
-    }
-
-    return response;
   }
 }
 

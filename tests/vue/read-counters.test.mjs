@@ -278,6 +278,37 @@ test('a failed open leaves the row the list now shows unread', async () => {
   assert.equal(feedsStore.feeds.value[0].unread, 5);
 });
 
+test('a failed read leaves the rows that were already read alone', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [{ ...headline(10), is_read: true }, headline(11)];
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => countersResponse({ feed: 4 });
+
+  await store.markAsRead([10, 11]).catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, true, 'the server never had it unread');
+  assert.equal(store.headlines.value[1].is_read, false, 'the read that failed is undone');
+});
+
+test('a failed read does not raise a badge that was already empty', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  feedsStore.feeds.value = [{ id: 7, title: 'Feed', unread: 0, cat_id: null }];
+  feedsStore.specialCounters.value = { '-3': 0 };
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  await store.markAsRead([10]).catch(() => {});
+
+  // The decrement was clamped at zero, so there is nothing to put back.
+  assert.equal(store.headlines.value[0].is_read, false);
+  assert.equal(feedsStore.feeds.value[0].unread, 0);
+});
+
 test('a failed open does not undo a read that took the row over', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   const feedsStore = feedsWithUnread();
