@@ -7,6 +7,19 @@ class Article extends Handler_Protected {
 	/** how many article pages to probe for an image in one request */
 	private const MAX_REMOTE_IMAGE_FETCHES = 10;
 
+	/** Versioned so a miss cached by an older extraction stops blocking a page
+	 *  that does have an image. */
+	private const REMOTE_IMAGE_CACHE_PREFIX = "og_image:v2:";
+
+	private const NO_REMOTE_IMAGE = "none";
+
+	/** How long a page without a preview image is remembered before it is probed
+	 *  again: pages gain images, and a permanent miss is a permanent blind spot. */
+	private const NEGATIVE_CACHE_TTL = 604800;
+
+	/** Endpoint that turns a Google News item id into the publisher URL. */
+	private const GOOGLE_NEWS_LOOKUP_URL = "https://news.google.com/_/DotsSplashUi/data/batchexecute";
+
 	private static int $remoteImageFetches = 0;
 
 	const CATCHUP_MODE_MARK_AS_READ = 0;
@@ -729,8 +742,27 @@ class Article extends Handler_Protected {
 		}
 
 		$cache = DiskCache::instance("images");
+		$cacheKey = self::remoteImageCacheKey($url);
 
-		return $cache->exists(hash("sha256", "og_image:" . $url));
+		if ($cache->exists($cacheKey) === false) {
+			return false;
+		}
+
+		return !self::isStaleMiss($cache, $cacheKey);
+	}
+
+	private static function remoteImageCacheKey(string $url): string {
+		return self::REMOTE_IMAGE_CACHE_PREFIX . hash("sha256", $url);
+	}
+
+	private static function isStaleMiss(DiskCache $cache, string $cacheKey): bool {
+		if ((string)$cache->get($cacheKey) !== self::NO_REMOTE_IMAGE) {
+			return false;
+		}
+
+		$stamp = $cache->get_mtime($cacheKey);
+
+		return $stamp === null || $stamp === false || time() - (int)$stamp > self::NEGATIVE_CACHE_TTL;
 	}
 
 	/**
@@ -753,20 +785,111 @@ class Article extends Handler_Protected {
 
 		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, false) === false) {
 			$cache = DiskCache::instance("images");
-			$cacheKey = hash("sha256", "og_image:" . $url);
+			$cacheKey = self::remoteImageCacheKey($url);
 
-			if ($cache->exists($cacheKey) === true) {
-				$image = (string)$cache->get($cacheKey);
+			if ($cache->exists($cacheKey) === true && self::isStaleMiss($cache, $cacheKey) === false) {
+				$cached = (string)$cache->get($cacheKey);
+				$image = $cached === self::NO_REMOTE_IMAGE ? "" : $cached;
 			} elseif ($allowDownload === true
 					&& self::$remoteImageFetches < self::MAX_REMOTE_IMAGE_FETCHES
 					&& $cache->is_writable() === true) {
 				self::$remoteImageFetches++;
 				$image = self::downloadRemoteImage($url);
-				$cache->put($cacheKey, $image);
+				$cache->put($cacheKey, $image !== "" ? $image : self::NO_REMOTE_IMAGE);
 			}
 		}
 
 		return $image;
+	}
+
+	/**
+	 * Preview image of the publisher page a Google News item points at.
+	 */
+	private static function googleNewsImage(string $html, string $url, int $max_size, int $timeout): string {
+		$target = self::googleNewsTarget($html, $url, $max_size, $timeout);
+
+		if ($target === "") {
+			return "";
+		}
+
+		[$targetHtml, , $targetUrl] = UrlHelper::fetchWithState([
+			"url" => $target,
+			"max_size" => $max_size,
+			"timeout" => $timeout,
+			"strict_private_ip" => true,
+		]);
+
+		if (!is_string($targetHtml) || $targetHtml === "") {
+			return "";
+		}
+
+		$base = is_string($targetUrl) && $targetUrl !== "" ? $targetUrl : $target;
+
+		return ArticleImage::extract($targetHtml, $base);
+	}
+
+	/**
+	 * Publisher URL behind a Google News item id.
+	 *
+	 * The item page carries a signature and a timestamp that the lookup endpoint
+	 * requires; the id alone is opaque.
+	 */
+	private static function googleNewsTarget(string $html, string $url, int $max_size, int $timeout): string {
+		$articleId = ArticleImage::googleNewsArticleId($url);
+
+		if ($articleId === "") {
+			return "";
+		}
+
+		preg_match('/data-n-a-sg="([^"]+)"/', $html, $signature);
+		preg_match('/data-n-a-ts="(\d+)"/', $html, $stamp);
+
+		if (($signature[1] ?? "") === "" || ($stamp[1] ?? "") === "") {
+			return "";
+		}
+
+		$request = [
+			"garturlreq", [
+				["X", "X", ["X", "X"], null, null, 1, 1, self::googleNewsLocale($url), null, 1, null, null, null, null, null, 0, 1],
+				"X", "X", 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0],
+			$articleId, (int)$stamp[1], $signature[1]];
+
+		$payload = [[["Fbv4je", json_encode($request), null, "generic"]]];
+
+		[$body] = UrlHelper::fetchWithState([
+			"url" => self::GOOGLE_NEWS_LOOKUP_URL,
+			"post_query" => ["f.req" => (string)json_encode($payload)],
+			"max_size" => $max_size,
+			"timeout" => $timeout,
+			"http_accept" => "*/*",
+			"strict_private_ip" => true,
+		]);
+
+		if (!is_string($body)) {
+			return "";
+		}
+
+		// The endpoint answers with an XSSI prefix and a frame list; the publisher
+		// URL is the second element of a JSON string in the first frame.
+		$frames = json_decode((string)preg_replace('/^\)\]\}\'\s*/', "", $body), true);
+		$answer = is_array($frames) && is_string($frames[0][2] ?? null) ? json_decode($frames[0][2], true) : null;
+		$target = is_array($answer) ? (string)($answer[1] ?? "") : "";
+
+		if ($target === "" || UrlHelper::validate($target, true) === false) {
+			return "";
+		}
+
+		return UrlHelper::has_disallowed_ip($target, true, false) === true ? "" : $target;
+	}
+
+	/** Language and region the lookup expects, taken from the item link when set. */
+	private static function googleNewsLocale(string $url): string {
+		parse_str((string)parse_url($url, PHP_URL_QUERY), $query);
+
+		$region = strtoupper((string)($query["gl"] ?? ""));
+		$language = explode("-", (string)($query["hl"] ?? ""))[0];
+
+		return ($region !== "" ? $region : "US") . ":" . ($language !== "" ? $language : "en");
 	}
 
 	private static function downloadRemoteImage(string $url): string {
@@ -795,6 +918,13 @@ class Article extends Handler_Protected {
 				&& UrlHelper::validate($effectiveUrl, true) !== false
 				&& UrlHelper::has_disallowed_ip($effectiveUrl, true, false) === false) {
 			$articleUrl = $effectiveUrl;
+		}
+
+		// A Google News item page describes the aggregator, not the story: its own
+		// preview image is one brand tile shared by every item. Resolve the publisher
+		// page and take the image from there.
+		if (ArticleImage::isGoogleNewsArticleUrl($url) === true) {
+			return $html !== false ? self::googleNewsImage((string)$html, $url, $maxSize, $timeout) : "";
 		}
 
 		if ($html !== false && $isHtml === true) {

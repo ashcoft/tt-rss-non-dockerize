@@ -1,5 +1,14 @@
 <?php
 class ArticleImage {
+        /** Script-driven pages keep their metadata deep in the document (a Google
+         *  News article page puts og:image at ~590 KB), so the document is parsed
+         *  up to the size the fetcher is willing to download. */
+        private const MAX_PARSE_CHARS = 2097152;
+
+        /** The content-image guess stays on the start of the page: a header logo is
+         *  a better answer than whatever a script blob at the end references. */
+        private const CONTENT_SCAN_CHARS = 524288;
+
         /**
          * Extract the social preview image from an article page.
          *
@@ -7,17 +16,66 @@ class ArticleImage {
          * falling back to the first content image.
          */
         public static function extract(string $html, string $base_url): string {
-                $image = "";
-
-                if (trim($html) !== "") {
-                        $doc = self::loadHtmlDocument($html);
-
-                        if ($doc !== null) {
-                                $image = self::findOgImage($doc, $base_url);
-                        }
+                if (trim($html) === "") {
+                        return "";
                 }
 
-                return $image;
+                $doc = self::loadHtmlDocument(self::clamp($html, self::MAX_PARSE_CHARS));
+
+                if ($doc === null) {
+                        return "";
+                }
+
+                $image = self::findMetadataImage($doc, $base_url);
+
+                if ($image !== "") {
+                        return $image;
+                }
+
+                $start = self::clamp($html, self::CONTENT_SCAN_CHARS);
+
+                if ($start !== $html) {
+                        $doc = self::loadHtmlDocument($start);
+                }
+
+                return $doc !== null ? self::findContentImage($doc, $base_url) : "";
+        }
+
+        private static function clamp(string $html, int $chars): string {
+                return mb_strlen($html) > $chars ? mb_substr($html, 0, $chars) : $html;
+        }
+
+        /**
+         * Whether the URL is a Google News item page rather than an article.
+         *
+         * Those pages describe the aggregator: their preview image is one brand tile
+         * shared by every item, so the publisher page has to be resolved first.
+         */
+        public static function isGoogleNewsArticleUrl(string $url): bool {
+                $parts = parse_url($url);
+
+                if (is_array($parts) === false) {
+                        return false;
+                }
+
+                $host = strtolower((string)($parts["host"] ?? ""));
+                $path = (string)($parts["path"] ?? "");
+
+                return $host === "news.google.com" && str_starts_with($path, "/rss/articles/");
+        }
+
+        /**
+         * Article id in a Google News item link, empty when the link has none.
+         */
+        public static function googleNewsArticleId(string $url): string {
+                if (self::isGoogleNewsArticleUrl($url) === false) {
+                        return "";
+                }
+
+                $path = (string)parse_url($url, PHP_URL_PATH);
+                $id = basename(rtrim($path, "/"));
+
+                return $id === "." || $id === "" ? "" : $id;
         }
 
         /**
@@ -157,7 +215,7 @@ class ArticleImage {
         private static function loadHtmlDocument(string $html): ?DOMDocument {
                 $doc = new DOMDocument();
                 $previous = libxml_use_internal_errors(true);
-                $loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . mb_substr($html, 0, 524288),
+                $loaded = $doc->loadHTML('<?xml encoding="UTF-8">' . $html,
                         LIBXML_NOWARNING | LIBXML_NOERROR);
                 libxml_clear_errors();
                 libxml_use_internal_errors($previous);
@@ -165,7 +223,28 @@ class ArticleImage {
                 return $loaded !== false ? $doc : null;
         }
 
-        private static function findOgImage(DOMDocument $doc, string $base_url): string {
+        private static function findMetadataImage(DOMDocument $doc, string $base_url): string {
+                return self::firstCandidate($doc, $base_url, [
+                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
+                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
+                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
+                        "//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
+                        "//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
+                        "//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
+                        "//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
+                ]);
+        }
+
+        private static function findContentImage(DOMDocument $doc, string $base_url): string {
+                return self::firstCandidate($doc, $base_url, ["//img[@src]/@src"]);
+        }
+
+        /**
+         * First candidate of the given XPath queries that resolves to a usable URL.
+         *
+         * @param array<int, string> $queries
+         */
+        private static function firstCandidate(DOMDocument $doc, string $base_url, array $queries): string {
                 $image = "";
                 $xpath = new DOMXPath($doc);
                 $baseNode = $xpath->query("//base[@href]/@href")->item(0);
@@ -177,17 +256,6 @@ class ArticleImage {
                                 $base_url = $resolvedBase;
                         }
                 }
-
-                $queries = [
-                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image']/@content",
-                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:url']/@content",
-                        "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'og:image:secure_url']/@content",
-                        "//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image']/@content",
-                        "//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'twitter:image:src']/@content",
-                        "//meta[translate(@itemprop, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image']/@content",
-                        "//link[translate(@rel, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'image_src']/@href",
-                        "//img[@src]/@src",
-                ];
 
                 foreach ($queries as $query) {
                         foreach ($xpath->query($query) as $node) {

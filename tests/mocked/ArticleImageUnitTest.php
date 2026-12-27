@@ -56,6 +56,45 @@ final class ArticleImageUnitTest extends TestCase {
                                 'https://news.artnet.com/market/post'));
         }
 
+        public function test_og_image_is_found_past_the_old_parse_limit(): void {
+                // Google News ships ~590 KB of inline script before its metadata.
+                $html = '<html><head><script>' . str_repeat('var a=1;', 80000) . '</script>'
+                        . '<meta property="og:image" content="https://example.com/photo.jpg">'
+                        . '</head><body>Text</body></html>';
+
+                $this->assertGreaterThan(512 * 1024, strlen($html));
+                $this->assertSame('https://example.com/photo.jpg',
+                        ArticleImage::extract($html, 'https://news.example.com/a'));
+        }
+
+        public function test_content_image_is_used_when_there_is_no_metadata(): void {
+                $html = '<html><head><title>t</title></head><body><img src="/pic.jpg"></body></html>';
+
+                $this->assertSame('https://example.com/pic.jpg',
+                        ArticleImage::extract($html, 'https://example.com/post/1'));
+        }
+
+        public function test_content_image_past_the_scan_window_is_ignored(): void {
+                $html = '<html><head></head><body>' . str_repeat('<p>filler</p>', 60000)
+                        . '<img src="https://example.com/late.jpg"></body></html>';
+
+                $this->assertGreaterThan(512 * 1024, strlen($html));
+                $this->assertSame('', ArticleImage::extract($html, 'https://example.com/post/1'));
+        }
+
+        public function test_google_news_item_links_are_recognised(): void {
+                $this->assertTrue(ArticleImage::isGoogleNewsArticleUrl(
+                        'https://news.google.com/rss/articles/CBMiogFBVV95cUxNZw?oc=5'));
+                $this->assertFalse(ArticleImage::isGoogleNewsArticleUrl('https://www.defense.gov/story/1'));
+                $this->assertFalse(ArticleImage::isGoogleNewsArticleUrl('https://news.google.com/rss/search?q=x'));
+        }
+
+        public function test_google_news_article_id_is_extracted(): void {
+                $this->assertSame('CBMiogFBVV95cUxNZw',
+                        ArticleImage::googleNewsArticleId('https://news.google.com/rss/articles/CBMiogFBVV95cUxNZw?oc=5&hl=en-US'));
+                $this->assertSame('', ArticleImage::googleNewsArticleId('https://www.defense.gov/story/1'));
+        }
+
         public function test_same_url_ignores_trailing_slash_and_host_case(): void {
                 $this->assertTrue(ArticleImage::sameUrl('https://Example.com/a/', 'http://example.com/a'));
                 $this->assertFalse(ArticleImage::sameUrl('https://example.com/a', 'https://example.com/b'));
