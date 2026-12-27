@@ -19,6 +19,17 @@ function headline(id, feedId = 7) {
   return { id, title: `Article ${id}`, is_read: false, feed_id: feedId };
 }
 
+/** The legacy bridge reads the CSRF token from the page, so tests stub it. */
+function stubPage() {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+}
+
+/** A backend that refuses the read and the counter refresh after it. */
+function refuseReads() {
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => ({ status: 1, content: null });
+}
+
 /** A feed tree with one feed holding five unread articles. */
 function feedsWithUnread() {
   const feedsStore = useFeedsStore();
@@ -251,7 +262,7 @@ test('a background page that lands after the reader scrolled away is dropped', a
 });
 
 test('a failed open leaves the row the list now shows unread', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -279,7 +290,7 @@ test('a failed open leaves the row the list now shows unread', async () => {
 });
 
 test('a failed read leaves the rows that were already read alone', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [{ ...headline(10), is_read: true }, headline(11)];
@@ -293,7 +304,7 @@ test('a failed read leaves the rows that were already read alone', async () => {
 });
 
 test('a failed read keeps the decrease of a read that succeeded', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10), headline(11)];
@@ -314,7 +325,7 @@ test('a failed read keeps the decrease of a read that succeeded', async () => {
 });
 
 test('a failed read after a logout leaves the next session alone', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -335,7 +346,7 @@ test('a failed read after a logout leaves the next session alone', async () => {
 });
 
 test('a row that arrives during a failed read is undone too', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
@@ -358,13 +369,12 @@ test('a row that arrives during a failed read is undone too', async () => {
 });
 
 test('a failed read that moved nothing leaves the badges alone', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   // The row is already read, so this request has nothing to move.
   store.headlines.value = [{ ...headline(10), is_read: true }];
-  api.catchupArticles = async () => ({ status: 1, content: false });
-  api.getCounters = async () => ({ status: 1, content: null });
+  refuseReads();
 
   await store.markAsRead([10]).catch(() => {});
 
@@ -373,7 +383,7 @@ test('a failed read that moved nothing leaves the badges alone', async () => {
 });
 
 test('a failed read leaves a row that arrived already read alone', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
@@ -396,14 +406,13 @@ test('a failed read leaves a row that arrived already read alone', async () => {
 });
 
 test('a failed read does not raise a badge that was already empty', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   feedsStore.feeds.value = [{ id: 7, title: 'Feed', unread: 0, cat_id: null }];
   feedsStore.specialCounters.value = { '-3': 0 };
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  api.catchupArticles = async () => ({ status: 1, content: false });
-  api.getCounters = async () => ({ status: 1, content: null });
+  refuseReads();
 
   await store.markAsRead([10]).catch(() => {});
 
@@ -413,7 +422,7 @@ test('a failed read does not raise a badge that was already empty', async () => 
 });
 
 test('a failed open does not undo a read that took the row over', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
@@ -442,12 +451,11 @@ test('a failed open does not undo a read that took the row over', async () => {
 });
 
 test('a failed open corrects the badge when the counters request fails too', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  api.catchupArticles = async () => ({ status: 1, content: false });
-  api.getCounters = async () => ({ status: 1, content: null });
+  refuseReads();
 
   await store.loadArticle(10).catch(() => {});
 
@@ -456,7 +464,7 @@ test('a failed open corrects the badge when the counters request fails too', asy
 });
 
 test('an older read settling does not clear the overlay of a newer one', async () => {
-  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  stubPage();
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
