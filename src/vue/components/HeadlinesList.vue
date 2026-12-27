@@ -2719,6 +2719,13 @@ const sanitizePreview = (headline: Headline): string => {
     grid-template-columns: auto minmax(0, 1fr) auto auto !important;
     grid-template-rows: auto auto !important;
   }
+
+  /* The feedly theme pins the title of a collapsed card to the first row, which
+     would put the headline back on top of the controls. */
+  #content-wrap#content-wrap #headlines-frame[data-enable-grid='true']
+    .headlines-list-content > .cdm > .header > .titleWrap {
+    grid-row-start: 2 !important;
+  }
 }
 
 /* Phone layout, proportional to the legacy Feedly client: feed and date on

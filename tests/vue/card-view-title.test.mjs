@@ -32,6 +32,18 @@ test('a card-view tile puts the headline on its own row', () => {
   );
 });
 
+test('a collapsed tile keeps the headline off the controls row', () => {
+  const css = compiledScopedCss();
+  const wide = mediaBlock(css, '@media not all and (max-width: 900px)');
+
+  // The feedly theme pins `.titleWrap` to the first row of a collapsed card,
+  // which would put the headline back on top of the controls and the date.
+  // The selector wraps over two lines in the compiled block, so match the tail.
+  const body = ruleBody(wide, '.titleWrap[data-v-test]');
+  assert.ok(body, 'the tile title needs its row stated');
+  assert.match(body, /grid-row-start:\s*2\s*!important/, 'the headline belongs on the second row');
+});
+
 test('a full-width combined row keeps its one-line header', () => {
   const css = withoutMediaQueries(compiledScopedCss());
   const body = ruleBody(css, '#content-wrap#content-wrap .headlines-list-content > .cdm > .header[data-v-test]');

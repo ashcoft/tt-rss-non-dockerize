@@ -730,6 +730,9 @@ export const useFeedsStore = defineStore('feeds', () => {
     isCat: boolean = false,
     mode: string = 'all'
   ): Promise<boolean> {
+    let cleared = false;
+
+    beginCounterMutation();
     try {
       const response = await api.catchupFeed(feedId, isCat, mode);
       if (response.status === 0) {
@@ -741,7 +744,7 @@ export const useFeedsStore = defineStore('feeds', () => {
         if (isCat) {
           if (clearAll && Number.isFinite(numericFeedId)) {
             const ids = categorySubtreeIds(numericFeedId);
-            const cleared = feeds.value
+            const unread = feeds.value
               .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
               .reduce((sum, feed) => sum + feed.unread, 0);
             for (const feed of feeds.value) {
@@ -750,23 +753,24 @@ export const useFeedsStore = defineStore('feeds', () => {
             for (const category of categories.value) {
               if (ids.has(category.id)) category.unread = 0;
             }
-            if (cleared > 0) adjustCategoryAncestors(numericFeedId, -cleared);
+            if (unread > 0) adjustCategoryAncestors(numericFeedId, -unread);
           }
         } else if (clearAll) {
           const feed = feeds.value.find(f => f.id === numericFeedId);
           if (feed) updateFeedUnread(feed.id, -feed.unread);
         }
 
-        // The server counters are authoritative for both full and windowed
-        // catchups.
-        void refreshCounters();
-        return true;
+        cleared = true;
       }
-      return false;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to mark feed as read';
-      return false;
+    } finally {
+      endCounterMutation();
     }
+
+    // The server counters are authoritative for both full and windowed catchups.
+    if (cleared) void refreshCounters();
+    return cleared;
   }
 
   /**
