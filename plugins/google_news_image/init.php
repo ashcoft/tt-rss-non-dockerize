@@ -53,7 +53,7 @@ class Google_News_Image extends Plugin {
 
 		$article["enclosures"] = $enclosures;
 
-		if (self::hasImage($enclosures) || self::$lookups >= self::MAX_LOOKUPS) {
+		if (self::hasImage($enclosures) === true || self::$lookups >= self::MAX_LOOKUPS) {
 			return $article;
 		}
 
@@ -67,7 +67,8 @@ class Google_News_Image extends Plugin {
 
 		$enclosure = new FeedEnclosure();
 		$enclosure->link = $image;
-		$enclosure->type = UrlHelper::guessContentTypeFromUrl($image) ?: "image/generic";
+		$type = UrlHelper::guessContentTypeFromUrl($image);
+			$enclosure->type = ($type !== "" && $type !== false) ? $type : "image/generic";
 		$enclosure->length = "0";
 		$enclosure->width = "0";
 		$enclosure->height = "0";
@@ -85,7 +86,7 @@ class Google_News_Image extends Plugin {
 			"strict_private_ip" => true,
 		]);
 
-		if (!is_string($html) || $html === "") {
+		if (is_string($html) === false || $html === "") {
 			return "";
 		}
 
@@ -137,15 +138,15 @@ class Google_News_Image extends Plugin {
 			"strict_private_ip" => true,
 		]);
 
-		if (!is_string($body)) {
+		if (is_string($body) === false) {
 			return "";
 		}
 
 		// The endpoint answers with an XSSI prefix and a frame list; the publisher
 		// URL is the second element of a JSON string in the first frame.
 		$frames = json_decode((string)preg_replace('/^\)\]\}\'\s*/', "", $body), true);
-		$answer = is_array($frames) && is_string($frames[0][2] ?? null) ? json_decode($frames[0][2], true) : null;
-		$target = is_array($answer) ? (string)($answer[1] ?? "") : "";
+		$answer = is_array($frames) === true && is_string($frames[0][2] ?? null) === true ? json_decode($frames[0][2], true) : null;
+		$target = is_array($answer) === true ? (string)($answer[1] ?? "") : "";
 
 		if ($target === "" || UrlHelper::validate($target, true) === false) {
 			return "";
@@ -166,7 +167,7 @@ class Google_News_Image extends Plugin {
 		foreach ($enclosures as $enclosure) {
 			$type = $enclosure->type ?: UrlHelper::guessContentTypeFromUrl($enclosure->link);
 
-			if (str_starts_with($type, "image/")) {
+			if (str_starts_with($type, "image/") === true) {
 				return true;
 			}
 		}
