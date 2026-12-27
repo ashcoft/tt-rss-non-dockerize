@@ -10,25 +10,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compileScopedCss, componentPath, ruleBody, withoutMediaQueries } from './helpers/sfc-style.mjs';
+import { componentCss, mediaBlock, ruleBody, withoutMediaQueries } from './helpers/sfc-style.mjs';
 
-const compiledScopedCss = () => compileScopedCss(componentPath('HeadlinesList.vue'));
-
-/** Body of the first `query { ... }` block, or null when the query is absent. */
-function mediaBlock(css, query) {
-  const start = css.indexOf(query);
-  if (start === -1) return null;
-  const open = css.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < css.length; i += 1) {
-    if (css[i] === '{') depth += 1;
-    else if (css[i] === '}') {
-      depth -= 1;
-      if (depth === 0) return css.slice(open + 1, i);
-    }
-  }
-  return null;
-}
+const compiledScopedCss = () => componentCss('HeadlinesList.vue');
 
 // The source wraps this selector over two lines, so match the unique head of it.
 const gridHeaderSelector = "#headlines-frame[data-enable-grid='true']";

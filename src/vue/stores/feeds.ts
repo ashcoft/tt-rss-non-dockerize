@@ -182,49 +182,66 @@ export const useFeedsStore = defineStore('feeds', () => {
   });
 
   // Actions
+  /** Counters as they stand now, keyed the way a tree snapshot is. */
+  function captureCounters() {
+    return {
+      feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
+      categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
+      special: specialCounters.value,
+    };
+  }
+
+  /**
+   * Take over a feed tree. The tree carries its own counter snapshot, taken
+   * when its request started; reading articles moves the counters locally while
+   * it is in flight, so a snapshot that predates those changes must not put the
+   * old numbers back on the badges: the numbers on screen win.
+   */
+  function applyFeedTree(
+    content: Awaited<ReturnType<typeof api.getFeedTree>>['content'],
+    stale: boolean
+  ) {
+    const local = stale ? captureCounters() : null;
+
+    feeds.value = content.feeds;
+    categories.value = content.categories;
+    feedsLoaded.value = true;
+    specialCounters.value = content.special ?? {};
+    specialAuxCounters.value = content.specialAux ?? {};
+    specialMeta.value = content.specialMeta;
+
+    const runtime = content.runtime;
+    if (runtime) {
+      recentLogEvents.value = runtime.recentLogEvents;
+      daemonIsRunning.value = runtime.daemonIsRunning;
+      daemonStampOk.value = runtime.daemonStampOk;
+    }
+
+    if (!local) return;
+
+    for (const feed of feeds.value) {
+      const unread = local.feeds.get(feed.id);
+      if (typeof unread === 'number') feed.unread = unread;
+    }
+    for (const category of categories.value) {
+      const unread = local.categories.get(category.id);
+      if (typeof unread === 'number') category.unread = unread;
+    }
+    specialCounters.value = local.special;
+  }
+
   async function loadFeeds() {
     loading.value = true;
     error.value = null;
-    // The tree carries its own counter snapshot, taken when the request
-    // started. Reading articles moves the counters locally while it is in
-    // flight, so a response that predates those changes must not put the old
-    // numbers back on the badges: the numbers on screen win.
+    // A tree answer is only as new as the moment its request started.
     const generation = countersGeneration;
+    const pending = pendingMutations;
 
     try {
       const response = await api.getFeedTree();
 
       if (response.status === 0) {
-        const stale = generation !== countersGeneration;
-        const localUnread = stale ? new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)) : null;
-        const localCategoryUnread = stale ? new Map(categories.value.map(cat => [cat.id, cat.unread] as const)) : null;
-        const localSpecial = stale ? specialCounters.value : null;
-
-        feeds.value = response.content.feeds;
-        categories.value = response.content.categories;
-        feedsLoaded.value = true;
-        specialCounters.value = response.content.special ?? {};
-        specialAuxCounters.value = response.content.specialAux ?? {};
-        specialMeta.value = response.content.specialMeta;
-
-        if (localUnread && localCategoryUnread && localSpecial) {
-          for (const feed of feeds.value) {
-            const unread = localUnread.get(feed.id);
-            if (typeof unread === 'number') feed.unread = unread;
-          }
-          for (const category of categories.value) {
-            const unread = localCategoryUnread.get(category.id);
-            if (typeof unread === 'number') category.unread = unread;
-          }
-          specialCounters.value = localSpecial;
-        }
-
-        const runtime = response.content.runtime;
-        if (runtime) {
-          recentLogEvents.value = runtime.recentLogEvents;
-          daemonIsRunning.value = runtime.daemonIsRunning;
-          daemonStampOk.value = runtime.daemonStampOk;
-        }
+        applyFeedTree(response.content, countersStale(generation, pending));
       } else {
         error.value = response.error ?? 'Failed to load feeds';
       }
@@ -281,17 +298,42 @@ export const useFeedsStore = defineStore('feeds', () => {
   /**
    * Counter snapshots the server sends are older than any read-state change
    * made while they were in flight, so applying one blindly pulls the badges
-   * back up. Every local counter change bumps a generation, and a snapshot is
-   * dropped when the generation moved on; the reader sees the numbers only
-   * ever follow their own actions, and a re-read catches up with the server.
+   * back up. Every local counter change bumps a generation, every mutation in
+   * flight is counted, and a snapshot is dropped when either moved on; the
+   * reader sees the numbers only ever follow their own actions, and a re-read
+   * catches up with the server.
    */
   let countersGeneration = 0;
+  let pendingMutations = 0;
   let countersRequest: Promise<void> | null = null;
   let countersRerun = false;
 
   const countersChanged = () => {
     countersGeneration += 1;
   };
+
+  /** True when a snapshot started under these values predates a local change. */
+  const countersStale = (generation: number, pending: number) =>
+    pending > 0 || pending !== pendingMutations || generation !== countersGeneration;
+
+  /**
+   * A read/unread mutation is going out. The server state moves while it is in
+   * flight, so any snapshot that overlaps it has to be dropped.
+   */
+  function beginCounterMutation() {
+    pendingMutations += 1;
+  }
+
+  function endCounterMutation() {
+    pendingMutations = Math.max(0, pendingMutations - 1);
+    countersChanged();
+    // A snapshot dropped while the mutation was in flight waits for the last
+    // mutation to finish; re-reading before that only fetches the same numbers.
+    if (countersRerun && pendingMutations === 0) {
+      countersRerun = false;
+      void refreshCounters();
+    }
+  }
 
   function updateFeedUnread(feedId: number, delta: number) {
     // The global counter covers every feed, including rows whose feed is not in
@@ -337,13 +379,14 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     countersRequest = (async () => {
       const generation = countersGeneration;
+      const pending = pendingMutations;
 
       try {
         const response = await api.getCounters();
 
         if (response.status !== 0) return;
 
-        if (generation !== countersGeneration) {
+        if (countersStale(generation, pending)) {
           countersRerun = true;
           return;
         }
@@ -409,9 +452,9 @@ export const useFeedsStore = defineStore('feeds', () => {
       countersRequest = null;
     }
 
-    if (countersRerun) {
+    if (countersRerun && pendingMutations === 0) {
       countersRerun = false;
-      void refreshCounters();
+      await refreshCounters();
     }
   }
 
@@ -1067,6 +1110,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateCategoryUnread,
     updateSpecialUnread,
     refreshCounters,
+    beginCounterMutation,
+    endCounterMutation,
     addFeed,
     loadFeedDetails,
     saveFeed,

@@ -13,21 +13,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStoreLoader } from './helpers/store-loader.mjs';
+import { loadStores } from './helpers/stores-in-test.mjs';
 
-const instances = new Map();
-const piniaStub = {
-  defineStore: (id, setup) => () => {
-    if (!instances.has(id)) instances.set(id, setup());
-    return instances.get(id);
-  },
-};
-
-const loadTsModule = createStoreLoader({ stubs: { pinia: piniaStub } });
-const moduleCache = new Map();
-const { useHeadlinesStore } = loadTsModule('stores/headlines.ts', moduleCache);
-const { useFeedsStore } = loadTsModule('stores/feeds.ts', moduleCache);
-const { api } = loadTsModule('api/client.ts', moduleCache);
+const { useHeadlinesStore, useFeedsStore, api } = loadStores();
 
 const FEED = -3;
 const pageSize = 30;
