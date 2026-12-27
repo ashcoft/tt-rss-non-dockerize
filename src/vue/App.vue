@@ -936,16 +936,25 @@ const onSystemThemeChange = () => {
 };
 
 // Polling (Phase 5: real-time updates)
+/** How far the reader has scrolled into the headline list. */
+const listScrollTop = (): number => document.querySelector('.headlines-list')?.scrollTop ?? 0;
+
 /**
  * Reload the current feed and its counters.
  *
  * `background` is set by the polling timer: the list is refreshed in place
  * without blanking it, so a tick that finds nothing new costs nothing visible.
+ * `onlyAtTop` keeps that refresh off a list the reader has scrolled into - the
+ * check runs again when the answer lands, because the reader can scroll away
+ * while the request is in flight.
  */
-const refreshCurrentFeed = async (options: { background?: boolean } = {}) => {
+const refreshCurrentFeed = async (options: { background?: boolean; onlyAtTop?: boolean } = {}) => {
   if (feedsStore.currentFeedId === null) return;
 
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, options);
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId, feedsStore.currentIsCat, false, {
+    background: options.background,
+    shouldApply: options.onlyAtTop ? () => listScrollTop() === 0 : undefined,
+  });
   await feedsStore.loadFeeds();
 };
 
@@ -978,11 +987,14 @@ const startPolling = () => {
       // currentFeedId is null when nothing is selected; 0 is the Archived feed.
       if (feedsStore.currentFeedId === null) return;
 
-      // Always refresh the view: an unread total that did not move does not
-      // mean the rows did not change (a star, a read flag or a title edited in
-      // another client). The background loader keeps the list in place, so a
-      // tick that finds nothing new costs no visible work.
-      await refreshCurrentFeed({ background: true });
+      // A tick that finds page one moved replaces every row with a fresh copy,
+      // and the reader sees that as the feed refreshing itself: the open
+      // article loses its place, its media reloads and the scroll position
+      // jumps. Leave a scrolled list alone - the counters above still move -
+      // and refresh the rows only while the list is at its top.
+      if (listScrollTop() > 0) return;
+
+      await refreshCurrentFeed({ background: true, onlyAtTop: true });
     })(), 'polling refresh');
   }, POLL_INTERVAL_MS);
 };

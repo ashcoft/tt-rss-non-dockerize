@@ -26,6 +26,25 @@ export function compileScopedCss(filename) {
   return code;
 }
 
+/** Compiled scoped style block of a component under `src/vue/components`. */
+export const componentCss = (name) => compileScopedCss(componentPath(name));
+
+/** Body of the first `query { ... }` block, or null when the query is absent. */
+export function mediaBlock(css, query) {
+  const start = css.indexOf(query);
+  if (start === -1) return null;
+  const open = css.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1;
+    else if (css[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return css.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
 /** Body of the first rule whose selector starts with `selector`, or null. */
 export function ruleBody(css, selector) {
   // Plain string scan: no RegExp is built from a variable here, so nothing can

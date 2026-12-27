@@ -2706,6 +2706,26 @@ const sanitizePreview = (headline: Headline): string => {
   .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap .headlines-list-content > .cdm.expanded > .header {
     padding: 1px 8px !important;
   }
+
+  /* A card-view tile is 340-520px wide, so the one-line header runs out of
+     room: the controls, the feed pill and the date take ~350px and the title
+     track collapses to a sliver, which reads as the article having no title at
+     all. Stack the headline under them, as the phone layout does. */
+  #content-wrap#content-wrap #headlines-frame[data-enable-grid='true']
+    .headlines-list-content > .cdm > .header {
+    grid-template-areas:
+      'left feed updated right'
+      'title title title title' !important;
+    grid-template-columns: auto minmax(0, 1fr) auto auto !important;
+    grid-template-rows: auto auto !important;
+  }
+
+  /* The feedly theme pins the title of a collapsed card to the first row, which
+     would put the headline back on top of the controls. */
+  #content-wrap#content-wrap #headlines-frame[data-enable-grid='true']
+    .headlines-list-content > .cdm > .header > .titleWrap {
+    grid-row-start: 2 !important;
+  }
 }
 
 /* Phone layout, proportional to the legacy Feedly client: feed and date on

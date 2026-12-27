@@ -1,0 +1,251 @@
+/**
+ * Regression tests for the unread counters while the reader scrolls.
+ *
+ * Reading rows has to move the badges at once, and no server snapshot may put
+ * an older number back. Server snapshots (getAllCounters, the feed tree) are
+ * taken when the request starts, so a read that lands while one is in flight
+ * makes that answer stale; applying it made the counters flick back up.
+ *
+ * The real stores run here; only `api` is replaced.
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadStores } from './helpers/stores-in-test.mjs';
+
+const { useHeadlinesStore, useFeedsStore, api } = loadStores();
+
+function headline(id, feedId = 7) {
+  return { id, title: `Article ${id}`, is_read: false, feed_id: feedId };
+}
+
+/** A feed tree with one feed holding five unread articles. */
+function feedsWithUnread() {
+  const feedsStore = useFeedsStore();
+  feedsStore.reset();
+  feedsStore.feeds.value = [{ id: 7, title: 'Feed', unread: 5, cat_id: null }];
+  feedsStore.categories.value = [];
+  feedsStore.specialCounters.value = { '-3': 5 };
+  feedsStore.globalUnread.value = 12;
+  return feedsStore;
+}
+
+function countersResponse({ feed = 5, global = 12 } = {}) {
+  return {
+    status: 0,
+    content: {
+      special: { '-3': feed },
+      specialAux: {},
+      feeds: { 7: feed },
+      categories: {},
+      global,
+      runtime: null,
+    },
+  };
+}
+
+/** A feed tree answer whose one feed holds `feed` unread articles. */
+function feedTreeResponse({ feed }) {
+  return {
+    status: 0,
+    content: {
+      feeds: [{ id: 7, title: 'Feed', unread: feed, cat_id: null }],
+      categories: [],
+      special: { '-3': feed },
+      specialAux: {},
+      specialMeta: undefined,
+      runtime: null,
+    },
+  };
+}
+
+/** A headline page holding `rows`. */
+function pageResponse(rows) {
+  const ids = rows.map(row => row.id);
+  return {
+    status: 0,
+    content: {
+      headlines: rows,
+      count: ids.length,
+      first_id: ids[0] ?? 0,
+      message: null,
+      feedError: null,
+      feedSiteUrl: '',
+      firstIdChanged: false,
+      pluginMenuItems: [],
+      headlinesBefore: '',
+      isVfeed: false,
+      feedsWithErrors: 0,
+    },
+  };
+}
+
+test('marking a row read moves the counters before the request returns', async () => {
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10), headline(11)];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  api.getCounters = async () => countersResponse();
+
+  const pending = store.markAsRead([10]);
+
+  // Still in flight: the row and every badge already show the new state.
+  assert.equal(store.headlines.value[0].is_read, true, 'the row has to look read at once');
+  assert.equal(feedsStore.feeds.value[0].unread, 4, 'the feed badge has to drop at once');
+  assert.equal(feedsStore.globalUnread.value, 11, 'the title counter has to drop at once');
+
+  release();
+  await pending;
+});
+
+test('a rejected catch-up puts the row and its counters back', async () => {
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  api.catchupArticles = async () => {
+    throw new Error('backend said no');
+  };
+  api.getCounters = async () => countersResponse();
+
+  await assert.rejects(() => store.markAsRead([10]));
+
+  assert.equal(store.headlines.value[0].is_read, false);
+  assert.equal(feedsStore.feeds.value[0].unread, 5);
+  assert.equal(feedsStore.globalUnread.value, 12);
+});
+
+test('a counter snapshot taken before a read is dropped, and one re-read follows', async () => {
+  const feedsStore = feedsWithUnread();
+  let release;
+  let calls = 0;
+  api.getCounters = () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Promise((resolve) => { release = () => resolve(countersResponse({ feed: 5, global: 12 })); });
+    }
+    return Promise.resolve(countersResponse({ feed: 4, global: 11 }));
+  };
+
+  const first = feedsStore.refreshCounters();
+  // The reader marks a row read while the snapshot is in flight.
+  feedsStore.updateFeedUnread(7, -1);
+
+  release();
+  await first;
+  // The stale answer was dropped: the badges still show the read.
+  assert.equal(feedsStore.feeds.value[0].unread, 4);
+  assert.equal(feedsStore.globalUnread.value, 11);
+
+  // The queued re-read then answers with the server's own numbers.
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  assert.equal(calls, 2, 'a stale answer has to trigger a re-read');
+  assert.equal(feedsStore.feeds.value[0].unread, 4);
+});
+
+test('a feed tree snapshot taken before a read keeps the local counters', async () => {
+  const feedsStore = feedsWithUnread();
+  let release;
+  api.getFeedTree = () => new Promise((resolve) => {
+    release = () => resolve(feedTreeResponse({ feed: 5 }));
+  });
+
+  const pending = feedsStore.loadFeeds();
+  feedsStore.updateFeedUnread(7, -1);
+  release();
+  await pending;
+
+  assert.equal(feedsStore.feeds.value[0].unread, 4, 'the tree must not resurrect the read count');
+  assert.equal(feedsStore.globalUnread.value, 11);
+});
+
+test('a feed tree snapshot with no read in flight is applied as it arrives', async () => {
+  const feedsStore = feedsWithUnread();
+  api.getFeedTree = async () => feedTreeResponse({ feed: 2 });
+
+  await feedsStore.loadFeeds();
+
+  assert.equal(feedsStore.feeds.value[0].unread, 2, 'another client read three articles');
+  assert.equal(feedsStore.specialCounters.value['-3'], 2);
+});
+
+test('a counter snapshot taken while a read is in flight is dropped', async () => {
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  // The server has not applied the read yet, so its numbers are the old ones.
+  api.getCounters = async () => countersResponse({ feed: 5, global: 12 });
+
+  const pending = store.markAsRead([10]);
+  await feedsStore.refreshCounters();
+
+  assert.equal(feedsStore.feeds.value[0].unread, 4, 'a snapshot that overlaps a mutation must not land');
+  assert.equal(feedsStore.globalUnread.value, 11);
+
+  release();
+  await pending;
+});
+
+test('a catch-up the server answers with an error is rolled back', async () => {
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  // `wrap` answers a failed request with a status instead of rejecting.
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => countersResponse();
+
+  await assert.rejects(() => store.markAsRead([10]));
+
+  assert.equal(store.headlines.value[0].is_read, false, 'the row goes back to unread');
+  assert.equal(feedsStore.feeds.value[0].unread, 5, 'the badges are re-read from the server');
+  assert.equal(feedsStore.globalUnread.value, 12);
+});
+
+test('a failed catch-up does not push a badge that was already zero', async () => {
+  const feedsStore = feedsWithUnread();
+  feedsStore.feeds.value[0].unread = 0;
+  feedsStore.specialCounters.value = { '-3': 0 };
+  feedsStore.globalUnread.value = 0;
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  api.catchupArticles = async () => {
+    throw new Error('backend said no');
+  };
+  api.getCounters = async () => countersResponse({ feed: 0, global: 0 });
+
+  await assert.rejects(() => store.markAsRead([10]));
+
+  assert.equal(feedsStore.feeds.value[0].unread, 0, 'nothing was subtracted, so nothing may be added back');
+  assert.equal(feedsStore.globalUnread.value, 0);
+});
+
+test('a page requested before a read cannot put the row back to unread', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  api.getCounters = async () => countersResponse();
+
+  const pending = store.markAsRead([10]);
+
+  // A refresh that started before the catch-up still carries `is_read: false`.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), is_read: false }]);
+  await store.loadHeadlines(7, false, false, { background: true });
+
+  assert.equal(store.headlines.value[0].is_read, true, 'the pending read has to survive the merge');
+
+  release();
+  await pending;
+});
+
+test('a background page that lands after the reader scrolled away is dropped', async () => {
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  api.getHeadlines = async () => pageResponse([headline(20)]);
+
+  await store.loadHeadlines(7, false, false, { background: true, shouldApply: () => false });
+
+  assert.deepEqual(store.headlines.value.map(row => row.id), [10], 'the list the reader is reading stays put');
+});

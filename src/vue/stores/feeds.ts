@@ -182,27 +182,66 @@ export const useFeedsStore = defineStore('feeds', () => {
   });
 
   // Actions
+  /** Counters as they stand now, keyed the way a tree snapshot is. */
+  function captureCounters() {
+    return {
+      feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
+      categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
+      special: specialCounters.value,
+    };
+  }
+
+  /**
+   * Take over a feed tree. The tree carries its own counter snapshot, taken
+   * when its request started; reading articles moves the counters locally while
+   * it is in flight, so a snapshot that predates those changes must not put the
+   * old numbers back on the badges: the numbers on screen win.
+   */
+  function applyFeedTree(
+    content: Awaited<ReturnType<typeof api.getFeedTree>>['content'],
+    stale: boolean
+  ) {
+    const local = stale ? captureCounters() : null;
+
+    feeds.value = content.feeds;
+    categories.value = content.categories;
+    feedsLoaded.value = true;
+    specialCounters.value = content.special;
+    specialAuxCounters.value = content.specialAux;
+    specialMeta.value = content.specialMeta;
+
+    const runtime = content.runtime;
+    if (runtime) {
+      recentLogEvents.value = runtime.recentLogEvents;
+      daemonIsRunning.value = runtime.daemonIsRunning;
+      daemonStampOk.value = runtime.daemonStampOk;
+    }
+
+    if (!local) return;
+
+    for (const feed of feeds.value) {
+      const unread = local.feeds.get(feed.id);
+      if (typeof unread === 'number') feed.unread = unread;
+    }
+    for (const category of categories.value) {
+      const unread = local.categories.get(category.id);
+      if (typeof unread === 'number') category.unread = unread;
+    }
+    specialCounters.value = local.special;
+  }
+
   async function loadFeeds() {
     loading.value = true;
     error.value = null;
+    // A tree answer is only as new as the moment its request started.
+    const generation = countersGeneration;
+    const pending = pendingMutations;
 
     try {
       const response = await api.getFeedTree();
 
       if (response.status === 0) {
-        feeds.value = response.content.feeds;
-        categories.value = response.content.categories;
-        feedsLoaded.value = true;
-        specialCounters.value = response.content.special ?? {};
-        specialAuxCounters.value = response.content.specialAux ?? {};
-        specialMeta.value = response.content.specialMeta;
-
-        const runtime = response.content.runtime;
-        if (runtime) {
-          recentLogEvents.value = runtime.recentLogEvents;
-          daemonIsRunning.value = runtime.daemonIsRunning;
-          daemonStampOk.value = runtime.daemonStampOk;
-        }
+        applyFeedTree(response.content, countersStale(generation, pending));
       } else {
         error.value = response.error ?? 'Failed to load feeds';
       }
@@ -256,7 +295,52 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
+  /**
+   * Counter snapshots the server sends are older than any read-state change
+   * made while they were in flight, so applying one blindly pulls the badges
+   * back up. Every local counter change bumps a generation, every mutation in
+   * flight is counted, and a snapshot is dropped when either moved on; the
+   * reader sees the numbers only ever follow their own actions, and a re-read
+   * catches up with the server.
+   */
+  let countersGeneration = 0;
+  let pendingMutations = 0;
+  let countersRequest: Promise<void> | null = null;
+  let countersRerun = false;
+
+  const countersChanged = () => {
+    countersGeneration += 1;
+  };
+
+  /** True when a snapshot started under these values predates a local change. */
+  const countersStale = (generation: number, pending: number) =>
+    pending > 0 || pending !== pendingMutations || generation !== countersGeneration;
+
+  /**
+   * A read/unread mutation is going out. The server state moves while it is in
+   * flight, so any snapshot that overlaps it has to be dropped.
+   */
+  function beginCounterMutation() {
+    pendingMutations += 1;
+  }
+
+  function endCounterMutation() {
+    pendingMutations = Math.max(0, pendingMutations - 1);
+    countersChanged();
+    // A snapshot dropped while the mutation was in flight waits for the last
+    // mutation to finish; re-reading before that only fetches the same numbers.
+    if (countersRerun && pendingMutations === 0) {
+      countersRerun = false;
+      void refreshCounters();
+    }
+  }
+
   function updateFeedUnread(feedId: number, delta: number) {
+    // The global counter covers every feed, including rows whose feed is not in
+    // the tree (archived articles), so it moves even when the feed lookup fails.
+    globalUnread.value = Math.max(0, globalUnread.value + delta);
+    countersChanged();
+
     const feed = feeds.value.find(f => f.id === feedId);
     if (!feed) return;
 
@@ -282,65 +366,95 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
   }
 
-  /** Re-read every counter, e.g. after an article action changed unread state. */
+  /**
+   * Re-read every counter, e.g. after an article action changed unread state.
+   * Concurrent calls share one request; a snapshot that a local change made
+   * obsolete is dropped and the request is repeated once.
+   */
   async function refreshCounters(): Promise<void> {
+    if (countersRequest) {
+      countersRerun = true;
+      return countersRequest;
+    }
+
+    countersRequest = (async () => {
+      const generation = countersGeneration;
+      const pending = pendingMutations;
+
+      try {
+        const response = await api.getCounters();
+
+        if (response.status !== 0) return;
+
+        if (countersStale(generation, pending)) {
+          countersRerun = true;
+          return;
+        }
+
+        // The Dojo client fed plugin JS a flat list of counters before and after
+        // applying them; plugins (favicon badges, for one) still expect that.
+        globalUnread.value = response.content.global;
+        const legacyCounters = [
+          { id: 'global-unread', kind: '', counter: globalUnread.value },
+          ...feeds.value.map((feed) => ({
+            id: feed.id,
+            kind: 'feed',
+            counter: feed.unread ?? 0,
+            auxcounter: 0,
+            markedcounter: 0,
+            publishedcounter: 0,
+            error: '',
+            ts: 0,
+            updated: '',
+          })),
+          ...categories.value.map((category) => ({
+            id: category.id,
+            kind: 'cat',
+            counter: category.unread ?? 0,
+          })),
+        ];
+        runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
+
+        specialCounters.value = response.content.special;
+        specialAuxCounters.value = response.content.specialAux;
+
+        for (const feed of feeds.value) {
+          const unread = response.content.feeds[feed.id];
+          if (typeof unread === 'number') feed.unread = unread;
+        }
+
+        for (const category of categories.value) {
+          const unread = response.content.categories[category.id];
+          if (typeof unread === 'number') category.unread = unread;
+        }
+
+        const runtime = response.content.runtime;
+        if (runtime) {
+          recentLogEvents.value = runtime.recentLogEvents;
+          daemonIsRunning.value = runtime.daemonIsRunning;
+          daemonStampOk.value = runtime.daemonStampOk;
+        }
+
+        syncLegacyCounters(
+          Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
+          globalUnread.value,
+          specialCounters.value
+        );
+        runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+      } catch (err) {
+        console.error('Failed to refresh counters:', err);
+      }
+    })();
+
     try {
-      const response = await api.getCounters();
+      await countersRequest;
+    } finally {
+      countersRequest = null;
+    }
 
-      if (response.status !== 0) return;
-
-      // The Dojo client fed plugin JS a flat list of counters before and after
-      // applying them; plugins (favicon badges, for one) still expect that.
-      globalUnread.value = response.content.global;
-      const legacyCounters = [
-        { id: 'global-unread', kind: '', counter: globalUnread.value },
-        ...feeds.value.map((feed) => ({
-          id: feed.id,
-          kind: 'feed',
-          counter: feed.unread ?? 0,
-          auxcounter: 0,
-          markedcounter: 0,
-          publishedcounter: 0,
-          error: '',
-          ts: 0,
-          updated: '',
-        })),
-        ...categories.value.map((category) => ({
-          id: category.id,
-          kind: 'cat',
-          counter: category.unread ?? 0,
-        })),
-      ];
-      runPluginHook(HOOKS.COUNTERS_RECEIVED, legacyCounters);
-
-      specialCounters.value = response.content.special;
-      specialAuxCounters.value = response.content.specialAux;
-
-      for (const feed of feeds.value) {
-        const unread = response.content.feeds[feed.id];
-        if (typeof unread === 'number') feed.unread = unread;
-      }
-
-      for (const category of categories.value) {
-        const unread = response.content.categories[category.id];
-        if (typeof unread === 'number') category.unread = unread;
-      }
-
-      const runtime = response.content.runtime;
-      if (runtime) {
-        recentLogEvents.value = runtime.recentLogEvents;
-        daemonIsRunning.value = runtime.daemonIsRunning;
-        daemonStampOk.value = runtime.daemonStampOk;
-      }
-
-      syncLegacyCounters(
-        Object.fromEntries(feeds.value.map((feed) => [feed.id, feed.unread ?? 0])),
-        globalUnread.value,
-        specialCounters.value
-      );
-      runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
-    } catch (err) {
-      console.error('Failed to refresh counters:', err);
+    if (countersRerun && pendingMutations === 0) {
+      countersRerun = false;
+      await refreshCounters();
     }
   }
 
@@ -359,12 +473,14 @@ export const useFeedsStore = defineStore('feeds', () => {
       ...entries.filter(([key]) => Number(key) !== feedId),
       [String(feedId), next],
     ]);
+    countersChanged();
   }
 
   function updateCategoryUnread(catId: number, delta: number) {
     const cat = categories.value.find(c => c.id === catId);
     if (cat) {
       cat.unread = Math.max(0, cat.unread + delta);
+      countersChanged();
     }
   }
 
@@ -604,6 +720,35 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   /**
+   * Clear the counters a full catch-up makes the server report as zero. A time
+   * window leaves newer articles unread, so it is left to the server counters.
+   */
+  function clearCatchupCounters(feedId: number | string, isCat: boolean) {
+    const numericId = Number(feedId);
+
+    if (!isCat) {
+      const feed = feeds.value.find(f => f.id === numericId);
+      if (feed) updateFeedUnread(feed.id, -feed.unread);
+      return;
+    }
+
+    if (!Number.isFinite(numericId)) return;
+
+    const ids = categorySubtreeIds(numericId);
+    const unread = feeds.value
+      .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
+      .reduce((sum, feed) => sum + feed.unread, 0);
+
+    for (const feed of feeds.value) {
+      if (feed.cat_id !== null && ids.has(feed.cat_id)) feed.unread = 0;
+    }
+    for (const category of categories.value) {
+      if (ids.has(category.id)) category.unread = 0;
+    }
+    if (unread > 0) adjustCategoryAncestors(numericId, -unread);
+  }
+
+  /**
    * Mark everything in a feed/category as read.
    *
    * `mode` mirrors the legacy "Mark as read" dropdown: 'all' (default) or a
@@ -614,43 +759,24 @@ export const useFeedsStore = defineStore('feeds', () => {
     isCat: boolean = false,
     mode: string = 'all'
   ): Promise<boolean> {
+    let cleared = false;
+
+    beginCounterMutation();
     try {
       const response = await api.catchupFeed(feedId, isCat, mode);
       if (response.status === 0) {
-        // Optimistically clear unread counters only for a full catchup. A time
-        // window leaves newer articles unread, so wait for the server counters.
-        const clearAll = mode === 'all';
-        const numericFeedId = Number(feedId);
-
-        if (isCat) {
-          if (clearAll && Number.isFinite(numericFeedId)) {
-            const ids = categorySubtreeIds(numericFeedId);
-            const cleared = feeds.value
-              .filter(feed => feed.cat_id !== null && ids.has(feed.cat_id))
-              .reduce((sum, feed) => sum + feed.unread, 0);
-            for (const feed of feeds.value) {
-              if (feed.cat_id !== null && ids.has(feed.cat_id)) feed.unread = 0;
-            }
-            for (const category of categories.value) {
-              if (ids.has(category.id)) category.unread = 0;
-            }
-            if (cleared > 0) adjustCategoryAncestors(numericFeedId, -cleared);
-          }
-        } else if (clearAll) {
-          const feed = feeds.value.find(f => f.id === numericFeedId);
-          if (feed) updateFeedUnread(feed.id, -feed.unread);
-        }
-
-        // The server counters are authoritative for both full and windowed
-        // catchups.
-        void refreshCounters();
-        return true;
+        if (mode === 'all') clearCatchupCounters(feedId, isCat);
+        cleared = true;
       }
-      return false;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to mark feed as read';
-      return false;
+    } finally {
+      endCounterMutation();
     }
+
+    // The server counters are authoritative for both full and windowed catchups.
+    if (cleared) void refreshCounters();
+    return cleared;
   }
 
   /**
@@ -994,6 +1120,8 @@ export const useFeedsStore = defineStore('feeds', () => {
     updateCategoryUnread,
     updateSpecialUnread,
     refreshCounters,
+    beginCounterMutation,
+    endCounterMutation,
     addFeed,
     loadFeedDetails,
     saveFeed,

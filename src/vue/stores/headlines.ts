@@ -275,6 +275,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const fullTextOriginal = new Map<number, string>();
   /** Articles with a readability request in flight, to avoid double fetches. */
   const fullTextPending = new Set<number>();
+  /**
+   * Read states this client set that the server has not confirmed yet. A page
+   * that was requested before the change carries the older flag, so it must not
+   * overwrite these rows when it lands.
+   */
+  const pendingReadState = new Map<number, boolean>();
 
   // Getters
   const unreadCount = computed(() => {
@@ -449,6 +455,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     headlinesBefore.value = page.headlinesBefore;
     isVfeed.value = page.isVfeed;
     firstIdChanged.value = page.firstIdChanged;
+
+    if (pendingReadState.size === 0) return;
+    for (const row of headlines.value) {
+      const pending = pendingReadState.get(row.id);
+      if (pending !== undefined) row.is_read = pending;
+    }
   }
 
   /** Reset the view state for a foreground load, or mark a background one running. */
@@ -500,7 +512,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     feedId: number | string,
     isCat: boolean = false,
     forceUpdate: boolean = false,
-    options: { background?: boolean } = {}
+    options: { background?: boolean; shouldApply?: () => boolean } = {}
   ) {
     const background = options.background === true;
     const sequence = background ? loadSequence : ++loadSequence;
@@ -534,6 +546,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         error.value = response.error ?? 'Failed to load headlines';
         return;
       }
+
+      // A background refresh must not land under a reader who scrolled into the
+      // list while the request was in flight.
+      if (options.shouldApply && !options.shouldApply()) return;
 
       applyHeadlinesPage(response.content, background, forceUpdate);
     } catch (err) {
@@ -572,7 +588,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         search: searchQuery.value,
         searchLanguage: searchLanguage.value,
         orderBy: orderBy.value,
-        firstId: headlines.value[0]?.id,
+        // Feeds/view answers -1 ("first article changed") instead of a page when
+        // the first row of the result set is not the one the client names. That
+        // check only holds for a view whose result set is stable: in an unread
+        // view every row read while scrolling leaves it, so the server's first
+        // row is a different article and paging would stop after page one.
+        firstId: unreadOnly ? undefined : headlines.value[0]?.id,
       });
 
       if (sequence !== loadSequence) return;
@@ -667,6 +688,59 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   /**
+   * Flip the rows that need it and collect the counter deltas they imply.
+   *
+   * The flags and the deltas go in before the request: a row that scrolled past
+   * has to look read, and the badges have to drop with it, while the reader
+   * keeps scrolling. Waiting for the round trip leaves the unread counts
+   * standing for as long as the slowest batch takes.
+   */
+  function flagRows(articleIds: number[], read: boolean) {
+    const step = read ? -1 : 1;
+    const changed: Headline[] = [];
+    const feedDeltas = new Map<number, number>();
+
+    for (const id of articleIds) {
+      const headline = headlines.value.find(h => h.id === id);
+      if (!headline || headline.is_read === read) continue;
+
+      headline.is_read = read;
+      changed.push(headline);
+      feedDeltas.set(headline.feed_id, (feedDeltas.get(headline.feed_id) ?? 0) + step);
+    }
+
+    return { changed, feedDeltas };
+  }
+
+  /** Ask the server for the new read state, reporting a failure as a message. */
+  async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
+    const action = read ? 'mark_read' : 'mark_unread';
+
+    try {
+      const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
+      // `wrap` answers a failed request with a status instead of rejecting, so
+      // an HTTP error or a broken answer would otherwise count as success.
+      return response.status === 0 ? null : (response.error ?? 'The server did not record the change');
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /** Put back the rows a failed request set; a newer mutation keeps its own. */
+  function revertReadRows(changed: Headline[], read: boolean) {
+    for (const row of changed) {
+      const visible = headlines.value.find(h => h.id === row.id) ?? row;
+      if (visible.is_read === read) visible.is_read = !read;
+    }
+  }
+
+  function forgetPendingReads(changed: Headline[], read: boolean) {
+    for (const row of changed) {
+      if (pendingReadState.get(row.id) === read) pendingReadState.delete(row.id);
+    }
+  }
+
+  /**
    * Move rows to the requested read state, then keep the counters in step: the
    * source feeds, and the virtual feed the reader is in (which has no per-feed
    * counter, so catch-up would otherwise wait for the server poll).
@@ -675,37 +749,41 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const feedsStore = useFeedsStore();
     // Captured before the request: the reader may switch views while it runs.
     const virtualFeedId = feedsStore.currentIsCat ? null : feedsStore.currentFeedId;
-    const action = read ? 'mark_read' : 'mark_unread';
+    const step = read ? -1 : 1;
+    const { changed, feedDeltas } = flagRows(articleIds, read);
+    const virtualRows = typeof virtualFeedId === 'number'
+      ? changed.filter(row => virtualFeedLists(virtualFeedId, row)).length
+      : 0;
+
+    feedsStore.beginCounterMutation();
+    for (const row of changed) pendingReadState.set(row.id, read);
+    feedDeltas.forEach((delta, feedId) => {
+      feedsStore.updateFeedUnread(feedId, delta);
+    });
+    if (typeof virtualFeedId === 'number' && virtualRows > 0) {
+      feedsStore.updateSpecialUnread(virtualFeedId, step * virtualRows);
+    }
 
     try {
-      await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
+      const failure = await requestReadState(articleIds, read);
 
-      const feedUnreadDeltas = new Map<number, number>();
-      const step = read ? -1 : 1;
-      let virtualChanged = 0;
-
-      for (const id of articleIds) {
-        const headline = headlines.value.find(h => h.id === id);
-        if (!headline || headline.is_read === read) continue;
-
-        headline.is_read = read;
-        feedUnreadDeltas.set(headline.feed_id, (feedUnreadDeltas.get(headline.feed_id) ?? 0) + step);
-        if (typeof virtualFeedId === 'number' && virtualFeedLists(virtualFeedId, headline)) {
-          virtualChanged += 1;
-        }
+      if (failure) {
+        revertReadRows(changed, read);
+        // The optimistic deltas may have been clamped at zero or superseded by
+        // a newer mutation, so the server's own numbers are the only safe
+        // answer.
+        await feedsStore.refreshCounters();
+        throw new Error(failure);
       }
-
-      feedUnreadDeltas.forEach((delta, feedId) => {
-        feedsStore.updateFeedUnread(feedId, delta);
-      });
-      if (typeof virtualFeedId === 'number' && virtualChanged > 0) {
-        feedsStore.updateSpecialUnread(virtualFeedId, step * virtualChanged);
-      }
-      void feedsStore.refreshCounters();
     } catch (err) {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
+    } finally {
+      forgetPendingReads(changed, read);
+      feedsStore.endCounterMutation();
     }
+
+    void feedsStore.refreshCounters();
   }
 
   const markAsRead = (articleIds: number[]) => applyReadState(articleIds, true);
