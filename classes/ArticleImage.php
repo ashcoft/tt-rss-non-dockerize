@@ -42,7 +42,7 @@ class ArticleImage {
         }
 
         private static function clamp(string $html, int $chars): string {
-                return mb_strlen($html) > $chars ? mb_substr($html, 0, $chars) : $html;
+                return strlen($html) > $chars ? mb_substr($html, 0, $chars) : $html;
         }
 
         /**

@@ -753,7 +753,15 @@ class Article extends Handler_Protected {
 	}
 
 	private static function isStaleMiss(DiskCache $cache, string $cacheKey): bool {
-		if ((string)$cache->get($cacheKey) !== self::NO_REMOTE_IMAGE) {
+		$cached = (string)$cache->get($cacheKey);
+
+		// A negative entry ("none") always looks like a miss so callers
+		// re-probe once the page may have gained an image.
+		if ($cached === self::NO_REMOTE_IMAGE) {
+			return true;
+		}
+
+		if ($cached !== "") {
 			return false;
 		}
 
