@@ -712,14 +712,18 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     return { changed, feedDeltas };
   }
 
-  /** Ask the server for the new read state; a status answer counts as failure. */
-  async function mutateReadState(articleIds: number[], read: boolean) {
+  /** Ask the server for the new read state, reporting a failure as a message. */
+  async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
     const action = read ? 'mark_read' : 'mark_unread';
-    const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
 
-    // `wrap` answers a failed request with a status instead of rejecting, so an
-    // HTTP error or a broken answer would otherwise count as success.
-    if (response.status !== 0) throw new Error(response.error ?? 'The server did not record the change');
+    try {
+      const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
+      // `wrap` answers a failed request with a status instead of rejecting, so
+      // an HTTP error or a broken answer would otherwise count as success.
+      return response.status === 0 ? null : (response.error ?? 'The server did not record the change');
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
   }
 
   /** Put back the rows a failed request set; a newer mutation keeps its own. */
@@ -761,12 +765,17 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
 
     try {
-      await mutateReadState(articleIds, read);
+      const failure = await requestReadState(articleIds, read);
+
+      if (failure) {
+        revertReadRows(changed, read);
+        // The optimistic deltas may have been clamped at zero or superseded by
+        // a newer mutation, so the server's own numbers are the only safe
+        // answer.
+        await feedsStore.refreshCounters();
+        throw new Error(failure);
+      }
     } catch (err) {
-      revertReadRows(changed, read);
-      // The optimistic deltas may have been clamped at zero or superseded by a
-      // newer mutation, so the server's own numbers are the only safe answer.
-      await feedsStore.refreshCounters();
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
