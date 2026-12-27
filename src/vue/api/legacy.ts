@@ -333,6 +333,15 @@ export class LegacyBackend {
    * from an `AbortController` so a browser without `AbortSignal.timeout()` can
    * still reach the server.
    */
+  /** What to tell the reader when a request produced no answer. */
+  private describeFailure(cause: unknown, timeoutMs: number): string {
+    if (!(cause instanceof Error)) return String(cause);
+
+    return cause.name === 'AbortError'
+      ? `no answer within ${Math.round(timeoutMs / 1000)}s`
+      : cause.message;
+  }
+
   private async sendRequest(
     op: string,
     method: string,
@@ -360,10 +369,7 @@ export class LegacyBackend {
       if (cause instanceof LegacyProtocolError) throw cause;
 
       markNetworkFailure();
-      const detail = cause instanceof Error && cause.name === 'AbortError'
-        ? `no answer within ${Math.round(timeoutMs / 1000)}s`
-        : cause instanceof Error ? cause.message : String(cause);
-      throw new LegacyProtocolError(`${op}->${method} request failed: ${detail}`);
+      throw new LegacyProtocolError(`${op}->${method} request failed: ${this.describeFailure(cause, timeoutMs)}`);
     } finally {
       clearTimeout(timer);
     }

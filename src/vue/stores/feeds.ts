@@ -243,8 +243,11 @@ export const useFeedsStore = defineStore('feeds', () => {
       }
     }
 
+    const specialNow = new Map(
+      Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
+    );
     for (const specialId of specialIds) {
-      const current = specialCounters.value[specialId] ?? 0;
+      const current = specialNow.get(specialId) ?? 0;
       const next = takeBack(current, before.special.get(specialId), after.special.get(specialId));
       if (next === current) continue;
 

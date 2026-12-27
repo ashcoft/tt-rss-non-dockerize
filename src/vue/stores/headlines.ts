@@ -808,13 +808,48 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       // that row is the one to repair, even when a page replaced the captured
       // one. Reaching here means no newer write has taken the row over.
       const visible = headlines.value.find(h => h.id === id);
-      if (visible && visible.is_read === read) visible.is_read = !read;
+      if (visible?.is_read === read) visible.is_read = !read;
     }
   }
 
   /** Drop the overlays this request wrote, leaving a newer write in place. */
   function forgetPendingReads(owned: Map<number, { owner: object }>) {
     for (const [id, entry] of owned) clearPendingRead(id, entry.owner);
+  }
+
+  /**
+   * Undo a read the server refused: drop what this request wrote, then ask for
+   * the numbers again and, if that fails too, take back what it moved.
+   */
+  async function settleFailedRead(state: {
+    owned: Map<number, { owner: object; flipped: boolean }>;
+    read: boolean;
+    countersBefore: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
+    countersAfter: ReturnType<ReturnType<typeof useFeedsStore>['captureCounters']>;
+    feedIds: Iterable<number>;
+    specialIds: number[];
+  }) {
+    const feedsStore = useFeedsStore();
+
+    // The overlays belong to the change that just failed: drop them first so the
+    // refresh below can show the server's flag.
+    revertOwnedRows(state.owned, state.read);
+    forgetPendingReads(state.owned);
+    // The window has to close first: a counters request started inside it is
+    // dropped as stale, and its failure would look like a dead network.
+    feedsStore.endCounterMutation();
+
+    // The optimistic deltas may have been clamped at zero or superseded by a
+    // newer mutation, so the server's own numbers are the only safe answer.
+    const refreshed = await feedsStore.refreshCounters();
+    if (refreshed) return;
+
+    feedsStore.revertCounters(
+      state.countersBefore,
+      state.countersAfter,
+      state.feedIds,
+      state.specialIds
+    );
   }
 
   /**
@@ -865,23 +900,16 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const failure = await requestReadState(articleIds, read);
 
       if (failure) {
-        // The overlays belong to the change that just failed: drop them first so
-        // the refresh below can show the server's flag.
-        revertOwnedRows(owned, read);
-        forgetPendingReads(owned);
-        // The window has to close first: a counters request started inside it is
-        // dropped as stale, and its failure would look like a dead network.
-        feedsStore.endCounterMutation();
+        await settleFailedRead({
+          owned,
+          read,
+          countersBefore,
+          countersAfter,
+          feedIds: feedDeltas.keys(),
+          specialIds,
+        });
+        // The failure path closed the mutation window itself.
         settled = true;
-
-        // The optimistic deltas may have been clamped at zero or superseded by
-        // a newer mutation, so the server's own numbers are the only safe
-        // answer. When that request fails too, put back the counters this
-        // request moved: a clamped decrement cannot be undone by adding one.
-        const refreshed = await feedsStore.refreshCounters();
-        if (!refreshed) {
-          feedsStore.revertCounters(countersBefore, countersAfter, feedDeltas.keys(), specialIds);
-        }
 
         throw new Error(failure);
       }
