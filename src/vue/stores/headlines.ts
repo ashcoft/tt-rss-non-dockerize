@@ -266,6 +266,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const searchLanguage = ref('english');
   const hasMore = ref(false);
   const skip = ref(0);
+  /**
+   * Offset to use instead of the one derived from the held rows. Set when a full
+   * page brought only rows already in the list: the same offset would fetch them
+   * again, so the next page starts after them.
+   */
+  let skipPast: number | null = null;
   const pageSize = PAGE_SIZE;
   /** Id of the headline under the keyboard cursor, if any. */
   const cursorId = ref<number | null>(null);
@@ -299,11 +305,13 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   /** Drop an overlay, but only while it is still the one this write made. */
-  function clearPendingRead(id: number, owner: object): void {
-    if (!Object.is(pendingReadOwner.get(id), owner)) return;
+  function clearPendingRead(id: number, owner: object): boolean {
+    if (!Object.is(pendingReadOwner.get(id), owner)) return false;
 
     pendingReadState.delete(id);
     pendingReadOwner.delete(id);
+
+    return true;
   }
 
   // Getters
@@ -458,6 +466,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         : (incoming[0]?.id ?? null);
       selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
       skip.value = headlines.value.length;
+      skipPast = null;
       // Re-run the render hooks only when a body actually changed: they pause
       // videos and rebuild cards, which should not touch untouched rows.
       if (applied.bodiesChanged) contentRevision.value += 1;
@@ -465,6 +474,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       headlines.value = incoming;
       fullTextOriginal.clear();
       skip.value = 0;
+      skipPast = null;
       cursorId.value = incoming[0]?.id ?? null;
       selectedHeadlineIds.value = new Set();
     }
@@ -603,9 +613,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     // seen. The other order costs one row that comes back in the page and is
     // dropped as a duplicate below.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
-    const offset = unreadOnly
+    const offset = skipPast ?? (unreadOnly
       ? headlines.value.filter(headline => !headline.is_read).length
-      : headlines.value.length;
+      : headlines.value.length);
     skip.value = offset;
 
     try {
@@ -637,21 +647,29 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // Legacy stops appending and shows the reload link when the first
         // article changed; continuing here mixes the old and new result sets.
         if (response.content.firstIdChanged) {
+          skipPast = null;
           hasMore.value = false;
           return;
         }
 
         headlines.value.push(...unique);
-        // Stop when the page made no progress, otherwise duplicate-only pages
-        // would keep the infinite-scroll loop requesting the same rows.
-        hasMore.value = unique.length > 0 && newHeadlines.length >= pageSize;
+        // A full page that brought nothing new would come back from the same
+        // offset forever, so step past it instead of stopping: the rows after it
+        // have not been seen yet.
+        skipPast = unique.length > 0 || newHeadlines.length < pageSize
+          ? null
+          : offset + newHeadlines.length;
+        // Only a short page means the end of the list.
+        hasMore.value = newHeadlines.length >= pageSize;
       } else {
         console.warn('Load more returned non-success status:', response.status);
+        skipPast = null;
         hasMore.value = false;
       }
     } catch (err) {
       // Stop auto-paging after a failure; the post-load re-check would
       // otherwise immediately retry the same request in a loop.
+      skipPast = null;
       hasMore.value = false;
       console.error('Failed to load more headlines:', err);
     } finally {
@@ -680,36 +698,24 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
       if (!headline.is_read) {
         const feedsStore = useFeedsStore();
-        // Optimistically update local state first. The row is already read here,
-        // so the mutation below reports no changed row of its own: the overlay
-        // is what keeps a page requested before the change from showing it
-        // unread, and this owner is what lets only this request clear it.
-        headline.is_read = true;
+        // The copy in the reader pane shows the article as read at once. The row
+        // itself is left to markAsRead, which flags it, holds the overlay that
+        // keeps an older page from showing it unread, and owns the counter
+        // deltas, so a failure undoes exactly what it wrote.
         article.is_read = true;
-        const owner = markPendingRead(articleId, true);
-        feedsStore.updateFeedUnread(headline.feed_id, -1);
 
         try {
           await markAsRead([articleId]);
         } catch {
-          // Drop the overlay before anything else: the failed request waits on a
-          // counter refresh, and a page landing meanwhile would re-apply it.
-          clearPendingRead(articleId, owner);
-          headline.is_read = false;
-          // The row on screen may already be a newer copy of this article, so
-          // clear the flag by id and not only on the captured object.
-          const visible = headlines.value.find(h => h.id === articleId);
-          if (visible) visible.is_read = false;
-
-          if (selectedArticle.value === article) {
-            article.is_read = false;
-          }
-          // The badge needs no +1 here: the failed mutation already re-read the
-          // counters from the server, and adding one back counted the read twice.
+          // The mutation re-read the counters after putting the row back; if
+          // that request failed as well the badge keeps the decrease from the
+          // read that never happened.
+          const applied = await feedsStore.refreshCounters();
+          if (!applied) feedsStore.updateFeedUnread(headline.feed_id, 1);
         } finally {
-          // The success path has no other owner: markAsRead saw the row already
-          // read, so this is where its overlay goes.
-          clearPendingRead(articleId, owner);
+          if (selectedArticle.value === article) {
+            article.is_read = headline.is_read;
+          }
         }
       }
     } catch (err) {
@@ -766,17 +772,26 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
-  /** Put back the rows a failed request set; a newer mutation keeps its own. */
-  function revertReadRows(changed: Headline[], read: boolean) {
-    for (const row of changed) {
-      const visible = headlines.value.find(h => h.id === row.id) ?? row;
-      if (visible.is_read === read) visible.is_read = !read;
+  /**
+   * Put back the rows a failed request flagged, but only the ones it still
+   * owns: a newer request for the same row has taken over both the overlay and
+   * the state, and this one must not undo it.
+   */
+  function revertOwnedRows(owned: Map<number, { owner: object; row: Headline | null }>, read: boolean) {
+    for (const [id, entry] of owned) {
+      if (!clearPendingRead(id, entry.owner)) continue;
+
+      // The overlay was applied to whatever row the list holds for this id, so
+      // that row is the one to repair, even when a page replaced the captured
+      // one. Reaching here means no newer write has taken the row over.
+      const visible = headlines.value.find(h => h.id === id) ?? entry.row;
+      if (visible && visible.is_read === read) visible.is_read = !read;
     }
   }
 
   /** Drop the overlays this request wrote, leaving a newer write in place. */
-  function forgetPendingReads(owned: Map<number, object>) {
-    for (const [id, owner] of owned) clearPendingRead(id, owner);
+  function forgetPendingReads(owned: Map<number, { owner: object }>) {
+    for (const [id, entry] of owned) clearPendingRead(id, entry.owner);
   }
 
   /**
@@ -795,10 +810,14 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       : 0;
 
     feedsStore.beginCounterMutation();
-    // Only the entries written here can be cleared here: a second read for the
-    // same row takes a new owner and holds its overlay from then on.
-    const owned = new Map<number, object>();
-    for (const row of changed) owned.set(row.id, markPendingRead(row.id, read));
+    // Every row this request names gets an owner, including the ones already in
+    // the requested state: a second request for the same row takes a new owner,
+    // and the older one must not clear that overlay or undo the row when it
+    // fails. Only the rows flagged above are undone, and only while owned here.
+    const owned = new Map<number, { owner: object; row: Headline | null }>();
+    for (const id of articleIds) {
+      owned.set(id, { owner: markPendingRead(id, read), row: headlines.value.find(h => h.id === id) ?? null });
+    }
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
     });
@@ -810,10 +829,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const failure = await requestReadState(articleIds, read);
 
       if (failure) {
-        // The overlay belongs to the change that just failed: drop it first so
+        // The overlays belong to the change that just failed: drop them first so
         // the refresh below can show the server's flag.
-        forgetPendingReads(owned);
-        revertReadRows(changed, read);
+        revertOwnedRows(owned, read);
         // The optimistic deltas may have been clamped at zero or superseded by
         // a newer mutation, so the server's own numbers are the only safe
         // answer.
@@ -1176,6 +1194,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     searchQuery.value = '';
     hasMore.value = false;
     skip.value = 0;
+    skipPast = null;
     cursorId.value = null;
     selectedHeadlineIds.value = new Set();
     fullTextOriginal.clear();

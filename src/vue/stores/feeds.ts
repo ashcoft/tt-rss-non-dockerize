@@ -231,10 +231,16 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   async function loadFeeds(options: { background?: boolean } = {}) {
+    // A poll must not invalidate a load someone is waiting for: the reload after
+    // a subscription would be dropped by a poll that started later, and a failed
+    // poll would leave the new feed out of the sidebar.
+    if (options.background && foregroundLoads > 0) return;
+
     // A slower answer must not put an older tree back on top of a newer one, and
     // reset() bumps this so an answer that outlives a logout is dropped.
     const sequence = (treeSequence += 1);
     if (!options.background) {
+      foregroundLoads += 1;
       loading.value = true;
       error.value = null;
     }
@@ -262,7 +268,12 @@ export const useFeedsStore = defineStore('feeds', () => {
       }
       console.error('Failed to load feeds:', err);
     } finally {
-      if (!options.background && sequence === treeSequence) loading.value = false;
+      if (!options.background) {
+        // The spinner belongs to the loads, not to the newest sequence: a poll
+        // that bumps the sequence would otherwise leave it on forever.
+        foregroundLoads = Math.max(0, foregroundLoads - 1);
+        if (foregroundLoads === 0) loading.value = false;
+      }
     }
   }
 
@@ -319,8 +330,10 @@ export const useFeedsStore = defineStore('feeds', () => {
   let countersGeneration = 0;
   /** Bumped by every tree request and by reset(), so a stale answer is dropped. */
   let treeSequence = 0;
+  /** Loads whose caller is waiting for the answer; the spinner belongs to them. */
+  let foregroundLoads = 0;
   let pendingMutations = 0;
-  let countersRequest: Promise<void> | null = null;
+  let countersRequest: Promise<boolean> | null = null;
   let countersRerun = false;
 
   const countersChanged = () => {
@@ -386,11 +399,18 @@ export const useFeedsStore = defineStore('feeds', () => {
    * Concurrent calls share one request; a snapshot that a local change made
    * obsolete is dropped and the request is repeated once.
    */
-  async function refreshCounters(): Promise<void> {
+  /**
+   * Re-read the counters. Resolves false when the server's numbers were not
+   * applied, so a caller that rolled something back locally knows the badges
+   * still need its own correction.
+   */
+  async function refreshCounters(): Promise<boolean> {
     if (countersRequest) {
       countersRerun = true;
       return countersRequest;
     }
+
+    let applied = false;
 
     countersRequest = (async () => {
       const generation = countersGeneration;
@@ -399,11 +419,11 @@ export const useFeedsStore = defineStore('feeds', () => {
       try {
         const response = await api.getCounters();
 
-        if (response.status !== 0) return;
+        if (response.status !== 0) return false;
 
         if (countersStale(generation, pending)) {
           countersRerun = true;
-          return;
+          return false;
         }
 
         // The Dojo client fed plugin JS a flat list of counters before and after
@@ -456,8 +476,13 @@ export const useFeedsStore = defineStore('feeds', () => {
           specialCounters.value
         );
         runPluginHook(HOOKS.COUNTERS_PROCESSED, legacyCounters);
+        applied = true;
+
+        return true;
       } catch (err) {
         console.error('Failed to refresh counters:', err);
+
+        return false;
       }
     })();
 
@@ -469,8 +494,11 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     if (countersRerun && pendingMutations === 0) {
       countersRerun = false;
-      await refreshCounters();
+
+      return refreshCounters();
     }
+
+    return applied;
   }
 
   /**
@@ -502,6 +530,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   function reset() {
     // Any answer still in flight belongs to the session that just ended.
     treeSequence += 1;
+    foregroundLoads = 0;
+    loading.value = false;
     feeds.value = [];
     categories.value = [];
     currentFeedId.value = null;

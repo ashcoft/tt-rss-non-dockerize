@@ -278,6 +278,49 @@ test('a failed open leaves the row the list now shows unread', async () => {
   assert.equal(feedsStore.feeds.value[0].unread, 5);
 });
 
+test('a failed open does not undo a read that took the row over', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  const releases = [];
+  api.catchupArticles = () => new Promise((resolve) => {
+    releases.push((ok) => resolve(ok ? { status: 0, content: true } : { status: 1, content: false }));
+  });
+  // The server holds the row as read once the second request lands.
+  api.getCounters = async () => countersResponse({ feed: 4 });
+
+  const opening = store.loadArticle(10);
+
+  // A page replaces the row, then the reader marks it read again: that write
+  // owns the row from then on, so the open failing late must leave it alone.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), title: 'Replaced' }]);
+  await store.loadHeadlines(7, false, false, { background: true });
+  const reread = store.markAsRead([10]);
+
+  releases[1](true);
+  await reread;
+  releases[0](false);
+  await opening.catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, true, 'the newer read stands');
+  assert.equal(feedsStore.feeds.value[0].unread, 4);
+});
+
+test('a failed open corrects the badge when the counters request fails too', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  api.catchupArticles = async () => ({ status: 1, content: false });
+  api.getCounters = async () => ({ status: 1, content: null });
+
+  await store.loadArticle(10).catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, false);
+  assert.equal(feedsStore.feeds.value[0].unread, 5, 'the badge takes the read back without the server');
+});
+
 test('an older read settling does not clear the overlay of a newer one', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   const feedsStore = feedsWithUnread();

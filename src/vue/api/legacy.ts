@@ -32,6 +32,13 @@ export class LegacyApiError extends Error {
   }
 }
 
+/**
+ * A request that never answers would hold the poll, the sidebar spinner and the
+ * counters forever, so every request gets a deadline.
+ */
+const REQUEST_TIMEOUT_MS = 60_000;
+const UPLOAD_TIMEOUT_MS = 300_000;
+
 /** Thrown when the request could not be completed as specified. */
 export class LegacyProtocolError extends Error {
   constructor(message: string) {
@@ -296,6 +303,7 @@ export class LegacyBackend {
         credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (cause) {
       markNetworkFailure();
@@ -326,6 +334,7 @@ export class LegacyBackend {
         method: 'POST',
         credentials: 'include',
         body: form,
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       });
     } catch (cause) {
       markNetworkFailure();

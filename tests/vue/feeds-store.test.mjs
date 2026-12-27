@@ -452,3 +452,43 @@ test('reset drops an answer that outlives the session', async () => {
 
   assert.deepEqual(store.feeds.value, [], 'the sidebar stays empty after logout');
 });
+
+test('a poll cannot invalidate the reload a subscription waits for', async () => {
+  const state = { answers: [] };
+  const api = {
+    getFeedTree: () => new Promise((resolve) => {
+      state.answers.push(resolve);
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  // The reload after a subscription, then a poll that would answer first and
+  // fail: the reload is the one whose answer the caller is waiting for.
+  const reload = store.loadFeeds();
+  const poll = store.loadFeeds({ background: true });
+
+  state.answers[0](treeContent('Subscribed'));
+  await reload;
+  await poll;
+
+  assert.equal(store.feeds.value[0].title, 'Subscribed', 'the new feed reaches the sidebar');
+  assert.equal(state.answers.length, 1, 'the poll did not start a request of its own');
+});
+
+test('a load reset invalidated does not leave the spinner on', async () => {
+  let release;
+  const api = {
+    getFeedTree: () => new Promise((resolve) => {
+      release = () => resolve(treeContent('Slow'));
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const slow = store.loadFeeds();
+  store.reset();
+
+  release();
+  await slow;
+
+  assert.equal(store.loading.value, false, 'the sidebar does not stay stuck loading');
+});
