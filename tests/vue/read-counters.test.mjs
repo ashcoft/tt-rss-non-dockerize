@@ -24,6 +24,16 @@ function stubPage() {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
 }
 
+/** A catch-up that stays in flight until the test releases it. */
+function deferCatchup() {
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => {
+    release = (ok = true) => resolve(ok ? { status: 0, content: true } : { status: 1, content: false });
+  });
+
+  return (ok) => release(ok);
+}
+
 /** A backend that refuses the read and the counter refresh after it. */
 function refuseReads() {
   api.catchupArticles = async () => ({ status: 1, content: false });
@@ -95,8 +105,7 @@ test('marking a row read moves the counters before the request returns', async (
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10), headline(11)];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  const release = deferCatchup();
   api.getCounters = async () => countersResponse();
 
   const pending = store.markAsRead([10]);
@@ -184,8 +193,7 @@ test('a counter snapshot taken while a read is in flight is dropped', async () =
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  const release = deferCatchup();
   // The server has not applied the read yet, so its numbers are the old ones.
   api.getCounters = async () => countersResponse({ feed: 5, global: 12 });
 
@@ -235,8 +243,7 @@ test('a failed catch-up does not push a badge that was already zero', async () =
 test('a page requested before a read cannot put the row back to unread', async () => {
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
+  const release = deferCatchup();
   api.getCounters = async () => countersResponse();
 
   const pending = store.markAsRead([10]);
@@ -266,10 +273,7 @@ test('a failed open leaves the row the list now shows unread', async () => {
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => {
-    release = () => resolve({ status: 1, content: false });
-  });
+  const release = deferCatchup();
   api.getCounters = async () => countersResponse();
 
   const opening = store.loadArticle(10);
@@ -281,7 +285,7 @@ test('a failed open leaves the row the list now shows unread', async () => {
   await store.loadHeadlines(7, false, false, { background: true });
   assert.equal(store.headlines.value[0].is_read, true, 'the open owns the row while it runs');
 
-  release();
+  release(false);
   await opening.catch(() => {});
 
   assert.equal(store.headlines.value[0].is_read, false, 'the replacement row is unread again');
@@ -329,15 +333,12 @@ test('a failed read after a logout leaves the next session alone', async () => {
   const feedsStore = feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [headline(10)];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => {
-    release = () => resolve({ status: 1, content: false });
-  });
+  const release = deferCatchup();
   api.getCounters = async () => ({ status: 1, content: null });
 
   const opening = store.markAsRead([10]);
   feedsStore.reset();
-  release();
+  release(false);
   await opening.catch(() => {});
 
   assert.equal(feedsStore.globalUnread.value, 0, 'the previous session does not come back');
@@ -350,10 +351,7 @@ test('a row that arrives during a failed read is undone too', async () => {
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => {
-    release = () => resolve({ status: 1, content: false });
-  });
+  const release = deferCatchup();
   api.getCounters = async () => ({ status: 1, content: null });
 
   // A plugin can mark an article read before the list holds it.
@@ -362,7 +360,7 @@ test('a row that arrives during a failed read is undone too', async () => {
   await store.loadHeadlines(7, false, false, { background: true });
   assert.equal(store.headlines.value[0].is_read, true, 'the overlay flags the row when it arrives');
 
-  release();
+  release(false);
   await opening.catch(() => {});
 
   assert.equal(store.headlines.value[0].is_read, false, 'the failed read is undone on the new row');
@@ -387,10 +385,7 @@ test('a failed read leaves a row that arrived already read alone', async () => {
   feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
-  let release;
-  api.catchupArticles = () => new Promise((resolve) => {
-    release = () => resolve({ status: 1, content: false });
-  });
+  const release = deferCatchup();
   api.getCounters = async () => ({ status: 1, content: null });
 
   const opening = store.markAsRead([10]);
@@ -399,7 +394,7 @@ test('a failed read leaves a row that arrived already read alone', async () => {
   api.getHeadlines = async () => pageResponse([{ ...headline(10), is_read: true }]);
   await store.loadHeadlines(7, false, false, { background: true });
 
-  release();
+  release(false);
   await opening.catch(() => {});
 
   assert.equal(store.headlines.value[0].is_read, true, 'the server had it read');
