@@ -228,9 +228,14 @@ export const useFeedsStore = defineStore('feeds', () => {
 
     for (const specialId of specialIds) {
       const unread = snapshot.special[specialId];
-      if (typeof unread === 'number') {
-        specialCounters.value = { ...specialCounters.value, [specialId]: unread };
-      }
+      if (typeof unread !== 'number') continue;
+
+      // Built the way updateSpecialUnread() builds it, so the key never lands in
+      // an object literal from a variable.
+      specialCounters.value = Object.fromEntries([
+        ...Object.entries(specialCounters.value).filter(([key]) => Number(key) !== specialId),
+        [String(specialId), unread],
+      ]);
     }
 
     globalUnread.value = snapshot.global;

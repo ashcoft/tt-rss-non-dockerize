@@ -336,7 +336,7 @@ test('a failed read after a logout leaves the next session alone', async () => {
 
 test('a row that arrives during a failed read is undone too', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
-  const feedsStore = feedsWithUnread();
+  feedsWithUnread();
   const store = useHeadlinesStore();
   store.headlines.value = [];
   let release;
