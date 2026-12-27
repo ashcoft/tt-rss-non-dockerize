@@ -384,3 +384,71 @@ test('addFeed keeps the serialised error out of the dialog when there is no sent
   // ...and the reader alert shows that sentence, not the serialised error.
   assert.equal(store.error.value, "Couldn't download the specified URL.");
 });
+
+const treeContent = (title) => ({
+  status: 0,
+  content: {
+    feeds: [{ id: 5, title, unread: 0, cat_id: null }],
+    categories: [],
+    special: { '-3': 0 },
+    specialAux: {},
+    runtime: null,
+  },
+});
+
+test('a slow tree answer cannot put an older sidebar back', async () => {
+  const state = { calls: 0, answers: [] };
+  let releaseFirst;
+  const api = {
+    getFeedTree: () => new Promise((resolve) => {
+      state.calls += 1;
+      if (state.calls === 1) releaseFirst = () => resolve(treeContent('Before'));
+      else resolve(treeContent('After'));
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const slow = store.loadFeeds({ background: true });
+  await store.loadFeeds();
+  assert.equal(store.feeds.value[0].title, 'After');
+
+  releaseFirst();
+  await slow;
+
+  assert.equal(store.feeds.value[0].title, 'After', 'the answer that started first is dropped');
+});
+
+test('a failed background refresh keeps the reader alert empty', async () => {
+  const api = { getFeedTree: async () => ({ status: 1, error: 'tree unavailable' }) };
+  const store = loadFeedsStore(api);
+
+  await store.loadFeeds({ background: true });
+
+  assert.equal(store.error.value, null, 'a poll must not push a banner into the headline list');
+});
+
+test('a failed foreground refresh still explains itself', async () => {
+  const api = { getFeedTree: async () => ({ status: 1, error: 'tree unavailable' }) };
+  const store = loadFeedsStore(api);
+
+  await store.loadFeeds();
+
+  assert.equal(store.error.value, 'tree unavailable');
+});
+
+test('reset drops an answer that outlives the session', async () => {
+  let release;
+  const api = {
+    getFeedTree: () => new Promise((resolve) => {
+      release = () => resolve(treeContent('Previous session'));
+    }),
+  };
+  const store = loadFeedsStore(api);
+
+  const pending = store.loadFeeds();
+  store.reset();
+  release();
+  await pending;
+
+  assert.deepEqual(store.feeds.value, [], 'the sidebar stays empty after logout');
+});

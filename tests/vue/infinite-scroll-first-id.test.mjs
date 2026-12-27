@@ -96,9 +96,10 @@ test('paging a view with a stable result set still checks the first article', as
   assert.equal(sent[0].firstId, 100, 'new articles above the page must still be noticed');
 });
 
-test('the next offset keeps the slot of a row whose read is still in flight', async () => {
-  // The server still counts those rows: the catch-up has not reached it yet, so
-  // skipping them would ask for rows the client already has.
+test('the next offset does not count a row whose read is still in flight', async () => {
+  // The server may already have recorded the catch-up, in which case counting
+  // the row would ask for a page that starts past articles nobody has seen.
+  // Asking one row early instead returns a row the append drops as a duplicate.
   const store = storeWithPage('adaptive');
   let release;
   api.catchupArticles = () => new Promise((resolve) => { release = () => resolve({ status: 0, content: true }); });
@@ -109,11 +110,15 @@ test('the next offset keeps the slot of a row whose read is still in flight', as
   const sent = [];
   api.getHeadlines = async (_feedId, options) => {
     sent.push(options);
-    return page([headline(130)]);
+    // 125 is already loaded: the server may still return it, and it must not
+    // shift the rows after it.
+    return page([headline(125), headline(130)]);
   };
 
   await store.loadMore(FEED, false);
-  assert.equal(sent[0].skip, pageSize, 'a row that is still on the server keeps its slot');
+  assert.equal(sent[0].skip, 25, 'a row with a read in flight keeps no slot');
+  assert.equal(store.headlines.value.length, 31, 'the duplicate 125 is not loaded twice');
+  assert.equal(store.headlines.value.at(-1).id, 130, 'the new row still lands');
 
   release();
   await pending;

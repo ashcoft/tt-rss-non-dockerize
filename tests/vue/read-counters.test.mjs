@@ -249,3 +249,60 @@ test('a background page that lands after the reader scrolled away is dropped', a
 
   assert.deepEqual(store.headlines.value.map(row => row.id), [10], 'the list the reader is reading stays put');
 });
+
+test('a failed open leaves the row the list now shows unread', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  let release;
+  api.catchupArticles = () => new Promise((resolve) => {
+    release = () => resolve({ status: 1, content: false });
+  });
+  api.getCounters = async () => countersResponse();
+
+  const opening = store.loadArticle(10);
+
+  // A page the server answered before the read still carries `is_read: false`,
+  // and it replaces the row the open captured. Applying the pending overlay to
+  // that replacement is fine; leaving it there after the failure is not.
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), title: 'Replaced' }]);
+  await store.loadHeadlines(7, false, false, { background: true });
+  assert.equal(store.headlines.value[0].is_read, true, 'the open owns the row while it runs');
+
+  release();
+  await opening.catch(() => {});
+
+  assert.equal(store.headlines.value[0].is_read, false, 'the replacement row is unread again');
+  assert.equal(store.headlines.value[0].title, 'Replaced', 'the newer copy is the one repaired');
+  assert.equal(feedsStore.feeds.value[0].unread, 5);
+});
+
+test('an older read settling does not clear the overlay of a newer one', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  const feedsStore = feedsWithUnread();
+  const store = useHeadlinesStore();
+  store.headlines.value = [headline(10)];
+  const releases = [];
+  api.catchupArticles = () => new Promise((resolve) => {
+    releases.push((read) => resolve(read ? { status: 0, content: true } : { status: 1, content: false }));
+  });
+  api.getCounters = async () => countersResponse();
+
+  // Open marks the row read, the reader then toggles it unread: two requests,
+  // the older one settling last.
+  const opening = store.loadArticle(10);
+  const toggling = store.markAsUnread([10]);
+  await Promise.resolve();
+  api.getHeadlines = async () => pageResponse([{ ...headline(10), is_read: true }]);
+
+  releases[0](true);
+  await opening;
+  await store.loadHeadlines(7, false, false, { background: true });
+  assert.equal(store.headlines.value[0].is_read, false, 'the newer unread survives the older answer');
+
+  releases[1](false);
+  await toggling.catch(() => {});
+  assert.equal(store.headlines.value[0].is_read, true, 'the failed newer request is rolled back');
+  assert.equal(feedsStore.feeds.value[0].unread, 5);
+});

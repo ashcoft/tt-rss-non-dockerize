@@ -281,6 +281,28 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * overwrite these rows when it lands.
    */
   const pendingReadState = new Map<number, boolean>();
+  /**
+   * Token of the write that owns each entry. Two reads can be in flight for the
+   * same row, and the older request must not clear the newer one's overlay when
+   * it settles, so a clear only happens while the token still matches.
+   */
+  const pendingReadTokens = new Map<number, number>();
+  let pendingReadToken = 0;
+
+  /** Show `read` for this row until the request that wrote it settles. */
+  function markPendingRead(id: number, read: boolean): number {
+    pendingReadToken += 1;
+    pendingReadState.set(id, read);
+    pendingReadTokens.set(id, pendingReadToken);
+    return pendingReadToken;
+  }
+
+  /** Drop an overlay, but only while it is still the one this token wrote. */
+  function clearPendingRead(id: number, token: number): void {
+    if (pendingReadTokens.get(id) !== token) return;
+    pendingReadState.delete(id);
+    pendingReadTokens.delete(id);
+  }
 
   // Getters
   const unreadCount = computed(() => {
@@ -573,12 +595,14 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
     // Unread-only views drop rows from the result set as they are marked read
     // (including read-on-scroll), so the next offset must be the number of
-    // loaded rows that still match the view, not a fixed page counter.
+    // loaded rows that still match the view, not a fixed page counter. A row
+    // with a read in flight is left out: the server may have committed it
+    // already, and counting it would move the page past articles nobody has
+    // seen. The other order costs one row that comes back in the page and is
+    // dropped as a duplicate below.
     const unreadOnly = viewMode.value === 'adaptive' || viewMode.value === 'unread';
-    // A row whose read is still in flight may not have left the server's result
-    // set yet, so it keeps its slot in the offset.
     const offset = unreadOnly
-      ? headlines.value.filter(headline => !headline.is_read || pendingReadState.has(headline.id)).length
+      ? headlines.value.filter(headline => !headline.is_read).length
       : headlines.value.length;
     skip.value = offset;
 
@@ -655,28 +679,35 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       if (!headline.is_read) {
         const feedsStore = useFeedsStore();
         // Optimistically update local state first. The row is already read here,
-        // so the mutation below does not own it: the overlay is what keeps a
-        // page that was requested before the change from showing it unread.
+        // so the mutation below reports no changed row of its own: the overlay
+        // is what keeps a page requested before the change from showing it
+        // unread, and this token is what lets only this request clear it.
         headline.is_read = true;
         article.is_read = true;
-        pendingReadState.set(articleId, true);
+        const token = markPendingRead(articleId, true);
         feedsStore.updateFeedUnread(headline.feed_id, -1);
 
         try {
           await markAsRead([articleId]);
         } catch {
-          // Revert the optimistic update if the API rejects. Compare against
-          // the captured reference: the user may have opened another article
-          // while this request was in flight.
+          // Drop the overlay before anything else: the failed request waits on a
+          // counter refresh, and a page landing meanwhile would re-apply it.
+          clearPendingRead(articleId, token);
           headline.is_read = false;
+          // The row on screen may already be a newer copy of this article, so
+          // clear the flag by id and not only on the captured object.
+          const visible = headlines.value.find(h => h.id === articleId);
+          if (visible) visible.is_read = false;
 
           if (selectedArticle.value === article) {
             article.is_read = false;
           }
-
-          feedsStore.updateFeedUnread(headline.feed_id, 1);
+          // The badge needs no +1 here: the failed mutation already re-read the
+          // counters from the server, and adding one back counted the read twice.
         } finally {
-          if (pendingReadState.get(articleId) === true) pendingReadState.delete(articleId);
+          // The success path has no other owner: markAsRead saw the row already
+          // read, so this is where its overlay goes.
+          clearPendingRead(articleId, token);
         }
       }
     } catch (err) {
@@ -741,10 +772,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
-  function forgetPendingReads(changed: Headline[], read: boolean) {
-    for (const row of changed) {
-      if (pendingReadState.get(row.id) === read) pendingReadState.delete(row.id);
-    }
+  /** Drop the overlays this request wrote, leaving a newer write in place. */
+  function forgetPendingReads(owned: Map<number, number>) {
+    for (const [id, token] of owned) clearPendingRead(id, token);
   }
 
   /**
@@ -763,7 +793,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       : 0;
 
     feedsStore.beginCounterMutation();
-    for (const row of changed) pendingReadState.set(row.id, read);
+    // Only the entries written here can be cleared here: a second read for the
+    // same row takes a new token and owns its overlay from then on.
+    const owned = new Map<number, number>();
+    for (const row of changed) owned.set(row.id, markPendingRead(row.id, read));
     feedDeltas.forEach((delta, feedId) => {
       feedsStore.updateFeedUnread(feedId, delta);
     });
@@ -777,7 +810,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       if (failure) {
         // The overlay belongs to the change that just failed: drop it first so
         // the refresh below can show the server's flag.
-        forgetPendingReads(changed, read);
+        forgetPendingReads(owned);
         revertReadRows(changed, read);
         // The optimistic deltas may have been clamped at zero or superseded by
         // a newer mutation, so the server's own numbers are the only safe
@@ -789,7 +822,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       console.error(`Failed to ${read ? 'mark as read' : 'mark as unread'}:`, err);
       throw err;
     } finally {
-      forgetPendingReads(changed, read);
+      forgetPendingReads(owned);
       feedsStore.endCounterMutation();
     }
 

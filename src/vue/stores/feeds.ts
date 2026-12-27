@@ -230,9 +230,14 @@ export const useFeedsStore = defineStore('feeds', () => {
     specialCounters.value = local.special;
   }
 
-  async function loadFeeds() {
-    loading.value = true;
-    error.value = null;
+  async function loadFeeds(options: { background?: boolean } = {}) {
+    // A slower answer must not put an older tree back on top of a newer one, and
+    // reset() bumps this so an answer that outlives a logout is dropped.
+    const sequence = (treeSequence += 1);
+    if (!options.background) {
+      loading.value = true;
+      error.value = null;
+    }
     // A tree answer is only as new as the moment its request started.
     const generation = countersGeneration;
     const pending = pendingMutations;
@@ -240,16 +245,24 @@ export const useFeedsStore = defineStore('feeds', () => {
     try {
       const response = await api.getFeedTree();
 
+      if (sequence !== treeSequence) return;
+
       if (response.status === 0) {
         applyFeedTree(response.content, countersStale(generation, pending));
+      } else if (options.background) {
+        // The poll runs while someone is reading: a failed sidebar refresh must
+        // not push an error banner into the headline list.
+        console.warn('Background feed tree refresh failed:', response.error ?? response.status);
       } else {
         error.value = response.error ?? 'Failed to load feeds';
       }
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Unknown error';
+      if (!options.background) {
+        error.value = err instanceof Error ? err.message : 'Unknown error';
+      }
       console.error('Failed to load feeds:', err);
     } finally {
-      loading.value = false;
+      if (!options.background && sequence === treeSequence) loading.value = false;
     }
   }
 
@@ -304,6 +317,8 @@ export const useFeedsStore = defineStore('feeds', () => {
    * catches up with the server.
    */
   let countersGeneration = 0;
+  /** Bumped by every tree request and by reset(), so a stale answer is dropped. */
+  let treeSequence = 0;
   let pendingMutations = 0;
   let countersRequest: Promise<void> | null = null;
   let countersRerun = false;
@@ -485,6 +500,8 @@ export const useFeedsStore = defineStore('feeds', () => {
   }
 
   function reset() {
+    // Any answer still in flight belongs to the session that just ended.
+    treeSequence += 1;
     feeds.value = [];
     categories.value = [];
     currentFeedId.value = null;
