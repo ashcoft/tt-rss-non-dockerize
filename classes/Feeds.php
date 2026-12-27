@@ -1169,9 +1169,14 @@ class Feeds extends Handler_Protected {
 
 			if ($feed->save()) {
 				RSSUtils::update_basic_info($feed->id);
-				// The favicon used to wait for the first feed update; fetching it here
-				// means a new feed shows its icon right after subscribing.
-				RSSUtils::update_feed_favicon((int)$feed->id);
+				// The favicon used to wait for the first feed update; fetching it here means a
+				// new feed shows its icon right after subscribing. The feed is already saved,
+				// so a slow or broken icon host must not turn this into a failed subscribe.
+				try {
+					RSSUtils::update_feed_favicon((int)$feed->id);
+				} catch (Throwable $e) {
+					user_error($e->getMessage(), E_USER_WARNING);
+				}
 				return ["code" => 1, "feed_id" => (int) $feed->id];
 			}
 

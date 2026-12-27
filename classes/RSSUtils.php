@@ -1929,9 +1929,7 @@ class RSSUtils {
 
 		Debug::log("favicon: fetching at subscribe time for feed $feed_id ($icon_base)", Debug::LOG_VERBOSE);
 
-		self::update_favicon($icon_base, $feed_id);
-
-		if (!$favicon_cache->exists((string)$feed_id)) {
+		if (self::update_favicon($icon_base, $feed_id) === false) {
 			// Leave favicon_last_checked alone so the update daemon retries later.
 			return false;
 		}
@@ -1983,7 +1981,7 @@ class RSSUtils {
 
 			Debug::log("favicon: $favicon_url MIME type '$mime_type'", Debug::LOG_VERBOSE);
 
-			if (!in_array($mime_type, self::FAVICON_ALLOWED_MIME_TYPES)) {
+			if (!self::is_allowed_favicon_mime($mime_type)) {
 				Debug::log("favicon: $favicon_url MIME type '$mime_type' is not allowed.  Skipping...", Debug::LOG_VERBOSE);
 				continue;
 			}
@@ -2122,6 +2120,32 @@ class RSSUtils {
 	}
 
 	/**
+	 * Whether a fetched icon may be cached and served.
+	 */
+	static function is_allowed_favicon_mime(string $mime_type): bool {
+		return in_array($mime_type, self::FAVICON_ALLOWED_MIME_TYPES, true);
+	}
+
+	/**
+	 * Append the conventional /favicon.ico to the URLs a page advertises.
+	 *
+	 * Sites often advertise a signed or lazy-loaded icon that refuses a plain fetch, and
+	 * the loop in update_favicon() then has nothing left to try.
+	 *
+	 * @param array<string> $favicon_urls URLs advertised by the page, in document order
+	 * @param false|string $fallback_url The conventional icon URL, or false when the page
+	 *                                   URL does not allow building one
+	 * @return array<string> The candidates to try, without duplicates
+	 */
+	static function with_favicon_fallback(array $favicon_urls, false|string $fallback_url): array {
+		if ($fallback_url && !in_array($fallback_url, $favicon_urls, true)) {
+			$favicon_urls[] = $fallback_url;
+		}
+
+		return $favicon_urls;
+	}
+
+	/**
 	 * Try to determine all favicon URLs for a feed.
 	 * adapted from wordpress favicon plugin by Jeff Minard (http://thecodepro.com/)
 	 * http://dev.wp-plugins.org/file/favatars/trunk/favatars.php
@@ -2160,15 +2184,7 @@ class RSSUtils {
 			}
 		}
 
-		// Sites often advertise a signed or lazy-loaded icon that refuses a plain
-		// fetch, so try the conventional path as well when the declared ones fail.
-		$fallback_url = UrlHelper::rewrite_relative($url, '/favicon.ico');
-
-		if ($fallback_url && !in_array($fallback_url, $favicon_urls, true)) {
-			$favicon_urls[] = $fallback_url;
-		}
-
-		return $favicon_urls;
+		return self::with_favicon_fallback($favicon_urls, UrlHelper::rewrite_relative($url, '/favicon.ico'));
 	}
 
 	/**
