@@ -32,6 +32,21 @@ class Bookmarklets extends Plugin {
 			$feed_url = clean($_REQUEST["feed_url"] ?? "");
 			$csrf_token = clean($_POST["csrf_token"] ?? "");
 
+			// The bookmarklet only sends a URL, but the form behind it accepts the same
+			// options as the in-app subscribe dialog, so a category-specific bookmarklet
+			// can prefill them from the query string.
+			$cat_id = (int) ($_REQUEST["cat_id"] ?? 0);
+			$update_interval = (int) ($_REQUEST["update_interval"] ?? 0);
+			$need_auth = !empty($_REQUEST["need_auth"]);
+			$auth_login = clean($_REQUEST["login"] ?? "");
+			$auth_pass = clean($_REQUEST["pass"] ?? "");
+
+			// ttrss_feeds.cat_id has a foreign key, so an unknown category would make the
+			// insert fail. Fall back to Uncategorized instead.
+			if (!in_array($cat_id, $this->_get_category_ids((int)$_SESSION["uid"]), true)) {
+				$cat_id = 0;
+			}
+
 			header('Content-Type: text/html; charset=utf-8');
 			?>
 			<!DOCTYPE html>
@@ -69,8 +84,33 @@ class Bookmarklets extends Plugin {
 					<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
 
 					<fieldset>
-						<label for="feed_url">Feed or site URL:</label>
+						<label for="feed_url"><?= __("Feed or site URL:") ?></label>
 						<input id="feed_url" style="width: 300px" required="1" name="feed_url" value="<?= htmlspecialchars($feed_url) ?>">
+					</fieldset>
+
+					<fieldset>
+						<label for="cat_id"><?= __("Category:") ?></label>
+						<?= \Controls\select_feeds_cats("cat_id", $cat_id, [], true, null, 0, "cat_id") ?>
+					</fieldset>
+
+					<fieldset>
+						<label for="update_interval"><?= __("Update interval:") ?></label>
+						<?= \Controls\select_hash("update_interval", $update_interval, Feeds::_get_update_intervals(), [], "update_interval") ?>
+					</fieldset>
+
+					<fieldset>
+						<label for="need_auth"><?= __("This feed requires authentication") ?></label>
+						<?= \Controls\checkbox_tag("need_auth", $need_auth, "1", [], "need_auth") ?>
+					</fieldset>
+
+					<fieldset>
+						<label for="login"><?= __("Login:") ?></label>
+						<input id="login" name="login" value="<?= htmlspecialchars($auth_login) ?>">
+					</fieldset>
+
+					<fieldset>
+						<label for="pass"><?= __("Password:") ?></label>
+						<input id="pass" type="password" name="pass" value="<?= htmlspecialchars($auth_pass) ?>">
 					</fieldset>
 
 					<button class="alt-primary" type="submit">
@@ -82,7 +122,10 @@ class Bookmarklets extends Plugin {
 				<?php
 			} else {
 
-				$rc = Feeds::_subscribe($feed_url);
+				$rc = Feeds::_subscribe($feed_url, $cat_id,
+					$need_auth ? $auth_login : "",
+					$need_auth ? $auth_pass : "",
+					$update_interval);
 				$feed_urls = false;
 
 				switch ($rc['code']) {
@@ -104,6 +147,9 @@ class Bookmarklets extends Plugin {
 					case 5:
 						print_error(T_sprintf("Could not subscribe to <b>%s</b>.<br>Can't download the Feed URL.", $feed_url));
 						break;
+					case 9:
+						print_error(__("Invalid update interval."));
+						break;
 				}
 
 				if ($feed_urls) {
@@ -111,6 +157,13 @@ class Bookmarklets extends Plugin {
 					<form method='post' action='public.php'>
 						<?= \Controls\public_method_tags($this, "subscribe") ?>
 						<?= \Controls\hidden_tag("csrf_token", $_SESSION["csrf_token"]) ?>
+						<?= \Controls\hidden_tag("cat_id", (string)$cat_id) ?>
+						<?= \Controls\hidden_tag("update_interval", (string)$update_interval) ?>
+						<?php if ($need_auth) { ?>
+							<?= \Controls\hidden_tag("need_auth", "1") ?>
+							<?= \Controls\hidden_tag("login", $auth_login) ?>
+							<?= \Controls\hidden_tag("pass", $auth_pass) ?>
+						<?php } ?>
 
 						<fieldset>
 							<label for='feed_url_select' style='display : inline'><?= __("Multiple feed URLs found:") ?></label>
@@ -154,6 +207,18 @@ class Bookmarklets extends Plugin {
 		} else {
 			Handler_Public::_render_login_form($this->host->get_public_method_url($this, "subscribe"));
 		}
+	}
+
+	/**
+	 * Category ids owned by a user, so a prefill cannot point at someone else's category.
+	 *
+	 * @return array<int>
+	 */
+	private function _get_category_ids(int $uid): array {
+		$sth = Db::pdo()->prepare("SELECT id FROM ttrss_feed_categories WHERE owner_uid = ?");
+		$sth->execute([$uid]);
+
+		return array_map('intval', $sth->fetchAll(PDO::FETCH_COLUMN));
 	}
 
 	function sharepopup() : void {
