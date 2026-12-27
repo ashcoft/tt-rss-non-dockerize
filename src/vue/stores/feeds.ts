@@ -188,7 +188,9 @@ export const useFeedsStore = defineStore('feeds', () => {
       session,
       feeds: new Map(feeds.value.map(feed => [feed.id, feed.unread] as const)),
       categories: new Map(categories.value.map(cat => [cat.id, cat.unread] as const)),
-      special: specialCounters.value,
+      special: new Map(
+        Object.entries(specialCounters.value).map(([key, unread]) => [Number(key), unread] as const)
+      ),
       global: globalUnread.value,
     };
   }
@@ -227,7 +229,7 @@ export const useFeedsStore = defineStore('feeds', () => {
     }
 
     for (const specialId of specialIds) {
-      const unread = snapshot.special[specialId];
+      const unread = snapshot.special.get(specialId);
       if (typeof unread !== 'number') continue;
 
       // Built the way updateSpecialUnread() builds it, so the key never lands in
@@ -280,7 +282,7 @@ export const useFeedsStore = defineStore('feeds', () => {
       const unread = local.categories.get(category.id);
       if (typeof unread === 'number') category.unread = unread;
     }
-    specialCounters.value = local.special;
+    specialCounters.value = Object.fromEntries(local.special);
   }
 
   /**
