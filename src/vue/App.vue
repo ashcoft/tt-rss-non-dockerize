@@ -1506,6 +1506,9 @@ const handleHeadlineSelect = async (headline: Headline) => {
   // loadArticle promotes the loaded headline and persists the read state,
   // updating feed counters itself.
   await headlinesStore.loadArticle(headline.id);
+  // Overlapping opens (a held arrow key) settle out of order, so only the
+  // article still on screen may be announced to the plugins.
+  if (headlinesStore.selectedArticle?.id !== headline.id) return;
   runPluginHook(HOOKS.ARTICLE_SET_ACTIVE, headline.id);
 };
 
