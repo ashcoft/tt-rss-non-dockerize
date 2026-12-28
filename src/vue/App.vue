@@ -1869,22 +1869,32 @@ const currentView = (): string =>
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
-  // Both are captured before the request: the reader may switch views while it
-  // is in flight, and the reload below is only for the view it was started in.
+  // All of these are captured before the request: the reader may switch views
+  // while it is in flight, and the reload below is only for the view it started in.
   const unreadOnly = headlinesStore.viewMode !== 'all';
   const view = currentView();
+  const cursorId = headlinesStore.cursorId;
 
   await headlinesStore.catchupAll();
+  showMessage('All headlines marked as read', 'success');
 
   // An unread-only view drops rows as they are read, so its loaded list has to
   // be reloaded. Every other view keeps its articles and only flips their read
   // flags, and reloading it would cost the loaded pages, the cursor and any
-  // inline media for no visible gain. The reload is skipped when the reader
-  // moved to another view meanwhile.
-  if (unreadOnly && currentView() === view) {
-    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+  // inline media for no visible gain.
+  if (!unreadOnly || currentView() !== view) return;
+
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+
+  // The reload puts the cursor on the first row. An adaptive view returns its
+  // articles again once nothing is unread, so keep the reader on the row they
+  // were on, or on the article still in the pane.
+  const keep =
+    headlinesStore.selectedArticle?.id ??
+    (headlinesStore.headlines.some((h) => h.id === cursorId) ? cursorId : null);
+  if (keep !== null && headlinesStore.headlines.some((h) => h.id === keep)) {
+    headlinesStore.setCursor(keep);
   }
-  showMessage('All headlines marked as read', 'success');
 };
 
 /** Open the legacy Search... dialog. */
