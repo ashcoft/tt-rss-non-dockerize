@@ -401,9 +401,8 @@ sudo chown -R www-data:www-data /var/www/tt-rss/cache \
 </p>
 <pre><code>add_header Content-Security-Policy "frame-ancestors 'self' https://cloud.example.com" always;</code></pre>
 <p>
-  The login page renders the Altcha widget. Its proof-of-work worker is emitted
-  as a same-origin asset, so a CSP needs <code>worker-src 'self'</code>; it does
-  not need to allow <code>blob:</code>.
+  The login page no longer renders the Altcha widget or any proof-of-work worker,
+  so no additional CSP <code>worker-src</code> directive is required for login.
 </p>
 <p>
   <code>/healthz</code> is rewritten to <code>public.php?op=healthcheck</code> by the container's

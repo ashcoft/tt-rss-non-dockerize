@@ -42,9 +42,32 @@ class LoginGuard {
         }
 
         public static function record_failure(): void {
-                $data = self::recent_failures();
+                $file = self::throttle_file();
+                $fp = @fopen($file, 'c+');
+                if ($fp === false) {
+                        return;
+                }
+                if (!flock($fp, LOCK_EX)) {
+                        fclose($fp);
+                        return;
+                }
+                $data = [];
+                $contents = fread($fp, 8192);
+                if ($contents !== false && $contents !== '') {
+                        $decoded = json_decode($contents, true);
+                        if (is_array($decoded)) {
+                                $data = $decoded;
+                        }
+                }
+                $cutoff = time() - self::FAILURE_WINDOW;
+                $data = array_values(array_filter($data, static fn($ts) => is_int($ts) && $ts >= $cutoff));
                 $data[] = time();
-                @file_put_contents(self::throttle_file(), json_encode($data), LOCK_EX);
+                ftruncate($fp, 0);
+                rewind($fp);
+                fwrite($fp, json_encode($data));
+                fflush($fp);
+                flock($fp, LOCK_UN);
+                fclose($fp);
         }
 
         public static function clear_failures(): void {
@@ -65,7 +88,15 @@ class LoginGuard {
 
                 // Honeypot: real browsers leave this field empty.
                 if (!empty($_POST['website'])) {
+                        self::record_failure();
                         return ['ok' => false, 'error' => 'Security check failed.'];
+                }
+
+                // Progressive delay to increase cost per guess across rotating IPs.
+                $failures = count(self::recent_failures());
+                if ($failures > 0) {
+                        $delay = min(2, $failures * 0.25);
+                        usleep((int) ($delay * 1_000_000));
                 }
 
                 return ['ok' => true];
