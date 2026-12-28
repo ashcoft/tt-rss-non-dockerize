@@ -1837,14 +1837,32 @@ const scrollHeadlinesByPage = (direction: 1 | -1) => {
 const hotkeyTargetIds = (): number[] =>
   hotkeyArticleIds(headlinesStore.selectedHeadlineIds, headlinesStore.cursorId);
 
+/**
+ * Apply a toggle to the selection (or the cursor row) and close the selection
+ * bar, as the bulk-action bar does, so a later press cannot reuse the same ids.
+ */
+const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: string): void => {
+  const ids = hotkeyTargetIds();
+  if (ids.length === 0) return;
+
+  runDetached(toggle(ids), label);
+  if (headlinesStore.selectedHeadlineIds.length > 0) headlinesStore.clearHeadlineSelection();
+};
+
 /** `Q`: mark every feed read, after the legacy confirmation. */
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
+  const feedId = feedsStore.currentFeedId ?? FEED_ALL;
+  const isCat = feedsStore.currentIsCat;
+
   await headlinesStore.catchupAll();
   // The active view keeps the rows it already loaded; reload it like the
-  // legacy catchupAll did so read articles leave an unread view.
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+  // legacy catchupAll did so read articles leave an unread view. The reader may
+  // have opened another feed meanwhile, whose rows are not ours to replace.
+  if ((feedsStore.currentFeedId ?? FEED_ALL) === feedId && feedsStore.currentIsCat === isCat) {
+    await headlinesStore.loadHeadlines(feedId, isCat);
+  }
   showMessage('All headlines marked as read', 'success');
 };
 
@@ -2201,21 +2219,15 @@ const handleHotkey = (action: string): void => {
       headlinesStore.setSearchQuery('');
       runDetached(headlinesStore.loadHeadlines(currentFeed, currentIsCat), 'cancel search');
       break;
-    case 'toggle_mark': {
-      const ids = hotkeyTargetIds();
-      if (ids.length > 0) runDetached(headlinesStore.toggleStarred(ids), 'toggle star');
+    case 'toggle_mark':
+      toggleHotkeyTargets((ids) => headlinesStore.toggleStarred(ids), 'toggle star');
       break;
-    }
-    case 'toggle_publ': {
-      const ids = hotkeyTargetIds();
-      if (ids.length > 0) runDetached(headlinesStore.togglePublished(ids), 'toggle publish');
+    case 'toggle_publ':
+      toggleHotkeyTargets((ids) => headlinesStore.togglePublished(ids), 'toggle publish');
       break;
-    }
-    case 'toggle_unread': {
-      const ids = hotkeyTargetIds();
-      if (ids.length > 0) runDetached(headlinesStore.toggleUnread(ids), 'toggle unread');
+    case 'toggle_unread':
+      toggleHotkeyTargets((ids) => headlinesStore.toggleUnread(ids), 'toggle unread');
       break;
-    }
     case 'edit_tags':
     case 'create_label':
       if (cursor) labelArticleId.value = cursor.id;
@@ -2372,6 +2384,8 @@ useKeyboard({
   prefixes: () => feedsStore.hotkeyPrefixes,
   map: () => feedsStore.hotkeyMap,
   isCombined: () => feedsStore.combinedMode,
+  // The reader stays mounted behind the login form, which owns the keyboard.
+  enabled: () => authStore.loggedIn,
 });
 
 // Card-view plugins read the loaded rows through Headlines.headlines.

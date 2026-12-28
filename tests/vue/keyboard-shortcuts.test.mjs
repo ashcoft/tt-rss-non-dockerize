@@ -66,7 +66,7 @@ function keyEvent(key, { target = null, shiftKey = false, ctrlKey = false } = {}
  * Install the composable and drive it with `events`. `map` is passed straight
  * through, so a getter can stand for a table that arrives later.
  */
-function press(map, { combined = false } = {}, events) {
+function press(map, { combined = false, enabled = () => true } = {}, events) {
   const actions = [];
   globalThis.HTMLElement = FakeElement;
   globalThis.document = {
@@ -83,6 +83,7 @@ function press(map, { combined = false } = {}, events) {
     prefixes: ['a', 'c', 'f', 'g'],
     map,
     isCombined: () => combined,
+    enabled,
   });
 
   for (const event of events) {
@@ -149,6 +150,23 @@ test('an arrow key inside the reading pane still steps through articles', () => 
   const { actions } = press(MAP, {}, [keyEvent('ArrowDown', { target: inPane })]);
 
   assert.deepEqual(actions, ['next_article_or_scroll']);
+});
+
+test('Enter keeps opening the article when the backend map omits it', () => {
+  // Only the Google Reader Keys plugin binds Enter; the stock map does not.
+  const enter = keyEvent('Enter');
+  const { actions } = press(MAP, {}, [enter]);
+
+  assert.deepEqual(actions, ['open_article']);
+  assert.equal(enter.prevented, true);
+});
+
+test('nothing is dispatched while the login form is on screen', () => {
+  const down = keyEvent('ArrowDown');
+  const { actions } = press(MAP, { enabled: () => false }, [down]);
+
+  assert.deepEqual(actions, []);
+  assert.equal(down.prevented, false);
 });
 
 test('the map is read per key event, not when the composable is installed', () => {

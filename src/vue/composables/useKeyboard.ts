@@ -26,10 +26,18 @@ export interface KeyboardShortcuts {
   map?: Deferred<Record<string, string>>;
   /** Combined mode selects `{C}` entries instead of `{3}` ones. */
   isCombined?: () => boolean;
+  /** False while the reader is behind the login form. */
+  enabled?: () => boolean;
 }
 
 /** Fallback used before the backend map arrives, and by tests. */
 const DEFAULT_PREFIXES = ['a', 'c', 'f', 'g'];
+
+/*
+ * The backend table is authoritative but not complete: the stock
+ * `RPC::get_hotkeys_map()` has no Enter binding (only the Google Reader Keys
+ * plugin adds one), so the legacy spellings stay underneath it.
+ */
 
 const DEFAULT_HOTKEYS: Record<string, string> = {
   k: 'next_feed',
@@ -139,7 +147,7 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
 
   const map = (): Record<string, string> => {
     const table = resolveDeferred(shortcuts.map);
-    return table && Object.keys(table).length > 0 ? table : DEFAULT_HOTKEYS;
+    return table && Object.keys(table).length > 0 ? { ...DEFAULT_HOTKEYS, ...table } : DEFAULT_HOTKEYS;
   };
 
   const prefixes = (): Set<string> => {
@@ -189,7 +197,9 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     // branch on the mode themselves (the arrow keys scroll the combined list
     // instead of opening the next article).
     const modes = shortcuts.isCombined?.() ? ['{C}', '{3}'] : ['{3}'];
-    const candidates = [sequence, ...modes.map((mode) => `${mode}${sequence}`)];
+    // The prefixed spelling is the one the backend uses for the same key, so it
+    // must win over the legacy fallback entry.
+    const candidates = [...modes.map((mode) => `${mode}${sequence}`), sequence];
 
     for (const candidate of candidates) {
       const action = table.get(candidate);
@@ -200,6 +210,8 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   };
 
   const keyHandler = (event: KeyboardEvent): void => {
+    if (shortcuts.enabled && !shortcuts.enabled()) return;
+
     const target = event.target;
     if (target instanceof HTMLElement) {
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
