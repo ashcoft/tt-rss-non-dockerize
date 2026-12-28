@@ -628,7 +628,7 @@ function adaptHeadline(raw: unknown): AdaptedHeadline {
       const enc = expectObject(raw, 'Feeds/view.headline.enclosure');
       return {
         content_url: asString(enc.content_url),
-        content_type: asString(enc.content_type),
+        content_type: asString(enc.content_type).toLowerCase(),
         title: asString(enc.title),
         duration: asString(enc.duration),
         width: asNumber(enc.width),

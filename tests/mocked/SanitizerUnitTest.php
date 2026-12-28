@@ -34,6 +34,31 @@ final class SanitizerUnitTest extends TestCase {
 		$this->assertStringContainsString('Safe content', $result);
 	}
 
+	public function test_sanitize_resolves_section_links_against_the_article(): void {
+		$input = '<p><a href="#notes">notes</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/blog/post.html', null, null, 'https://example.com/blog/post.html');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html#notes"', $result);
+	}
+
+	public function test_sanitize_keeps_the_article_path_for_query_links(): void {
+		$input = '<p><a href="?page=2">next</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/', null, null, 'https://example.com/blog/post.html');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html?page=2"', $result);
+	}
+
+	public function test_sanitize_ignores_an_article_url_without_host(): void {
+		// A mailto: article URL cannot serve as a base, so the site URL is used
+		$input = '<p><a href="#notes">notes</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/blog/post.html', null, null, 'mailto:editor@example.com');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html#notes"', $result);
+	}
+
 	public function test_sanitize_removes_onclick_attributes(): void {
 		$input = '<a href="#" onclick="alert(\'xss\')">Click me</a>';
 		$result = Sanitizer::sanitize($input);
@@ -174,6 +199,19 @@ final class SanitizerUnitTest extends TestCase {
 
 		$this->assertNotFalse($result);
 		$this->assertStringContainsString('https://example.com/page.html', $result);
+	}
+
+	public function test_sanitize_links_to_parts_of_the_article(): void {
+		$html = '<a href="#fn:1">1</a> <a href="about.html">About</a>';
+		$site_url = 'https://example.com/blog/';
+
+		$result = Sanitizer::sanitize($html, false, null, $site_url, null, null, 'https://example.com/blog/2024/post.html');
+		$this->assertStringContainsString('href="https://example.com/blog/2024/post.html#fn:1"', $result);
+		$this->assertStringContainsString('href="https://example.com/blog/about.html"', $result);
+
+		// without the URL of the article
+		$result = Sanitizer::sanitize($html, false, null, $site_url);
+		$this->assertStringContainsString('href="https://example.com/blog/#fn:1"', $result);
 	}
 
 	public function test_sanitize_rewrites_relative_image_src(): void {
@@ -867,5 +905,51 @@ final class SanitizerUnitTest extends TestCase {
 		$this->assertStringNotContainsString('standalone comment', $result);
 		$this->assertStringContainsString('<p>Before</p>', $result);
 		$this->assertStringContainsString('<p>After</p>', $result);
+	}
+
+	public function test_sanitize_removes_dojo_attributes(): void {
+		$result = Sanitizer::sanitize('<div dojoType="dijit.form.Button" data-dojo-type="dijit/form/Button" data-dojo-props="a: 1" ' .
+			'jsId="x" widgetId="y" dojoAttachEvent="onclick: z" ondojo="1" title="kept">text</div>');
+
+		$this->assertSame('<div title="kept">text</div>', trim((string) $result));
+	}
+
+	/** sanitize() rewrites URLs first, so this check has to be tested directly */
+	public function test_strip_harmful_tags_removes_javascript_href_with_leading_whitespace(): void {
+		foreach ([' ', "\t\n ", "\u{00A0}", "\u{3000}"] as $whitespace) {
+			$doc = new DOMDocument();
+			$doc->loadHTML('<?xml encoding="UTF-8"><a href="' . $whitespace . 'JavaScript:alert(1)">x</a>', LIBXML_NOERROR);
+
+			$result = (new ReflectionMethod(Sanitizer::class, 'strip_harmful_tags'))->invoke(null, $doc, ['html', 'body', 'a'], []);
+
+			$this->assertFalse($result->getElementsByTagName('a')->item(0)->hasAttribute('href'));
+		}
+	}
+
+	/** as if a plugin had allowed them */
+	public function test_strip_harmful_tags_empties_raw_text_elements(): void {
+		$doc = new DOMDocument();
+		$doc->loadHTML('<div><noscript><p title="</noscript><img src=x onerror=alert(1)>">x</p></noscript><textarea>y</textarea></div>', LIBXML_NOERROR);
+		$allowed = ['html', 'body', 'head', 'div', 'p', 'noscript', 'textarea'];
+
+		$result = (new ReflectionMethod(Sanitizer::class, 'strip_harmful_tags'))->invoke(null, $doc, $allowed, []);
+
+		$this->assertStringContainsString('<div><noscript></noscript><textarea></textarea></div>', $result->saveHTML());
+	}
+
+	/** libxml2 before 2.14 parses iframe content as markup and does not escape the attribute, so its </iframe> would end the frame in a browser */
+	public function test_sanitize_empties_iframes(): void {
+		$_SESSION['hasSandbox'] = true;
+
+		try {
+			$result = (string) Sanitizer::sanitize('<iframe src="https://example.com/"><p title="<!--</iframe><img src=x onerror=alert(1)>-->">x</p></iframe>');
+			$nested = (string) Sanitizer::sanitize('<iframe src="https://example.com/a"><iframe src="https://example.com/b">x</iframe></iframe>');
+		} finally {
+			unset($_SESSION['hasSandbox']);
+		}
+
+		$this->assertMatchesRegularExpression('%<iframe[^>]*></iframe>%', $result);
+		$this->assertStringNotContainsString('onerror', $result);
+		$this->assertMatchesRegularExpression('%<iframe[^>]*></iframe>%', $nested);
 	}
 }

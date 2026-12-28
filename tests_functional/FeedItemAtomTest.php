@@ -59,6 +59,28 @@ final class FeedItemAtomTest extends TestCase {
   </entry>
 </feed>';
 
+    private const ATOM1_ITEM_UT_ZONE = '<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Test</title>
+  <entry>
+    <title>UT Zone</title>
+    <link href="https://example.com/6" rel="alternate"/>
+    <id>id-6</id>
+    <updated>Mon, 15 Jan 2024 10:30:00 ut</updated>
+  </entry>
+</feed>';
+
+    private const ATOM1_ITEM_UT_COMMENT = '<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Test</title>
+  <entry>
+    <title>UT Comment</title>
+    <link href="https://example.com/7" rel="alternate"/>
+    <id>id-7</id>
+    <updated>Mon, 15 Jan 2024 10:30:00 UT (Universal Time)</updated>
+  </entry>
+</feed>';
+
     private const ATOM1_ITEM_PUBLISHED = '<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>Test</title>
@@ -261,6 +283,18 @@ final class FeedItemAtomTest extends TestCase {
     <link href="https://example.com/22" rel="alternate"/>
     <id>id-22</id>
     <content type="text">&lt;img src="images/photo.jpg"/&gt;</content>
+  </entry>
+</feed>';
+
+    // as written by jekyll-feed
+    private const ATOM1_ITEM_CONTENT_WITH_FOOTNOTE = '<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Test</title>
+  <entry>
+    <title>Content With Footnote</title>
+    <link href="https://example.com/2024/01/post.html" rel="alternate"/>
+    <id>id-24</id>
+    <content type="html" xml:base="https://example.com/2024/01/post.html">&lt;p&gt;Text&lt;a href="#fn:1"&gt;1&lt;/a&gt;&lt;/p&gt;</content>
   </entry>
 </feed>';
 
@@ -554,6 +588,34 @@ final class FeedItemAtomTest extends TestCase {
         $this->assertEquals(strtotime("2023-06-20T08:00:00Z"), $date);
     }
 
+    public function test_get_date_accepts_lowercase_ut_zone(): void {
+        $parser = new FeedParser(self::ATOM1_ITEM_UT_ZONE);
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        /** @var \FeedItem_Atom $item */
+        $item = $items[0];
+        $this->assertEquals(strtotime("2024-01-15T10:30:00+00:00"), $item->get_date());
+    }
+
+    public function test_get_date_accepts_ut_with_comment(): void {
+        $parser = new FeedParser(self::ATOM1_ITEM_UT_COMMENT);
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        /** @var \FeedItem_Atom $item */
+        $item = $items[0];
+        $this->assertEquals(strtotime("2024-01-15T10:30:00+00:00"), $item->get_date());
+    }
+
+    public function test_get_date_keeps_parenthesized_zone_offset(): void {
+        // a zone in parentheses is the only offset such a date carries
+        $parser = new FeedParser(str_replace('UT (Universal Time)', '(EST)', self::ATOM1_ITEM_UT_COMMENT));
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        /** @var \FeedItem_Atom $item */
+        $item = $items[0];
+        $this->assertEquals(strtotime("2024-01-15T15:30:00+00:00"), $item->get_date());
+    }
+
     public function test_get_date_prefers_updated_over_published(): void {
         $parser = new FeedParser(self::ATOM1_ITEM_BOTH_UPDATED_AND_PUBLISHED);
         $this->assertTrue($parser->init());
@@ -742,6 +804,15 @@ final class FeedItemAtomTest extends TestCase {
         $item = $items[0];
         $content = $item->get_content();
         $this->assertStringContainsString("https://cdn.example.com/images/photo.jpg", $content);
+    }
+
+    public function test_get_content_footnote_with_base(): void {
+        $parser = new FeedParser(self::ATOM1_ITEM_CONTENT_WITH_FOOTNOTE);
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        /** @var \FeedItem_Atom $item */
+        $item = $items[0];
+        $this->assertStringContainsString('href="https://example.com/2024/01/post.html#fn:1"', $item->get_content());
     }
 
     // =========================================================================

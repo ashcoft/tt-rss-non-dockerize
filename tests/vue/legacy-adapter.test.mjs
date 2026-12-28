@@ -524,7 +524,8 @@ test('getHeadlines maps enclosure entries', async () => {
             entries: [
               {
                 content_url: 'https://example.com/ep.mp3',
-                content_type: 'audio/mpeg',
+                // the views pick the player with a case-sensitive prefix check
+                content_type: 'AUDIO/MPEG',
                 title: 'Episode 1',
                 duration: '12:34',
                 width: 0,

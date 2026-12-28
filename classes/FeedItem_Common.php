@@ -166,6 +166,29 @@ abstract class FeedItem_Common extends FeedItem {
 		return $encs;
 	}
 
+	/**
+	 * strtotime() moves the date forward if the day of the week doesn't match it, so the day of the week is dropped.
+	 * It also doesn't know 'UT', which RFC 822 allows as a time zone.
+	 *
+	 * @return int|false a timestamp on success, false otherwise
+	 */
+	protected function parse_date(string $date): false|int {
+		$date = (string) preg_replace('/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?[,\s]\s*/i', '', trim($date));
+
+		// strtotime() knows 'UT', but not in lower case
+		$timestamp = strtotime((string) preg_replace('/\bUT$/i', 'UTC', $date));
+
+		if ($timestamp !== false)
+			return $timestamp;
+
+		// RFC 822 allows a trailing "(Universal Time)" comment, which strtotime() rejects.
+		// A parenthesized zone like "(EST)" is only dropped as a last resort, since it
+		// carries the offset.
+		$date = (string) preg_replace('/\s*\([^)]*\)\s*$/', '', $date);
+
+		return strtotime((string) preg_replace('/\bUT$/i', 'UTC', $date));
+	}
+
 	function count_children(DOMElement $node): int {
 		return $node->getElementsByTagName("*")->length;
 	}
