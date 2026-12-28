@@ -177,7 +177,11 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     const table = map();
     const mode = shortcuts.isCombined?.() ? '{C}' : '{3}';
 
-    return table[sequence] ?? table[`${mode}${sequence}`];
+    // Mode-specific entries win. The backend ships the three-panel spellings,
+    // so combined mode reuses them when no plugin provides a `{C}` one: their
+    // actions branch on the mode themselves (e.g. the arrow keys scroll the
+    // combined list instead of opening the next article).
+    return table[sequence] ?? table[`${mode}${sequence}`] ?? table[`{3}${sequence}`];
   };
 
   const keyHandler = (event: KeyboardEvent): void => {

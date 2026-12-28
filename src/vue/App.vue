@@ -421,6 +421,7 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
+import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
@@ -1774,14 +1775,63 @@ const handleNextUnread = async () => {
 /** Open the headline under the cursor, if there is one. */
 const openCursorHeadline = async () => {
   const headline = headlinesStore.cursorHeadline;
-  if (headline) await handleHeadlineSelect(headline);
+  if (!headline) return;
+
+  await handleHeadlineSelect(headline);
+  await nextTick();
+  // The pane outlives the article, so a fresh one has to start at the top.
+  const pane = document.querySelector<HTMLElement>('.article-panel');
+  if (pane) pane.scrollTop = 0;
 };
 
-/** Toggle the read state of the headline under the cursor. */
-const toggleCursorRead = async () => {
-  const headline = headlinesStore.cursorHeadline;
-  if (!headline) return;
-  await handleHeadlineAction(headline, 'toggle_read');
+/** Legacy Headlines.line_scroll_offset: one line of the reading pane. */
+const LINE_SCROLL = 120;
+
+/**
+ * Move the keyboard cursor; outside combined mode the reader pane follows it,
+ * which is what marks the row read.
+ */
+const moveCursor = (delta: number) =>
+  moveCursorAndOpen(
+    {
+      moveCursor: (step) => headlinesStore.moveCursor(step),
+      openCursor: () => runDetached(openCursorHeadline(), 'cursor article'),
+      combined: feedsStore.combinedMode,
+    },
+    delta
+  );
+
+/** Pane the scroll/page hotkeys drive. */
+const activeScrollPane = (): HTMLElement | null => {
+  const pane = scrollPaneFor(feedsStore.combinedMode, Boolean(headlinesStore.selectedArticle));
+  return document.querySelector<HTMLElement>(pane === 'article' ? '.article-panel' : '.headlines-list');
+};
+
+const scrollActivePane = (distance: number) => {
+  activeScrollPane()?.scrollBy({ top: distance, behavior: 'smooth' });
+};
+
+const scrollActivePaneByPage = (direction: 1 | -1) => {
+  const pane = activeScrollPane();
+  if (pane) pane.scrollBy({ top: direction * pane.clientHeight * 0.8, behavior: 'smooth' });
+};
+
+/** Page through the headline list, whatever pane the article hotkeys target. */
+const scrollHeadlinesByPage = (direction: 1 | -1) => {
+  const list = document.querySelector<HTMLElement>('.headlines-list');
+  if (list) list.scrollBy({ top: direction * list.clientHeight * 0.8, behavior: 'smooth' });
+};
+
+/** Articles a toggle hotkey applies to: the selection, else the cursor row. */
+const hotkeyTargetIds = (): number[] =>
+  hotkeyArticleIds(headlinesStore.selectedHeadlineIds, headlinesStore.cursorId);
+
+/** `Q`: mark every feed read, after the legacy confirmation. */
+const catchupAllFeeds = async () => {
+  if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
+
+  await headlinesStore.catchupAll();
+  showMessage('All headlines marked as read', 'success');
 };
 
 /** Open the legacy Search... dialog. */
@@ -2095,40 +2145,37 @@ const handleHotkey = (action: string): void => {
     case 'next_article':
     case 'next_article_noscroll':
     case 'next_article_noexpand':
-      headlinesStore.moveCursor(1);
-      break;
     case 'prev_article':
     case 'prev_article_noscroll':
     case 'prev_article_noexpand':
-      headlinesStore.moveCursor(-1);
-      break;
     case 'next_article_or_scroll':
-      if (feedsStore.combinedMode) {
-        document.querySelector('.headlines-list')?.scrollBy({ top: 120, behavior: 'smooth' });
+    case 'prev_article_or_scroll': {
+      const forward = action.startsWith('next_');
+      if (action.endsWith('_or_scroll') && feedsStore.combinedMode) {
+        // Combined mode shows the articles inline, so the arrows scroll them.
+        scrollActivePane(forward ? LINE_SCROLL : -LINE_SCROLL);
       } else {
-        headlinesStore.moveCursor(1);
+        moveCursor(forward ? 1 : -1);
       }
       break;
-    case 'prev_article_or_scroll':
-      if (feedsStore.combinedMode) {
-        document.querySelector('.headlines-list')?.scrollBy({ top: -120, behavior: 'smooth' });
-      } else {
-        headlinesStore.moveCursor(-1);
-      }
-      break;
+    }
     case 'next_headlines_page':
-    case 'article_page_down':
-      document.querySelector('.headlines-list')?.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+      scrollHeadlinesByPage(1);
       break;
     case 'prev_headlines_page':
+      scrollHeadlinesByPage(-1);
+      break;
+    case 'article_page_down':
+      scrollActivePaneByPage(1);
+      break;
     case 'article_page_up':
-      document.querySelector('.headlines-list')?.scrollBy({ top: -window.innerHeight * 0.8, behavior: 'smooth' });
+      scrollActivePaneByPage(-1);
       break;
     case 'article_scroll_down':
-      document.querySelector('.headlines-list')?.scrollBy({ top: 60, behavior: 'smooth' });
+      scrollActivePane(LINE_SCROLL);
       break;
     case 'article_scroll_up':
-      document.querySelector('.headlines-list')?.scrollBy({ top: -60, behavior: 'smooth' });
+      scrollActivePane(-LINE_SCROLL);
       break;
     case 'search_dialog':
       openArticleSearch();
@@ -2137,15 +2184,21 @@ const handleHotkey = (action: string): void => {
       headlinesStore.setSearchQuery('');
       runDetached(headlinesStore.loadHeadlines(currentFeed, currentIsCat), 'cancel search');
       break;
-    case 'toggle_mark':
-      if (cursor) runDetached(headlinesStore.toggleStar(cursor.id), 'toggle star');
+    case 'toggle_mark': {
+      const ids = hotkeyTargetIds();
+      if (ids.length > 0) runDetached(headlinesStore.toggleStarred(ids), 'toggle star');
       break;
-    case 'toggle_publ':
-      if (cursor) runDetached(headlinesStore.togglePublish(cursor.id), 'toggle publish');
+    }
+    case 'toggle_publ': {
+      const ids = hotkeyTargetIds();
+      if (ids.length > 0) runDetached(headlinesStore.togglePublished(ids), 'toggle publish');
       break;
-    case 'toggle_unread':
-      if (cursor) runDetached(toggleCursorRead(), 'toggle unread');
+    }
+    case 'toggle_unread': {
+      const ids = hotkeyTargetIds();
+      if (ids.length > 0) runDetached(headlinesStore.toggleUnread(ids), 'toggle unread');
       break;
+    }
     case 'edit_tags':
     case 'create_label':
       if (cursor) labelArticleId.value = cursor.id;
@@ -2242,7 +2295,7 @@ const handleHotkey = (action: string): void => {
       runDetached(handleToolbarAction('toggleCombinedMode'), 'toggle combined');
       break;
     case 'catchup_all':
-      runDetached(handleToolbarAction('catchup'), 'catchup all');
+      runDetached(catchupAllFeeds(), 'catchup all');
       break;
     case 'goto_all':
       runDetached(handleFeedSelect(FEED_ALL, false), 'goto all');
@@ -2262,11 +2315,14 @@ const handleHotkey = (action: string): void => {
     case 'goto_prefs':
       prefsOpen.value = true;
       break;
-    case 'select_article_cursor':
-      if (headlinesStore.cursorId === null && headlinesStore.headlines.length > 0) {
-        headlinesStore.setCursor(headlinesStore.headlines[0].id);
+    case 'select_article_cursor': {
+      // Legacy toggles the Selected flag of the row under the cursor.
+      const id = headlinesStore.cursorId ?? headlinesStore.headlines[0]?.id ?? null;
+      if (id !== null) {
+        headlinesStore.toggleHeadlineSelected(id, !headlinesStore.selectedHeadlineIds.has(id));
       }
       break;
+    }
     case 'create_filter':
       prefsTab.value = 'filters';
       prefsOpen.value = true;
