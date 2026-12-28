@@ -133,6 +133,8 @@ const KEY_NAMES: Record<string, string> = {
 const NATIVE_ACTIVATION_KEYS = new Set(['Enter', ' ']);
 /** Controls that activate themselves with Enter/Space. */
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"]';
+/** Overlays that own the keyboard while they are open. */
+const MODAL_SELECTOR = '.v-overlay--active, .v-dialog, [role="dialog"], [aria-modal="true"]';
 
 /** True when the focused control owns the key: a text field, a select, or the
  * control's own activation key. */
@@ -141,6 +143,10 @@ function ignoredByTarget(event: KeyboardEvent): boolean {
   if (!(target instanceof HTMLElement)) return false;
 
   if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return true;
+
+  // A dialog owns the keyboard: the reader must not move its cursor (and mark
+  // rows read) behind a modal that has focus.
+  if (target.closest(MODAL_SELECTOR) !== null) return true;
 
   // A select owns its arrow keys.
   if (target.tagName === 'SELECT') return true;

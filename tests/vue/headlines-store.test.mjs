@@ -101,11 +101,31 @@ test('only a foreground load advances the load generation', async () => {
   const store = useHeadlinesStore();
   const start = store.loadGeneration.value;
 
-  await store.loadHeadlines(5);
+  assert.equal(await store.loadHeadlines(5), true, 'a landed page reports success');
   assert.equal(store.loadGeneration.value, start + 1, 'a foreground load is a new page');
 
   await store.loadHeadlines(5, false, false, { background: true });
   assert.equal(store.loadGeneration.value, start + 1, 'a background merge keeps the page');
+});
+
+test('a rejected page reports that it did not land', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ error: { code: 'E_HEADLINES_FAILED' } }),
+  });
+
+  const store = useHeadlinesStore();
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    assert.equal(await store.loadHeadlines(5), false, 'the caller must not restore a cursor on it');
+  } finally {
+    console.error = consoleError;
+  }
 });
 
 test('reset() discards a response that arrives afterwards', async () => {
@@ -262,6 +282,40 @@ test('a batch that succeeded still shows when the other one fails', async () => 
 
   assert.equal(store.headlines.value[0].is_marked, true, 'the accepted star must show');
   assert.equal(store.headlines.value[1].is_marked, true, 'the rejected unstar must be left alone');
+});
+
+test('a half-applied batch names the rows the server accepted', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async (_url, options = {}) => {
+    const rejected = /cmode=0/.test(options.body ?? '');
+    return {
+      ok: true,
+      status: 200,
+      text: async () => (rejected ? JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }) : ''),
+    };
+  };
+
+  const store = storeWith([10, 20]);
+  store.headlines.value[0].is_marked = false;
+  store.headlines.value[1].is_marked = true;
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(
+      () => store.toggleStarred([10, 20]),
+      (err) => {
+        // The caller must be able to drop only the accepted rows from the
+        // selection, so a retry cannot toggle them back.
+        assert.equal(err.name, 'PartialBatchError');
+        assert.deepEqual(err.applied, [10]);
+        return true;
+      }
+    );
+  } finally {
+    console.error = consoleError;
+  }
 });
 
 test('a second star press while the first write is in flight keeps the requested value', async () => {

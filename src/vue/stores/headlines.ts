@@ -143,6 +143,20 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
 }
 
 /**
+ * A batch whose other half the backend accepted: the rows in `applied` already
+ * carry the requested value, so the caller must not offer them for a retry.
+ */
+export class PartialBatchError extends Error {
+  readonly applied: number[];
+
+  constructor(message: string, applied: number[]) {
+    super(message);
+    this.name = 'PartialBatchError';
+    this.applied = applied;
+  }
+}
+
+/**
  * The client reports a backend rejection as `{status: 1}` instead of raising,
  * so a bulk toggle must check before it touches the rows.
  */
@@ -616,7 +630,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     isCat: boolean = false,
     forceUpdate: boolean = false,
     options: { background?: boolean; shouldApply?: () => boolean } = {}
-  ) {
+  ): Promise<boolean> {
     const background = options.background === true;
     const sequence = background ? loadSequence : ++loadSequence;
     if (!background) loadGeneration.value += 1;
@@ -644,22 +658,24 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       const sameView = activeFeedId === null || activeFeedId === feedId;
       if (background && forceUpdate && response.status === 0 && sameView) refreshToken.value += 1;
 
-      if (!isCurrentLoad(background, sequence, backgroundOrder, feedId)) return;
+      if (!isCurrentLoad(background, sequence, backgroundOrder, feedId)) return false;
 
       if (response.status !== 0) {
         error.value = response.error ?? 'Failed to load headlines';
-        return;
+        return false;
       }
 
       // A background refresh must not land under a reader who scrolled into the
       // list while the request was in flight.
-      if (options.shouldApply && !options.shouldApply()) return;
+      if (options.shouldApply && !options.shouldApply()) return false;
 
       applyHeadlinesPage(response.content, background, forceUpdate);
+      return true;
     } catch (err) {
-      if (sequence !== loadSequence) return;
+      if (sequence !== loadSequence) return false;
       error.value = err instanceof Error ? err.message : 'Unknown error';
       console.error('Failed to load headlines:', err);
+      return false;
     } finally {
       endLoad(background, sequence);
     }
@@ -1127,7 +1143,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       }
     } catch (err) {
       console.error('Failed to toggle starred:', err);
-      throw err;
+      throw new PartialBatchError(
+        err instanceof Error ? err.message : 'Failed to toggle starred',
+        [...applied.keys()]
+      );
     } finally {
       // The batch that succeeded must show even when the other one failed.
       applyFlags(applied, (headline, value) => {
@@ -1154,7 +1173,10 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       }
     } catch (err) {
       console.error('Failed to toggle published:', err);
-      throw err;
+      throw new PartialBatchError(
+        err instanceof Error ? err.message : 'Failed to toggle published',
+        [...applied.keys()]
+      );
     } finally {
       applyFlags(applied, (headline, value) => {
         headline.is_published = value;
@@ -1170,8 +1192,23 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const ids = new Set(articleIds);
     const toRead = headlines.value.filter(h => ids.has(h.id) && !h.is_read).map(h => h.id);
     const toUnread = headlines.value.filter(h => ids.has(h.id) && h.is_read).map(h => h.id);
-    if (toRead.length > 0) await markAsRead(toRead);
-    if (toUnread.length > 0) await markAsUnread(toUnread);
+    const applied: number[] = [];
+
+    try {
+      if (toRead.length > 0) {
+        await markAsRead(toRead);
+        applied.push(...toRead);
+      }
+      if (toUnread.length > 0) {
+        await markAsUnread(toUnread);
+        applied.push(...toUnread);
+      }
+    } catch (err) {
+      throw new PartialBatchError(
+        err instanceof Error ? err.message : 'Failed to toggle unread',
+        applied
+      );
+    }
   }
 
   /** Permanently delete several articles in one request. */

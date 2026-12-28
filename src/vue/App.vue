@@ -402,6 +402,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useTheme } from 'vuetify';
 import api from './api/client';
 import { useFeedsStore, useHeadlinesStore, useAuthStore, useLabelsStore, type Headline } from './stores';
+import { PartialBatchError } from './stores/headlines';
 import FeedTree from './components/FeedTree.vue';
 import Toolbar from './components/Toolbar.vue';
 import HeadlinesList from './components/HeadlinesList.vue';
@@ -1685,6 +1686,9 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
+  // A view switch replaces the selection, so a late cleanup must not touch it.
+  const view = currentView();
+
   try {
     if (ids.length === 0) return;
     switch (action) {
@@ -1735,7 +1739,7 @@ const handleBulkAction = async (action: string, ids: number[]) => {
     // The acted rows leave the selection, even after a failure, so a retry
     // cannot toggle back what the first attempt already changed. Only these
     // rows: anything selected while the request ran stays selected.
-    headlinesStore.deselectHeadlineIds(ids);
+    if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1854,20 +1858,30 @@ const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, lab
   const ids = hotkeyTargetIds();
   if (ids.length === 0) return;
 
+  // A view switch replaces the selection, so a late cleanup must not touch it.
+  const view = currentView();
+
   try {
     await toggle(ids);
   } catch (err) {
+    // The rows the server accepted already carry the new value: keeping them
+    // selected would let a retry toggle them back. The rejected rows stay, so
+    // the retry can reach them.
+    if (err instanceof PartialBatchError) headlinesStore.deselectHeadlineIds(err.applied);
     showMessage(err instanceof Error ? err.message : `${label} failed`, 'error');
     return;
   }
 
   // The rows the batch consumed leave the selection; a no-op when the toggle
-  // ran on the cursor row. A failed toggle keeps them, so it can be retried.
-  headlinesStore.deselectHeadlineIds(ids);
+  // ran on the cursor row.
+  if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
 };
 
 const currentView = (): string =>
   `${viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL)}:${headlinesStore.viewMode}`;
+
+/** Special feeds whose query depends on the read flag. */
+const READ_STATE_FEEDS = new Set<number>([FEED_FRESH, FEED_RECENTLY_READ]);
 
 /** `Q`: mark every feed read, after the legacy confirmation. */
 const catchupAllFeeds = async () => {
@@ -1875,17 +1889,22 @@ const catchupAllFeeds = async () => {
 
   // The reload below is only for the view the catch-up was started in, and the
   // reader may switch views while the request is in flight.
-  const unreadOnly = headlinesStore.viewMode === 'adaptive' || headlinesStore.viewMode === 'unread';
   const view = currentView();
+  const feedId = feedsStore.currentFeedId;
+  // A view that hides read rows drops them, and Fresh/Recently Read are built
+  // from the read flag whatever the view mode is.
+  const needsReload =
+    headlinesStore.viewMode === 'adaptive' ||
+    headlinesStore.viewMode === 'unread' ||
+    (typeof feedId === 'number' && READ_STATE_FEEDS.has(feedId));
 
   await headlinesStore.catchupAll();
   showMessage('All headlines marked as read', 'success');
 
-  // An unread-only view drops rows as they are read, so its loaded list has to
-  // be reloaded. Every other view keeps its articles and only flips their read
-  // flags, and reloading it would cost the loaded pages, the cursor and any
-  // inline media for no visible gain.
-  if (!unreadOnly || currentView() !== view) return;
+  // Every other view keeps its articles and only flips their read flags, and
+  // reloading it would cost the loaded pages, the cursor and any inline media
+  // for no visible gain.
+  if (!needsReload || currentView() !== view) return;
 
   // The reload resets the cursor to the first row, so the row the reader was on
   // is captured first. The article is read afterwards: they may have closed or
@@ -1893,11 +1912,11 @@ const catchupAllFeeds = async () => {
   const resumeRow = headlinesStore.cursorId;
   const generation = headlinesStore.loadGeneration;
 
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+  const applied = await headlinesStore.loadHeadlines(feedId ?? FEED_ALL, feedsStore.currentIsCat);
 
-  // A view switch or a newer load meanwhile wins over any of it: that cursor is
-  // not ours to move, and that page is not the one we reloaded.
-  if (currentView() !== view || headlinesStore.loadGeneration !== generation + 1) return;
+  // A failed reload keeps the old rows and cursor, and a view switch or a newer
+  // load meanwhile wins over any of it: that cursor is not ours to move.
+  if (!applied || currentView() !== view || headlinesStore.loadGeneration !== generation + 1) return;
 
   // Combined mode expands rows without opening them, so `n`/`p` leave the pane
   // on an older article and the cursor row is the reader's place. In three-panel

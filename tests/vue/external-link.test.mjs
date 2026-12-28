@@ -43,9 +43,26 @@ test('script and data URLs are not opened', () => {
   const win = fakeWindow();
 
   openExternalLink('javascript:alert(1)', win);
+  openExternalLink('JaVaScRiPt:alert(1)', win);
+  openExternalLink('java\nscript:alert(1)', win);
   openExternalLink('data:text/html,<script>alert(1)</script>', win);
+  openExternalLink('vbscript:msgbox(1)', win);
 
   assert.deepEqual(win.opened, []);
+});
+
+test('the other schemes feeds use still open', () => {
+  const win = fakeWindow();
+
+  openExternalLink('mailto:someone@example.com', win);
+  openExternalLink('tel:+15551234', win);
+  openExternalLink('magnet:?xt=urn:btih:abc', win);
+
+  assert.deepEqual(win.opened.map(([url]) => url), [
+    'mailto:someone@example.com',
+    'tel:+15551234',
+    'magnet:?xt=urn:btih:abc',
+  ]);
 });
 
 test('an empty or unparsable link opens nothing', () => {

@@ -153,6 +153,20 @@ test('an arrow key inside the reading pane still steps through articles', () => 
   assert.deepEqual(actions, ['next_article_or_scroll']);
 });
 
+test('a focused dialog keeps the reader shortcuts away', () => {
+  // The reader stays mounted behind a dialog, and opening an article would
+  // mark a row read that nobody looked at.
+  const inDialog = new FakeElement({
+    closest: (selector) =>
+      selector.includes('.v-dialog') || selector.includes('[role="dialog"]') ? {} : null,
+  });
+  const down = keyEvent('ArrowDown', { target: inDialog });
+  const { actions } = press(MAP, {}, [down]);
+
+  assert.deepEqual(actions, []);
+  assert.equal(down.prevented, false);
+});
+
 test('Enter keeps opening the article when the backend map omits it', () => {
   // Only the Google Reader Keys plugin binds Enter; the stock map does not.
   const enter = keyEvent('Enter');
