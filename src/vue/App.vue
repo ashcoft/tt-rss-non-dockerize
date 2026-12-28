@@ -1775,14 +1775,18 @@ const handleNextUnread = async () => {
 /** Open the headline under the cursor, if there is one. */
 const openCursorHeadline = async () => {
   const headline = headlinesStore.cursorHeadline;
-  if (!headline) return;
-
-  await handleHeadlineSelect(headline);
-  await nextTick();
-  // The pane outlives the article, so a fresh one has to start at the top.
-  const pane = document.querySelector<HTMLElement>('.article-panel');
-  if (pane) pane.scrollTop = 0;
+  if (headline) await handleHeadlineSelect(headline);
 };
+
+// The pane outlives the article it shows, so a new one starts at the top.
+watch(
+  () => headlinesStore.selectedArticle?.id ?? null,
+  async () => {
+    await nextTick();
+    const pane = document.querySelector<HTMLElement>('.article-panel');
+    if (pane) pane.scrollTop = 0;
+  }
+);
 
 /** Legacy Headlines.line_scroll_offset: one line of the reading pane. */
 const LINE_SCROLL = 120;
@@ -1794,6 +1798,7 @@ const LINE_SCROLL = 120;
 const moveCursor = (delta: number) =>
   moveCursorAndOpen(
     {
+      cursorId: headlinesStore.cursorId,
       moveCursor: (step) => headlinesStore.moveCursor(step),
       openCursor: () => {
         runDetached(openCursorHeadline(), 'cursor article');
@@ -1833,6 +1838,9 @@ const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
   await headlinesStore.catchupAll();
+  // The active view keeps the rows it already loaded; reload it like the
+  // legacy catchupAll did so read articles leave an unread view.
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
   showMessage('All headlines marked as read', 'success');
 };
 
@@ -2152,6 +2160,9 @@ const handleHotkey = (action: string): void => {
     case 'prev_article_noexpand':
     case 'next_article_or_scroll':
     case 'prev_article_or_scroll': {
+      // The rows still belong to the previous feed while a new one loads.
+      if (headlinesStore.loading) break;
+
       const forward = action.startsWith('next_');
       if (action.endsWith('_or_scroll') && feedsStore.combinedMode) {
         // Combined mode shows the articles inline, so the arrows scroll them.
@@ -2350,10 +2361,12 @@ const handleHotkey = (action: string): void => {
   }
 };
 
+// The backend table arrives with the display preferences, so it is read per
+// key event rather than captured here.
 useKeyboard({
   onAction: handleHotkey,
-  prefixes: feedsStore.hotkeyPrefixes,
-  map: feedsStore.hotkeyMap,
+  prefixes: () => feedsStore.hotkeyPrefixes,
+  map: () => feedsStore.hotkeyMap,
   isCombined: () => feedsStore.combinedMode,
 });
 

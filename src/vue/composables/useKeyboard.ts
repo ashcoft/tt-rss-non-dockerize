@@ -9,12 +9,21 @@
 
 import { onMounted, onUnmounted } from 'vue';
 
+/**
+ * A value the shell reads lazily: the backend table arrives after setup, so a
+ * snapshot taken when the composable is installed would stay empty.
+ */
+type Deferred<T> = T | (() => T);
+
+const resolveDeferred = <T>(value: Deferred<T> | undefined): T | undefined =>
+  typeof value === 'function' ? (value as () => T)() : value;
+
 export interface KeyboardShortcuts {
   onAction: (action: string) => void;
   /** Prefixes from the backend map; falls back to the legacy set. */
-  prefixes?: string[];
+  prefixes?: Deferred<string[]>;
   /** Backend hotkey map (sequences already stripped of `|mnemonic`). */
-  map?: Record<string, string>;
+  map?: Deferred<Record<string, string>>;
   /** Combined mode selects `{C}` entries instead of `{3}` ones. */
   isCombined?: () => boolean;
 }
@@ -114,10 +123,6 @@ const KEY_NAMES: Record<string, string> = {
 const NATIVE_ACTIVATION_KEYS = new Set(['Enter', ' ']);
 /** Controls that activate themselves with Enter/Space. */
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"]';
-/** Reading pane: with focus inside it, the arrows scroll instead of navigating. */
-const ARTICLE_PANEL_SELECTOR = '.article-panel';
-const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown']);
-
 /** Modifier prefix used by the legacy keydown notation. */
 function modifierPrefix(event: KeyboardEvent): string {
   let prefix = '';
@@ -132,11 +137,15 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   let prefix: string | null = null;
   let prefixTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const map = (): Record<string, string> =>
-    shortcuts.map && Object.keys(shortcuts.map).length > 0 ? shortcuts.map : DEFAULT_HOTKEYS;
+  const map = (): Record<string, string> => {
+    const table = resolveDeferred(shortcuts.map);
+    return table && Object.keys(table).length > 0 ? table : DEFAULT_HOTKEYS;
+  };
 
-  const prefixes = (): Set<string> =>
-    new Set(shortcuts.prefixes && shortcuts.prefixes.length > 0 ? shortcuts.prefixes : DEFAULT_PREFIXES);
+  const prefixes = (): Set<string> => {
+    const list = resolveDeferred(shortcuts.prefixes);
+    return new Set(list && list.length > 0 ? list : DEFAULT_PREFIXES);
+  };
 
   const clearPrefix = () => {
     prefix = null;
@@ -199,10 +208,6 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
 
       // A select owns its arrow keys.
       if (target.tagName === 'SELECT') {
-        return;
-      }
-
-      if (ARROW_KEYS.has(event.key) && target.closest(ARTICLE_PANEL_SELECTOR)) {
         return;
       }
 

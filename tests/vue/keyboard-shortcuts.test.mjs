@@ -62,7 +62,10 @@ function keyEvent(key, { target = null, shiftKey = false, ctrlKey = false } = {}
   return event;
 }
 
-/** Install the composable and return the actions it dispatched. */
+/**
+ * Install the composable and drive it with `events`. `map` is passed straight
+ * through, so a getter can stand for a table that arrives later.
+ */
 function press(map, { combined = false } = {}, events) {
   const actions = [];
   globalThis.HTMLElement = FakeElement;
@@ -137,13 +140,27 @@ test('prefix sequences still fire', () => {
   assert.deepEqual(actions, ['feed_refresh']);
 });
 
-test('an arrow key inside the reading pane scrolls instead of navigating', () => {
+test('an arrow key inside the reading pane still steps through articles', () => {
+  // The pane is focused on phones, where natively scrolling it would strand
+  // the reader on the first article.
   const inPane = new FakeElement({
     closest: (selector) => (selector === '.article-panel' ? {} : null),
   });
-  const down = keyEvent('ArrowDown', { target: inPane });
-  const { actions } = press(MAP, {}, [down]);
+  const { actions } = press(MAP, {}, [keyEvent('ArrowDown', { target: inPane })]);
 
-  assert.deepEqual(actions, []);
-  assert.equal(down.prevented, false);
+  assert.deepEqual(actions, ['next_article_or_scroll']);
+});
+
+test('the map is read per key event, not when the composable is installed', () => {
+  let table = {};
+  const down = keyEvent('ArrowDown');
+  const { actions } = press(() => table, {}, [down]);
+
+  // Before the backend answers, the legacy fallback opens the next article.
+  assert.deepEqual(actions, ['next_article']);
+
+  table = MAP;
+  handler.current(keyEvent('ArrowDown'));
+
+  assert.deepEqual(actions, ['next_article', 'next_article_or_scroll']);
 });

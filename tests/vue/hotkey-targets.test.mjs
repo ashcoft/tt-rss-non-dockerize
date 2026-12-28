@@ -43,6 +43,7 @@ test('a cursor move outside combined mode opens the row, which marks it read', (
   const calls = [];
   const opened = moveCursorAndOpen(
     {
+      cursorId: 7,
       moveCursor: (delta) => {
         calls.push(delta);
         return { id: 42 };
@@ -61,6 +62,7 @@ test('a cursor move in combined mode only expands, never opens the pane', () => 
   const calls = [];
   const opened = moveCursorAndOpen(
     {
+      cursorId: 7,
       moveCursor: (delta) => {
         calls.push(delta);
         return { id: 42 };
@@ -79,7 +81,24 @@ test('a move past the end of the list opens nothing', () => {
   const calls = [];
   const opened = moveCursorAndOpen(
     {
+      cursorId: 7,
       moveCursor: () => null,
+      openCursor: () => calls.push('open'),
+      combined: false,
+    },
+    1
+  );
+
+  assert.equal(opened, false);
+  assert.deepEqual(calls, []);
+});
+
+test('a move the store clamps at the end of the list reopens nothing', () => {
+  const calls = [];
+  const opened = moveCursorAndOpen(
+    {
+      cursorId: 42,
+      moveCursor: () => ({ id: 42 }),
       openCursor: () => calls.push('open'),
       combined: false,
     },
