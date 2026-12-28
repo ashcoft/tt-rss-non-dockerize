@@ -146,8 +146,10 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
  * The client reports a backend rejection as `{status: 1}` instead of raising,
  * so a bulk toggle must check before it touches the rows.
  */
-function assertOk(response: { status: number; error?: string }, action: string): void {
-  if (response.status !== 0) throw new Error(response.error ?? `Failed to ${action}`);
+function assertOk(response: { status: number; error?: string; message?: string }, action: string): void {
+  // `message` is the backend's own sentence; `error` may carry the serialised
+  // `E_CODE {…}` form meant for logs.
+  if (response.status !== 0) throw new Error(response.message ?? response.error ?? `Failed to ${action}`);
 }
 
 /** Ask the server for the new read state, reporting a failure as a message. */
