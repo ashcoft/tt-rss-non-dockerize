@@ -1683,6 +1683,8 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
+  const view = currentView();
+
   try {
     if (ids.length === 0) return;
     switch (action) {
@@ -1733,8 +1735,9 @@ const handleBulkAction = async (action: string, ids: number[]) => {
   } finally {
     // The acted rows leave the selection, even after a failure, so a retry
     // cannot toggle back what the first attempt already changed. Rows the
-    // reader selected meanwhile stay selected.
-    headlinesStore.deselectHeadlineIds(ids);
+    // reader selected meanwhile stay selected, and a view switch cleared the
+    // selection it acted on, so its new one is left alone.
+    if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1879,8 +1882,12 @@ const catchupAllFeeds = async () => {
     // The reload drops the cursor, so put it back on the row the reader was on
     // (combined mode expands rows without opening them, so the cursor is the
     // reader's position, not the article in the pane).
-    if (currentView() === view && cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
-      headlinesStore.setCursor(cursorId);
+    // Combined mode expands rows without opening them, so the cursor row is the
+    // reader's place there; a three-panel toolbar refresh can reset the cursor
+    // while an article stays open, so the pane wins in that mode.
+    const restore = (feedsStore.combinedMode ? null : headlinesStore.selectedArticle?.id ?? null) ?? cursorId;
+    if (currentView() === view && restore !== null && headlinesStore.headlines.some(h => h.id === restore)) {
+      headlinesStore.setCursor(restore);
     }
   }
   showMessage('All headlines marked as read', 'success');
