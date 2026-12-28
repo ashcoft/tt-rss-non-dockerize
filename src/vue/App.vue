@@ -1862,31 +1862,27 @@ const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: st
   headlinesStore.deselectHeadlineIds(ids);
 };
 
-const currentView = (): string => viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL);
+const currentView = (): string =>
+  `${viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL)}:${headlinesStore.viewMode}`;
 
 /** `Q`: mark every feed read, after the legacy confirmation. */
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
-  // The rows a view has already loaded keep their unread flags, so the view the
-  // catch-up was for is reloaded below. It is captured first: the reader may
-  // switch feeds while the request is in flight, and reloading that view then
-  // would reset the place they moved to.
-  const cursorId = headlinesStore.cursorId;
+  // Both are captured before the request: the reader may switch views while it
+  // is in flight, and the reload below is only for the view it was started in.
+  const unreadOnly = headlinesStore.viewMode !== 'all';
   const view = currentView();
 
   await headlinesStore.catchupAll();
 
-  // The rows the view already loaded keep their unread flags, so reload it like
-  // the legacy catchupAll did. A foreground load also outranks a toolbar refresh
-  // that was already in flight before the catch-up.
-  if (currentView() === view) {
+  // An unread-only view drops rows as they are read, so its loaded list has to
+  // be reloaded. Every other view keeps its articles and only flips their read
+  // flags, and reloading it would cost the loaded pages, the cursor and any
+  // inline media for no visible gain. The reload is skipped when the reader
+  // moved to another view meanwhile.
+  if (unreadOnly && currentView() === view) {
     await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
-    // The reload puts the cursor on the first row; keep the reader's row while
-    // the reloaded page still has it.
-    if (cursorId !== null && headlinesStore.headlines.some((h) => h.id === cursorId)) {
-      headlinesStore.setCursor(cursorId);
-    }
   }
   showMessage('All headlines marked as read', 'success');
 };
