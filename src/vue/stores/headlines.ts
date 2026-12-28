@@ -528,8 +528,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     headlines.value = applied.rows;
     // A row that left the list must not keep its full-text override: the next
     // load would restore a body that belongs to a different article.
-    for (const id of [...fullTextOriginal.keys()]) {
-      if (!headlines.value.some(row => row.id === id)) fullTextOriginal.delete(id);
+    const live = new Set(headlines.value.map(row => row.id));
+    for (const id of fullTextOriginal.keys()) {
+      if (!live.has(id)) fullTextOriginal.delete(id);
     }
     // A collapsed reader (null cursor) stays collapsed, and a cursor on a row
     // that survived stays put; only a cursor pointing at a gone row moves.

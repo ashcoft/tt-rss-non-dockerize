@@ -57,6 +57,24 @@ function errorIdentifier(value: string): string {
   return value.split(' ', 1)[0] || '';
 }
 
+/**
+ * A failed `Feeds/add` response: the backend's sentence (empty when it sent
+ * none, so the caller can use the code's wording) and the legacy code.
+ * The serialised `E_… {json}` stays in `ApiResponse.error`.
+ */
+function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
+  const code = response.code ?? -1;
+
+  // Without a legacy code there is nothing to map: the identifier `wrap()` left
+  // in `error` (E_SCHEMA_MISMATCH during an upgrade, E_UNAUTHORIZED when the
+  // session expired) is the only explanation there is, so show it instead of a
+  // generic line.
+  return {
+    code,
+    message: (response.message ?? '') || (code === -1 ? errorIdentifier(response.error ?? '') : ''),
+  };
+}
+
 export const useFeedsStore = defineStore('feeds', () => {
   // State
   const feeds = ref<Feed[]>([]);
@@ -688,24 +706,6 @@ export const useFeedsStore = defineStore('feeds', () => {
    * feeds, 5 download failed, 6 invalid content, 2 invalid URL), so callers can
    * tell "no feed found here" from a real failure and offer RSS Finder.
    */
-  /**
-   * A failed `Feeds/add` response: the backend's sentence (empty when it sent
-   * none, so the caller can use the code's wording) and the legacy code.
-   * The serialised `E_… {json}` stays in `ApiResponse.error`.
-   */
-  function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
-    const code = response.code ?? -1;
-
-    // Without a legacy code there is nothing to map: the identifier `wrap()`
-    // left in `error` (E_SCHEMA_MISMATCH during an upgrade, E_UNAUTHORIZED when
-    // the session expired) is the only explanation there is, so show it instead
-    // of a generic line.
-    return {
-      code,
-      message: (response.message ?? '') || (code === -1 ? errorIdentifier(response.error ?? '') : ''),
-    };
-  }
-
   /**
    * A thrown subscribe error. A `LegacyApiError`'s own message is
    * "E_… {json}", so only its `params.message` is shown; anything else (a
