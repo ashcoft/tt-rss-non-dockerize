@@ -142,6 +142,20 @@ async function runMutation<T>(action: string, ids: number[], request: () => Prom
   }
 }
 
+/** Ask the server for the new read state, reporting a failure as a message. */
+async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
+  const action = read ? 'mark_read' : 'mark_unread';
+
+  try {
+    const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
+    // `wrap` answers a failed request with a status instead of rejecting, so
+    // an HTTP error or a broken answer would otherwise count as success.
+    return response.status === 0 ? null : (response.error ?? 'The server did not record the change');
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 /** Feeds/view returns a fixed page of 30 rows and ignores `limit`. */
 const PAGE_SIZE = 30;
 
@@ -470,29 +484,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const previousCursor = cursorId.value;
 
     if (background) {
-      const applied = applyBackgroundPage(
-        headlines.value,
-        incoming,
-        refreshBodies,
-        id => fullTextOriginal.has(id)
-      );
-      headlines.value = applied.rows;
-      // A row that left the list must not keep its full-text override: the
-      // next load would restore a body that belongs to a different article.
-      for (const id of [...fullTextOriginal.keys()]) {
-        if (!headlines.value.some(row => row.id === id)) fullTextOriginal.delete(id);
-      }
-      // A collapsed reader (null cursor) stays collapsed, and a cursor on a row
-      // that survived stays put; only a cursor pointing at a gone row moves.
-      cursorId.value = previousCursor === null || headlines.value.some(row => row.id === previousCursor)
-        ? previousCursor
-        : (incoming[0]?.id ?? null);
-      selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
-      skip.value = headlines.value.length;
-      skipPast = null;
-      // Re-run the render hooks only when a body actually changed: they pause
-      // videos and rebuild cards, which should not touch untouched rows.
-      if (applied.bodiesChanged) contentRevision.value += 1;
+      mergePage(page, refreshBodies, previousCursor);
     } else {
       headlines.value = incoming;
       fullTextOriginal.clear();
@@ -520,6 +512,35 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
       row.is_read = pending;
     }
+  }
+
+  /**
+   * Fold a background page into the rendered rows, keeping the cursor and the
+   * selection where the user left them.
+   */
+  function mergePage(page: HeadlinesPage, refreshBodies: boolean, previousCursor: number | null): void {
+    const applied = applyBackgroundPage(
+      headlines.value,
+      page.headlines,
+      refreshBodies,
+      id => fullTextOriginal.has(id)
+    );
+    headlines.value = applied.rows;
+    // A row that left the list must not keep its full-text override: the next
+    // load would restore a body that belongs to a different article.
+    for (const id of [...fullTextOriginal.keys()]) {
+      if (!headlines.value.some(row => row.id === id)) fullTextOriginal.delete(id);
+    }
+    // A collapsed reader (null cursor) stays collapsed, and a cursor on a row
+    // that survived stays put; only a cursor pointing at a gone row moves.
+    const kept = previousCursor !== null && headlines.value.some(row => row.id === previousCursor);
+    cursorId.value = previousCursor === null || kept ? previousCursor : (page.headlines[0]?.id ?? null);
+    selectedHeadlineIds.value = keepLoadedSelection(selectedHeadlineIds.value, headlines.value);
+    skip.value = headlines.value.length;
+    skipPast = null;
+    // Re-run the render hooks only when a body actually changed: they pause
+    // videos and rebuild cards, which should not touch untouched rows.
+    if (applied.bodiesChanged) contentRevision.value += 1;
   }
 
   /** Reset the view state for a foreground load, or mark a background one running. */
@@ -795,20 +816,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
 
     return { changed, feedDeltas };
-  }
-
-  /** Ask the server for the new read state, reporting a failure as a message. */
-  async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
-    const action = read ? 'mark_read' : 'mark_unread';
-
-    try {
-      const response = await runMutation(action, articleIds, () => api.catchupArticles(articleIds, read ? 0 : 1));
-      // `wrap` answers a failed request with a status instead of rejecting, so
-      // an HTTP error or a broken answer would otherwise count as success.
-      return response.status === 0 ? null : (response.error ?? 'The server did not record the change');
-    } catch (err) {
-      return err instanceof Error ? err.message : String(err);
-    }
   }
 
   /**

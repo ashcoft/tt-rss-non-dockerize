@@ -47,6 +47,16 @@ const SPECIAL_FEED_TITLES: Record<number, string> = {
   [-6]: 'Recently read',
 };
 
+/**
+ * `"E_UNAUTHORIZED {\"info\":\"session expired\"}"` → `"E_UNAUTHORIZED"`.
+ *
+ * `LegacyApiError` formats its message for logs; a dialog should show the
+ * identifier without the JSON payload.
+ */
+function errorIdentifier(value: string): string {
+  return value.split(' ', 1)[0] || '';
+}
+
 export const useFeedsStore = defineStore('feeds', () => {
   // State
   const feeds = ref<Feed[]>([]);
@@ -683,16 +693,6 @@ export const useFeedsStore = defineStore('feeds', () => {
    * none, so the caller can use the code's wording) and the legacy code.
    * The serialised `E_… {json}` stays in `ApiResponse.error`.
    */
-  /**
-   * `"E_UNAUTHORIZED {\"info\":\"session expired\"}"` → `"E_UNAUTHORIZED"`.
-   *
-   * `LegacyApiError` formats its message for logs; a dialog should show the
-   * identifier without the JSON payload.
-   */
-  function errorIdentifier(value: string): string {
-    return value.split(' ', 1)[0] || '';
-  }
-
   function feedFailureFromResponse(response: { error?: string; code?: number; message?: string }) {
     const code = response.code ?? -1;
 
