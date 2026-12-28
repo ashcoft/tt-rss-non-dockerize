@@ -65,6 +65,23 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
+test('deselecting a batch keeps the rows the reader selected meanwhile', () => {
+  const store = storeWith([10, 20, 30]);
+
+  store.selectHeadlinesBy('all');
+  store.deselectHeadlineIds([10, 20]);
+
+  assert.deepEqual([...store.selectedHeadlineIds.value], [30], 'only the acted rows leave');
+});
+
+test('deselecting with an empty selection is a no-op', () => {
+  const store = storeWith([10, 20]);
+
+  store.deselectHeadlineIds([10]);
+
+  assert.equal(store.selectedHeadlineIds.value.size, 0);
+});
+
 test('reset() discards a response that arrives afterwards', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   globalThis.document = { createElement: () => ({ sandbox: true }) };

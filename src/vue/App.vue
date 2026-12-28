@@ -422,6 +422,7 @@ import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginH
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
+import { cursorRestoreCandidates, shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
@@ -1482,6 +1483,9 @@ const runSavedSearch = async (search: SavedSearch) => {
 
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
+  // A saved search is another view: a selection made in the previous one must
+  // not survive a load that fails and keeps the old rows.
+  headlinesStore.clearHeadlineSelection();
   feedsStore.selectFeed(scope.feedId, scope.isCat);
   syncFeedHash(scope.feedId, scope.isCat);
   runPluginHook(HOOKS.FEED_SET_ACTIVE, [scope.feedId, scope.isCat]);
@@ -1508,7 +1512,7 @@ const handleHeadlineSelect = async (headline: Headline) => {
   await headlinesStore.loadArticle(headline.id);
   // Overlapping opens (a held arrow key) settle out of order, so only the
   // article still on screen may be announced to the plugins.
-  if (headlinesStore.selectedArticle?.id !== headline.id) return;
+  if (!shouldAnnounceArticle(headline.id, headlinesStore.selectedArticle?.id ?? null)) return;
   runPluginHook(HOOKS.ARTICLE_SET_ACTIVE, headline.id);
 };
 
@@ -1860,9 +1864,7 @@ const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: st
   headlinesStore.deselectHeadlineIds(ids);
 };
 
-/** The feed and mode the reader is looking at; a reload must not cross it. */
-const currentView = (): string =>
-  `${feedsStore.currentFeedId ?? FEED_ALL}:${feedsStore.currentIsCat ? 1 : 0}`;
+const currentView = (): string => viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL);
 
 /** `Q`: mark every feed read, after the legacy confirmation. */
 const catchupAllFeeds = async () => {
@@ -1882,13 +1884,13 @@ const catchupAllFeeds = async () => {
     // The reload drops the cursor, so put it back on the row the reader was on
     // (combined mode expands rows without opening them, so the cursor is the
     // reader's position, not the article in the pane).
-    // Combined mode expands rows without opening them, so the cursor row is the
-    // reader's place there; a three-panel toolbar refresh can reset the cursor
-    // while an article stays open, so the pane wins in that mode.
-    const restore = (feedsStore.combinedMode ? null : headlinesStore.selectedArticle?.id ?? null) ?? cursorId;
-    if (currentView() === view && restore !== null && headlinesStore.headlines.some(h => h.id === restore)) {
-      headlinesStore.setCursor(restore);
-    }
+    const restore = cursorRestoreCandidates({
+      combined: feedsStore.combinedMode,
+      cursorId,
+      articleId: headlinesStore.selectedArticle?.id ?? null,
+    }).find((id) => headlinesStore.headlines.some((h) => h.id === id));
+
+    if (currentView() === view && restore !== undefined) headlinesStore.setCursor(restore);
   }
   showMessage('All headlines marked as read', 'success');
 };
