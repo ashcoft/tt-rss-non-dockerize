@@ -1872,17 +1872,21 @@ const catchupAllFeeds = async () => {
   // catch-up was for is reloaded below. It is captured first: the reader may
   // switch feeds while the request is in flight, and reloading that view then
   // would reset the place they moved to.
+  const cursorId = headlinesStore.cursorId;
   const view = currentView();
 
   await headlinesStore.catchupAll();
 
-  // A background load folds the fresh page into the rendered rows: read rows
-  // leave an unread view, while the cursor and the selection stay where the
-  // reader left them.
+  // The rows the view already loaded keep their unread flags, so reload it like
+  // the legacy catchupAll did. A foreground load also outranks a toolbar refresh
+  // that was already in flight before the catch-up.
   if (currentView() === view) {
-    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat, false, {
-      background: true,
-    });
+    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+    // The reload puts the cursor on the first row; keep the reader's row while
+    // the reloaded page still has it.
+    if (cursorId !== null && headlinesStore.headlines.some((h) => h.id === cursorId)) {
+      headlinesStore.setCursor(cursorId);
+    }
   }
   showMessage('All headlines marked as read', 'success');
 };
