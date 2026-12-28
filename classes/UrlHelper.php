@@ -199,12 +199,27 @@ class UrlHelper {
 				// no path of its own ("#footnote" or "?page=2"), so it refers to the base document as per RFC 3986 section 5.2.2
 				$rel_parts['path'] = $base_parts['path'] ?? '';
 
-				if (!isset($rel_parts['query']) && isset($base_parts['query']) === true)
+				if (isset($rel_parts['query']) === false && isset($base_parts['query']) === true)
 					$rel_parts['query'] = $base_parts['query'];
 			}
 
 			return self::validate(self::build_url($rel_parts));
 		}
+	}
+
+	/**
+	 * Base URL a link should be resolved against: a fragment ("#notes") or a query
+	 * ("?page=2") belongs to the article document rather than the site, but only
+	 * when the article URL can serve as a base - a non-HTTP one (a mailto:, say)
+	 * has no host to resolve against.
+	 */
+	public static function link_base(?string $article_url, string $href, string $site_url): string {
+		$document_relative = str_starts_with($href, '#') || str_starts_with($href, '?');
+
+		if ($document_relative === false || $article_url === null || $article_url === '')
+			return $site_url;
+
+		return (string) parse_url($article_url, PHP_URL_HOST) !== '' ? $article_url : $site_url;
 	}
 
 	/** extended filtering involves validation for safe ports and loopback
@@ -229,27 +244,13 @@ class UrlHelper {
 			return false;
 		}
 
-		if (!in_array(strtolower($tokens['scheme']), ['http', 'https'])) {
+		if (in_array(strtolower($tokens['scheme']), ['http', 'https']) === false) {
 			$error = 'scheme is not http or https';
 			return false;
 		}
 
-		//convert IDNA hostname to punycode if possible
-		if (function_exists("idn_to_ascii")) {
-			if (mb_detect_encoding($tokens['host']) != 'ASCII') {
-				if (defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')) {
-					$tokens['host'] = idn_to_ascii($tokens['host'], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
-				} else {
-					$tokens['host'] = idn_to_ascii($tokens['host']);
-				}
-
-				// if `idn_to_ascii` failed
-				if ($tokens['host'] === false) {
-					$error = 'invalid internationalized host name';
-					return false;
-				}
-			}
-		}
+		if (self::normalize_host($tokens, $error) === false)
+			return false;
 
 		// separate set of tokens with urlencoded 'path' because filter_var() rightfully fails on non-latin characters
 		// (used for validation only, we actually request the original URL, in case of urlencode breaking it)
@@ -270,19 +271,55 @@ class UrlHelper {
 			return false;
 		}
 
-		if (!getenv('IS_INTEGRATION_TESTING') && $extended_filtering) {
-			if (!in_array($tokens['port'] ?? '', [80, 443, ''])) {
-				$error = 'port is not 80 or 443';
-				return false;
-			}
-
-			if (self::has_disallowed_ip($tokens, true)) {
-				$error = 'host could not be resolved or resolves to a disallowed IP address';
-				return false;
-			}
-		}
+		if ($extended_filtering === true && self::passes_extended_filters($tokens, $error) === false)
+			return false;
 
 		return $url;
+	}
+
+	/**
+	 * Convert an IDNA hostname to punycode if possible.
+	 *
+	 * @param array<string, bool|int|string> $tokens
+	 * @param-out array<string, bool|int|string> $tokens
+	 */
+	private static function normalize_host(array &$tokens, ?string &$error): bool {
+		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($tokens['host']) == 'ASCII')
+			return true;
+
+		if (defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')) {
+			$tokens['host'] = idn_to_ascii($tokens['host'], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+		} else {
+			$tokens['host'] = idn_to_ascii($tokens['host']);
+		}
+
+		// if `idn_to_ascii` failed
+		if ($tokens['host'] === false) {
+			$error = 'invalid internationalized host name';
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param array<string, int|string> $tokens
+	 */
+	private static function passes_extended_filters(array $tokens, ?string &$error): bool {
+		if (filter_var(getenv('IS_INTEGRATION_TESTING'), FILTER_VALIDATE_BOOLEAN) === true)
+			return true;
+
+		if (in_array($tokens['port'] ?? '', [80, 443, '']) === false) {
+			$error = 'port is not 80 or 443';
+			return false;
+		}
+
+		if (self::has_disallowed_ip($tokens, true) === true) {
+			$error = 'host could not be resolved or resolves to a disallowed IP address';
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
