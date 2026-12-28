@@ -34,13 +34,7 @@ export default defineConfig(({ command }) => ({
   
   // Plugins
   plugins: [
-    vue({
-      template: {
-        compilerOptions: {
-          isCustomElement: (tag) => tag === 'altcha-widget',
-        },
-      },
-    }),
+    vue(),
     vuetify({ autoImport: true }),
   ],
   

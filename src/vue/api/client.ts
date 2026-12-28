@@ -61,59 +61,6 @@ export type {
   CoreUpdateStatus,
 } from './legacyEndpoints';
 
-/**
- * Solve the server's SHA-256 proof-of-work challenge. The loop yields on every
- * digest, so the login button stays responsive while it runs.
- */
-async function solveProofOfWork(challenge: string, difficulty: number): Promise<number> {
-  if (!globalThis.crypto?.subtle) {
-    throw new Error('This browser does not support the login security check.');
-  }
-
-  const encoder = new TextEncoder();
-  const bitsRequired = Math.max(12, Math.min(24, Number(difficulty) || 18));
-  const maxNonce = 10_000_000;
-
-  for (let nonce = 0; nonce < maxNonce; nonce++) {
-    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`${challenge}:${nonce}`));
-    const bytes = new Uint8Array(digest);
-    let bits = 0;
-
-    for (const byte of bytes) {
-      if (byte === 0) {
-        bits += 8;
-        continue;
-      }
-      bits += Math.clz32(byte) - 24;
-      break;
-    }
-
-    if (bits >= bitsRequired) return nonce;
-  }
-
-  throw new Error('Login security check timed out. Reload and try again.');
-}
-
-/** Fetch and solve one login challenge. */
-async function createLoginProof(): Promise<{ challenge: string; nonce: string }> {
-  const response = await fetch('/public.php?op=loginpowchallenge', {
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new Error('Could not start the login security check.');
-  }
-
-  const data = (await response.json()) as { challenge?: string; difficulty?: number };
-  if (!data.challenge) {
-    throw new Error('Could not start the login security check.');
-  }
-
-  const nonce = await solveProofOfWork(data.challenge, Number(data.difficulty));
-  return { challenge: data.challenge, nonce: String(nonce) };
-}
-
 class ApiClient {
   /**
    * Capture the session CSRF token from the shell (or the `__csrf_token`
@@ -151,7 +98,6 @@ class ApiClient {
       bwLimit?: boolean;
       otp?: string;
       honeypot?: string;
-      altcha?: string;
     } = {}
   ): Promise<ApiResponse<boolean>> {
     const body = new URLSearchParams({ login: username, password });
@@ -160,25 +106,6 @@ class ApiClient {
     if (options.bwLimit) body.set('bw_limit', '1');
     if (options.otp) body.set('otp', options.otp);
     if (options.honeypot) body.set('website', options.honeypot);
-    if (options.altcha) body.set('altcha', options.altcha);
-
-    // The Vue login form uses the built-in proof-of-work challenge. An
-    // Altcha payload is still accepted when another client supplies one.
-    // The OTP step is already gated by the second factor; the server skips
-    // the challenge check when an OTP is present.
-    if (!options.otp && !options.altcha) {
-      try {
-        const proof = await createLoginProof();
-        body.set('challenge', proof.challenge);
-        body.set('nonce', proof.nonce);
-      } catch (err) {
-        return {
-          status: 1,
-          content: false,
-          error: err instanceof Error ? err.message : 'Login security check failed.',
-        };
-      }
-    }
     const response = await fetch('/public.php?op=login', {
       method: 'POST',
       credentials: 'include',

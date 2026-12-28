@@ -65,43 +65,4 @@ final class RegistrationTest extends TestCase {
         $email = str_repeat('a', 250) . '@example.com';
         $this->assertNotNull($this->validate('newuser', 'correct horse battery', $email));
     }
-
-    /**
-     * Registration authenticates no second factor, so the OTP exemption that
-     * lets the login form skip its challenge on the second step must not apply.
-     * Without this, posting any `otp` value bypassed the proof of work.
-     */
-    public function test_the_otp_field_does_not_satisfy_the_registration_challenge(): void {
-        $previous = $_POST;
-
-        $_POST = ['otp' => '123456', 'login' => 'newuser', 'password' => 'correct horse battery'];
-
-        try {
-            $result = LoginChallenge::verify_request(false);
-
-            $this->assertFalse(
-                $result['ok'],
-                'a bare otp field must not stand in for the proof of work'
-            );
-        } finally {
-            $_POST = $previous;
-        }
-    }
-
-    public function test_the_otp_field_still_satisfies_the_login_second_step(): void {
-        $previous = $_POST;
-
-        $_POST = ['otp' => '123456'];
-
-        try {
-            $result = LoginChallenge::verify_request();
-
-            $this->assertTrue(
-                $result['ok'],
-                'the login form still has to accept the OTP step without a new challenge'
-            );
-        } finally {
-            $_POST = $previous;
-        }
-    }
 }

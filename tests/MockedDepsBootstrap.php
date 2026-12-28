@@ -22,7 +22,7 @@ if (!class_exists('Config')) {
 				'SELF_URL_PATH' => 'http://localhost/tt-rss',
 				'DB_TYPE' => 'pgsql',
 				'ENCRYPTION_KEY' => null, // No encryption key in tests
-				// LoginChallenge writes its throttle file under the cache dir.
+				// LoginGuard writes its throttle file under the cache dir.
 				// One directory per process: the login throttle writes here and two
 				// concurrent runs must not share (or delete) each other's state.
 				'CACHE_DIR' => sys_get_temp_dir() . '/ttrss-mocked-cache-' . getmypid(),

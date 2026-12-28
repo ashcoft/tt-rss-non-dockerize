@@ -15,7 +15,7 @@ export const useAuthStore = defineStore('auth', () => {
   const pendingCredentials = ref<{
     user: string;
     password: string;
-    options: { rememberMe?: boolean; safeMode?: boolean; bwLimit?: boolean; honeypot?: string; altcha?: string };
+    options: { rememberMe?: boolean; safeMode?: boolean; bwLimit?: boolean; honeypot?: string };
   } | null>(null);
 
   /**
@@ -26,7 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(
     user: string,
     password: string,
-    options: { rememberMe?: boolean; safeMode?: boolean; bwLimit?: boolean; honeypot?: string; altcha?: string } = {}
+    options: { rememberMe?: boolean; safeMode?: boolean; bwLimit?: boolean; honeypot?: string } = {}
   ): Promise<boolean> {
     loggingIn.value = true;
     error.value = null;
