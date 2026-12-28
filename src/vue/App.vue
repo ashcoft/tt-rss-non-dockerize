@@ -1869,11 +1869,10 @@ const currentView = (): string =>
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
-  // All of these are captured before the request: the reader may switch views
-  // while it is in flight, and the reload below is only for the view it started in.
+  // The reload below is only for the view the catch-up was started in, and the
+  // reader may switch views while the request is in flight.
   const unreadOnly = headlinesStore.viewMode !== 'all';
   const view = currentView();
-  const cursorId = headlinesStore.cursorId;
 
   await headlinesStore.catchupAll();
   showMessage('All headlines marked as read', 'success');
@@ -1884,17 +1883,22 @@ const catchupAllFeeds = async () => {
   // inline media for no visible gain.
   if (!unreadOnly || currentView() !== view) return;
 
+  // Whatever the reader did while the request was in flight is their place now;
+  // the reload must not cost them that.
+  const resumeRow = headlinesStore.cursorId;
+  const resumeArticle = headlinesStore.selectedArticle?.id ?? null;
+
   await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
 
-  // The reload puts the cursor on the first row. An adaptive view returns its
-  // articles again once nothing is unread, so keep the reader on the row they
-  // were on, or on the article still in the pane.
-  const keep =
-    headlinesStore.selectedArticle?.id ??
-    (headlinesStore.headlines.some((h) => h.id === cursorId) ? cursorId : null);
-  if (keep !== null && headlinesStore.headlines.some((h) => h.id === keep)) {
-    headlinesStore.setCursor(keep);
-  }
+  // The reload lands on the first row, and an adaptive view returns its articles
+  // again once nothing is unread, so put the cursor back where the reader was.
+  // A view switch meanwhile wins over any of it: that cursor is not ours.
+  if (currentView() !== view) return;
+
+  const keep = [resumeRow, resumeArticle].find(
+    (id) => id !== null && headlinesStore.headlines.some((h) => h.id === id)
+  );
+  if (keep !== undefined) headlinesStore.setCursor(keep);
 };
 
 /** Open the legacy Search... dialog. */
