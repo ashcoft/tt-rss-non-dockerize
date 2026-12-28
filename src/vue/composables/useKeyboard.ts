@@ -191,28 +191,45 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     return sequences;
   };
 
-  const lookup = (sequence: string): string | undefined => {
+  /** Resolve one sequence against one table, mode-prefixed spellings included. */
+  const resolve = (sequence: string, table: Record<string, string>): string | undefined => {
     // The backend ships the three-panel prefixes, so combined mode also tries
     // `{3}`: those actions branch on the mode themselves (the arrow keys scroll
     // the combined list instead of opening the next article).
     const modes = shortcuts.isCombined?.() ? ['{C}', '{3}'] : ['{3}'];
-    const spellings = [sequence, ...modes.map((mode) => `${mode}${sequence}`)];
+    const entries = new Map(Object.entries(table));
+
+    for (const spelling of [sequence, ...modes.map((mode) => `${mode}${sequence}`)]) {
+      const action = entries.get(spelling);
+      if (action) return action;
+    }
+
+    return undefined;
+  };
+
+  /**
+   * First action bound to the key event, backend bindings first.
+   *
+   * A backend binding beats a fallback one in any spelling: plugins such as
+   * googlereaderkeys override a stock key by adding the bare `(40)` next to the
+   * stock `{3}(40)`. Only keys the backend leaves out entirely (Enter) reach
+   * the legacy table.
+   */
+  const lookup = (sequences: string[]): string | undefined => {
     const backend = backendMap();
-    const find = (table: Record<string, string>): string | undefined => {
-      const entries = new Map(Object.entries(table));
-      for (const spelling of spellings) {
-        const action = entries.get(spelling);
+    if (backend) {
+      for (const sequence of sequences) {
+        const action = resolve(sequence, backend);
         if (action) return action;
       }
+    }
 
-      return undefined;
-    };
+    for (const sequence of sequences) {
+      const action = resolve(sequence, DEFAULT_HOTKEYS);
+      if (action) return action;
+    }
 
-    // A backend binding beats a fallback one in either spelling: plugins such as
-    // googlereaderkeys override a stock key by adding the bare `(40)` next to
-    // the stock `{3}(40)`. Only keys the backend leaves out entirely (Enter)
-    // fall through to the legacy table.
-    return (backend && find(backend)) ?? find(DEFAULT_HOTKEYS);
+    return undefined;
   };
 
   const keyHandler = (event: KeyboardEvent): void => {
@@ -253,15 +270,13 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
       }
     }
 
-    for (const sequence of sequencesFor(event)) {
-      const full = prefix ? `${prefix} ${sequence}` : sequence;
-      const action = lookup(full);
-      if (action) {
-        clearPrefix();
-        event.preventDefault();
-        shortcuts.onAction(action);
-        return;
-      }
+    const sequences = sequencesFor(event);
+    const action = lookup(prefix ? sequences.map((sequence) => `${prefix} ${sequence}`) : sequences);
+    if (action) {
+      clearPrefix();
+      event.preventDefault();
+      shortcuts.onAction(action);
+      return;
     }
 
     // Any key after a prefix completes the attempt; never leave it dangling.

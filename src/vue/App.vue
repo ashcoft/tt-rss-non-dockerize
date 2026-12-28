@@ -1681,10 +1681,6 @@ const flushPendingAutoCatchup = async () => {
   await headlinesStore.markAsRead(ids);
 };
 
-/** Whether two selections hold the same article ids. */
-const sameSelection = (current: number[], acted: number[]): boolean =>
-  current.length === acted.length && current.every((id) => acted.includes(id));
-
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
   try {
@@ -1735,12 +1731,10 @@ const handleBulkAction = async (action: string, ids: number[]) => {
   } catch (err) {
     showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
   } finally {
-    // Close only the selection this action consumed, and even after a failure:
-    // a retry then starts fresh, while rows the reader selected elsewhere (or
-    // meanwhile) stay selected.
-    if (sameSelection(headlinesStore.selectedHeadlineIds, ids)) {
-      headlinesStore.clearHeadlineSelection();
-    }
+    // The acted rows leave the selection, even after a failure, so a retry
+    // cannot toggle back what the first attempt already changed. Rows the
+    // reader selected meanwhile stay selected.
+    headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1858,8 +1852,14 @@ const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: st
   if (ids.length === 0) return;
 
   runDetached(toggle(ids), label);
-  if (headlinesStore.selectedHeadlineIds.length > 0) headlinesStore.clearHeadlineSelection();
+  // The rows the batch consumed leave the selection; a no-op when the toggle
+  // ran on the cursor row.
+  headlinesStore.deselectHeadlineIds(ids);
 };
+
+/** The feed and mode the reader is looking at; a reload must not cross it. */
+const currentView = (): string =>
+  `${feedsStore.currentFeedId ?? FEED_ALL}:${feedsStore.currentIsCat ? 1 : 0}`;
 
 /** `Q`: mark every feed read, after the legacy confirmation. */
 const catchupAllFeeds = async () => {
@@ -1870,20 +1870,17 @@ const catchupAllFeeds = async () => {
   // switch feeds while the request is in flight, and reloading that view then
   // would reset the place they moved to.
   const cursorId = headlinesStore.cursorId;
-  const feedId = feedsStore.currentFeedId ?? FEED_ALL;
-  const isCat = feedsStore.currentIsCat;
+  const view = currentView();
 
   await headlinesStore.catchupAll();
 
-  const sameView =
-    (feedsStore.currentFeedId ?? FEED_ALL) === feedId && feedsStore.currentIsCat === isCat;
-  if (sameView) {
-    await headlinesStore.loadHeadlines(feedId, isCat);
-    // The reload drops the cursor; it follows the article on screen, or the row
-    // the reader was on when the catch-up started.
-    const restore = headlinesStore.selectedArticle?.id ?? cursorId;
-    if (restore !== null && headlinesStore.headlines.some(h => h.id === restore)) {
-      headlinesStore.setCursor(restore);
+  if (currentView() === view) {
+    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+    // The reload drops the cursor, so put it back on the row the reader was on
+    // (combined mode expands rows without opening them, so the cursor is the
+    // reader's position, not the article in the pane).
+    if (currentView() === view && cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
+      headlinesStore.setCursor(cursorId);
     }
   }
   showMessage('All headlines marked as read', 'success');

@@ -473,6 +473,15 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     selectedHeadlineIds.value = new Set();
   }
 
+  /** Drop the given rows from the selection and keep the rest. */
+  function deselectHeadlineIds(ids: Iterable<number>): void {
+    if (selectedHeadlineIds.value.size === 0) return;
+
+    const next = new Set(selectedHeadlineIds.value);
+    for (const id of ids) next.delete(id);
+    selectedHeadlineIds.value = next;
+  }
+
   // Selecting feeds quickly can leave an older Feeds/view request in flight;
   // only the newest request may write the list.
   let loadSequence = 0;
@@ -1405,6 +1414,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     toggleHeadlineSelected,
     selectHeadlinesBy,
     clearHeadlineSelection,
+    deselectHeadlineIds,
     catchupAll,
     search,
     loadSearchOptions,
