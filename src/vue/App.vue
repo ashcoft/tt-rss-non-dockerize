@@ -1483,9 +1483,6 @@ const runSavedSearch = async (search: SavedSearch) => {
 
   sidebarOpen.value = false;
   pendingAutoCatchup.clear();
-  // A saved search is another view: a selection made in the previous one must
-  // not survive a load that fails and keeps the old rows.
-  headlinesStore.clearHeadlineSelection();
   feedsStore.selectFeed(scope.feedId, scope.isCat);
   syncFeedHash(scope.feedId, scope.isCat);
   runPluginHook(HOOKS.FEED_SET_ACTIVE, [scope.feedId, scope.isCat]);
@@ -1687,7 +1684,9 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
-  const view = currentView();
+  // The store replaces the set on every change, so identity tells whether the
+  // selection this action consumed is still the one on screen.
+  const selection = headlinesStore.selectedHeadlineIds;
 
   try {
     if (ids.length === 0) return;
@@ -1738,10 +1737,9 @@ const handleBulkAction = async (action: string, ids: number[]) => {
     showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
   } finally {
     // The acted rows leave the selection, even after a failure, so a retry
-    // cannot toggle back what the first attempt already changed. Rows the
-    // reader selected meanwhile stay selected, and a view switch cleared the
-    // selection it acted on, so its new one is left alone.
-    if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
+    // cannot toggle back what the first attempt already changed. A selection
+    // the reader changed (or a view switch, which drops it) is left alone.
+    if (headlinesStore.selectedHeadlineIds === selection) headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1885,7 +1883,6 @@ const catchupAllFeeds = async () => {
     // (combined mode expands rows without opening them, so the cursor is the
     // reader's position, not the article in the pane).
     const restore = cursorRestoreCandidates({
-      combined: feedsStore.combinedMode,
       cursorId,
       articleId: headlinesStore.selectedArticle?.id ?? null,
     }).find((id) => headlinesStore.headlines.some((h) => h.id === id));

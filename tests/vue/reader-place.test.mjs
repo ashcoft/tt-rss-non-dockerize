@@ -27,15 +27,16 @@ test('a view key treats an unset feed as All Articles', () => {
   assert.equal(viewKey(null, false, ALL), viewKey(ALL, false, ALL));
 });
 
-test('three-panel mode prefers the open article, then the cursor row', () => {
-  assert.deepEqual(cursorRestoreCandidates({ combined: false, cursorId: 2, articleId: 1 }), [1, 2]);
-  assert.deepEqual(cursorRestoreCandidates({ combined: false, cursorId: 2, articleId: null }), [2]);
+test('a view key keeps legacy string feed ids apart from numbers', () => {
+  assert.equal(viewKey('label-3', false, ALL), viewKey('label-3', false, ALL));
+  assert.notEqual(viewKey('label-3', false, ALL), viewKey(3, false, ALL));
 });
 
-test('combined mode prefers the cursor row, since expanded rows are not opened', () => {
-  assert.deepEqual(cursorRestoreCandidates({ combined: true, cursorId: 2, articleId: 1 }), [2, 1]);
-  assert.deepEqual(cursorRestoreCandidates({ combined: true, cursorId: null, articleId: 1 }), [1]);
-  assert.deepEqual(cursorRestoreCandidates({ combined: true, cursorId: null, articleId: null }), []);
+test('the cursor row is restored first in either mode', () => {
+  assert.deepEqual(cursorRestoreCandidates({ cursorId: 2, articleId: 1 }), [2, 1]);
+  assert.deepEqual(cursorRestoreCandidates({ cursorId: 2, articleId: null }), [2]);
+  assert.deepEqual(cursorRestoreCandidates({ cursorId: null, articleId: 1 }), [1]);
+  assert.deepEqual(cursorRestoreCandidates({ cursorId: null, articleId: null }), []);
 });
 
 test('only the article still on screen is announced', () => {
