@@ -2039,7 +2039,6 @@ const handlePluginSelectAction = (value: string) => {
 };
 
 /** Dispatch a toolbar action (refresh, catchup, search, view mode, sort). */
-// eslint-disable-next-line complexity
 const handleToolbarAction = async (action: string, payload?: string | number | object) => {
   const feedId = feedsStore.currentFeedId;
   const isCat = feedsStore.currentIsCat;
@@ -2194,7 +2193,6 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
 // cursor, o/Enter opens, r toggles read, s stars, f publishes, g then u
 // refreshes the current feed.
 /** Dispatch a legacy hotkey action. */
-// eslint-disable-next-line complexity
 const handleHotkey = (action: string): void => {
   const cursor = headlinesStore.cursorHeadline;
   const currentFeed = feedsStore.currentFeedId ?? FEED_ALL;

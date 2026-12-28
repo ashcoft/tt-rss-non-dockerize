@@ -150,7 +150,6 @@ function assertOk(response: { status: number; error?: string }, action: string):
   if (response.status !== 0) throw new Error(response.error ?? `Failed to ${action}`);
 }
 
-
 /** Ask the server for the new read state, reporting a failure as a message. */
 async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
   const action = read ? 'mark_read' : 'mark_unread';
@@ -447,7 +446,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   /** Apply the legacy Select menu's All/Unread/Invert/None modes. */
   function selectHeadlinesBy(mode: string): void {
-
     if (mode === 'all') {
       selectedHeadlineIds.value = new Set(headlines.value.map(h => h.id));
     } else if (mode === 'none') {
