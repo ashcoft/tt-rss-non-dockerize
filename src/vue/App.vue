@@ -423,6 +423,7 @@ import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPl
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
+import { openExternalLink } from './utils/externalLink';
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
@@ -1684,10 +1685,6 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
-  // Only a change the reader made may cancel the cleanup below: a background
-  // refresh re-assigns the selection set without them touching it.
-  const selectionGeneration = headlinesStore.selectionGeneration;
-
   try {
     if (ids.length === 0) return;
     switch (action) {
@@ -1710,8 +1707,7 @@ const handleBulkAction = async (action: string, ids: number[]) => {
       case 'open_original':
         // Open each selected article's link in a new tab (the legacy behaviour).
         for (const id of ids) {
-          const headline = headlinesStore.headlines.find(h => h.id === id);
-          if (headline?.link) window.open(headline.link, '_blank', 'noopener,noreferrer');
+          openExternalLink(headlinesStore.headlines.find(h => h.id === id)?.link);
         }
         break;
       case 'set_score': {
@@ -1737,9 +1733,9 @@ const handleBulkAction = async (action: string, ids: number[]) => {
     showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
   } finally {
     // The acted rows leave the selection, even after a failure, so a retry
-    // cannot toggle back what the first attempt already changed. A selection
-    // the reader changed (or a view switch, which drops it) is left alone.
-    if (headlinesStore.selectionGeneration === selectionGeneration) headlinesStore.deselectHeadlineIds(ids);
+    // cannot toggle back what the first attempt already changed. Only these
+    // rows: anything selected while the request ran stays selected.
+    headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1816,7 +1812,9 @@ const moveCursor = (delta: number) =>
       cursorId: headlinesStore.cursorId,
       moveCursor: (step) => headlinesStore.moveCursor(step),
       openCursor: () => {
-        runDetached(openCursorHeadline(), 'cursor article');
+        runDetached(openCursorHeadline(), 'cursor article', () =>
+          showMessage('Could not open the article', 'error')
+        );
       },
       combined: feedsStore.combinedMode,
     },
@@ -1852,13 +1850,19 @@ const hotkeyTargetIds = (): number[] =>
  * Apply a toggle to the selection (or the cursor row) and close the selection
  * bar, as the bulk-action bar does, so a later press cannot reuse the same ids.
  */
-const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: string): void => {
+const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, label: string): Promise<void> => {
   const ids = hotkeyTargetIds();
   if (ids.length === 0) return;
 
-  runDetached(toggle(ids), label);
+  try {
+    await toggle(ids);
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : `${label} failed`, 'error');
+    return;
+  }
+
   // The rows the batch consumed leave the selection; a no-op when the toggle
-  // ran on the cursor row.
+  // ran on the cursor row. A failed toggle keeps them, so it can be retried.
   headlinesStore.deselectHeadlineIds(ids);
 };
 
@@ -1871,7 +1875,7 @@ const catchupAllFeeds = async () => {
 
   // The reload below is only for the view the catch-up was started in, and the
   // reader may switch views while the request is in flight.
-  const unreadOnly = headlinesStore.viewMode !== 'all';
+  const unreadOnly = headlinesStore.viewMode === 'adaptive' || headlinesStore.viewMode === 'unread';
   const view = currentView();
 
   await headlinesStore.catchupAll();
@@ -1883,21 +1887,24 @@ const catchupAllFeeds = async () => {
   // inline media for no visible gain.
   if (!unreadOnly || currentView() !== view) return;
 
-  // Whatever the reader did while the request was in flight is their place now;
-  // the reload must not cost them that.
+  // The reload resets the cursor to the first row, so the row the reader was on
+  // is captured first. The article is read afterwards: they may have closed or
+  // changed it while the request ran.
   const resumeRow = headlinesStore.cursorId;
-  const resumeArticle = headlinesStore.selectedArticle?.id ?? null;
+  const generation = headlinesStore.loadGeneration;
 
   await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
 
-  // The reload lands on the first row, and an adaptive view returns its articles
-  // again once nothing is unread, so put the cursor back where the reader was.
-  // A view switch meanwhile wins over any of it: that cursor is not ours.
-  if (currentView() !== view) return;
+  // A view switch or a newer load meanwhile wins over any of it: that cursor is
+  // not ours to move, and that page is not the one we reloaded.
+  if (currentView() !== view || headlinesStore.loadGeneration !== generation + 1) return;
 
-  const keep = [resumeRow, resumeArticle].find(
-    (id) => id !== null && headlinesStore.headlines.some((h) => h.id === id)
-  );
+  // Combined mode expands rows without opening them, so `n`/`p` leave the pane
+  // on an older article and the cursor row is the reader's place. In three-panel
+  // mode the pane is what they read, so it wins after a refresh reset the cursor.
+  const articleId = headlinesStore.selectedArticle?.id ?? null;
+  const candidates = feedsStore.combinedMode ? [resumeRow, articleId] : [articleId, resumeRow];
+  const keep = candidates.find((id) => id !== null && headlinesStore.headlines.some((h) => h.id === id));
   if (keep !== undefined) headlinesStore.setCursor(keep);
 };
 
@@ -2255,13 +2262,19 @@ const handleHotkey = (action: string): void => {
       runDetached(headlinesStore.loadHeadlines(currentFeed, currentIsCat), 'cancel search');
       break;
     case 'toggle_mark':
-      toggleHotkeyTargets((ids) => headlinesStore.toggleStarred(ids), 'toggle star');
+      runDetached(toggleHotkeyTargets((ids) => headlinesStore.toggleStarred(ids), 'toggle star'), 'toggle star');
       break;
     case 'toggle_publ':
-      toggleHotkeyTargets((ids) => headlinesStore.togglePublished(ids), 'toggle publish');
+      runDetached(
+        toggleHotkeyTargets((ids) => headlinesStore.togglePublished(ids), 'toggle publish'),
+        'toggle publish'
+      );
       break;
     case 'toggle_unread':
-      toggleHotkeyTargets((ids) => headlinesStore.toggleUnread(ids), 'toggle unread');
+      runDetached(
+        toggleHotkeyTargets((ids) => headlinesStore.toggleUnread(ids), 'toggle unread'),
+        'toggle unread'
+      );
       break;
     case 'edit_tags':
     case 'create_label':
@@ -2269,7 +2282,7 @@ const handleHotkey = (action: string): void => {
       labelsDialogOpen.value = true;
       break;
     case 'open_in_new_window':
-      if (cursor?.link) window.open(cursor.link, '_blank', 'noopener,noreferrer');
+      openExternalLink(cursor?.link);
       break;
     case 'catchup_below':
       if (cursor) runDetached(handleMarkRelative(cursor.id, false), 'catchup below');
@@ -2511,7 +2524,7 @@ onMounted(async () => {
       },
       openArticle: (id) => {
         const headline = headlinesStore.headlines.find((row) => row.id === Number(id));
-        if (headline) window.open(headline.link, '_blank', 'noopener,noreferrer');
+        if (headline) openExternalLink(headline.link);
       },
       collapseArticle: () => {
         headlinesStore.setCursor(null);

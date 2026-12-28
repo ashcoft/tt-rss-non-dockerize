@@ -41,6 +41,7 @@ const MAP = {
   p: 'prev_article_noscroll',
   '{3}(38)': 'prev_article_or_scroll',
   '{3}(40)': 'next_article_or_scroll',
+  k: 'prev_feed',
   '^(40)': 'next_article_noscroll',
   '* (40)': 'article_scroll_down',
   'f r': 'feed_refresh',
@@ -180,14 +181,14 @@ test('a plugin override beats the stock mode binding for the same key', () => {
 
 test('the map is read per key event, not when the composable is installed', () => {
   let table = {};
-  const down = keyEvent('ArrowDown');
-  const { actions } = press(() => table, {}, [down]);
+  const next = keyEvent('k');
+  const { actions } = press(() => table, {}, [next]);
 
-  // Before the backend answers, the legacy fallback opens the next article.
-  assert.deepEqual(actions, ['next_article']);
+  // Before the backend answers, the legacy fallback moves to the next feed.
+  assert.deepEqual(actions, ['next_feed']);
 
   table = MAP;
-  handler.current(keyEvent('ArrowDown'));
+  handler.current(keyEvent('k'));
 
-  assert.deepEqual(actions, ['next_article', 'next_article_or_scroll']);
+  assert.deepEqual(actions, ['next_feed', 'prev_feed']);
 });

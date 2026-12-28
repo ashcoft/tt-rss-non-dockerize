@@ -50,8 +50,10 @@ const DEFAULT_HOTKEYS: Record<string, string> = {
   P: 'article_page_up',
   ArrowUp: 'prev_article',
   ArrowDown: 'next_article',
-  '(38)': 'prev_article',
-  '(40)': 'next_article',
+  // The backend spells the arrows `(38)`/`(40)`; the `_or_scroll` actions scroll
+  // the inline list in combined mode and move the cursor everywhere else.
+  '(38)': 'prev_article_or_scroll',
+  '(40)': 'next_article_or_scroll',
   '(13)': 'open_article',
   Enter: 'open_article',
   '/': 'search_dialog',

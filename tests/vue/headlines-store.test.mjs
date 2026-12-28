@@ -65,18 +65,6 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
-test('the selection generation only moves when the reader changes it', () => {
-  const store = storeWith([10, 20]);
-  const start = store.selectionGeneration.value;
-
-  store.toggleHeadlineSelected(10, true);
-  const checked = store.selectionGeneration.value;
-  assert.ok(checked > start, 'checking a row is a reader change');
-
-  store.deselectHeadlineIds([10]);
-  assert.ok(store.selectionGeneration.value > checked, 'a batch cleanup is a change too');
-});
-
 test('deselecting a batch keeps the rows the reader selected meanwhile', () => {
   const store = storeWith([10, 20, 30]);
 
@@ -92,6 +80,32 @@ test('deselecting with an empty selection is a no-op', () => {
   store.deselectHeadlineIds([10]);
 
   assert.equal(store.selectedHeadlineIds.value.size, 0);
+});
+
+test('only a foreground load advances the load generation', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () =>
+      JSON.stringify({
+        headlines: {
+          content: [{ id: 99, title: 'Article 99', unread: false, marked: false, feed_id: 5 }],
+          first_id: 99,
+        },
+        'headlines-info': { count: 1 },
+      }),
+  });
+
+  const store = useHeadlinesStore();
+  const start = store.loadGeneration.value;
+
+  await store.loadHeadlines(5);
+  assert.equal(store.loadGeneration.value, start + 1, 'a foreground load is a new page');
+
+  await store.loadHeadlines(5, false, false, { background: true });
+  assert.equal(store.loadGeneration.value, start + 1, 'a background merge keeps the page');
 });
 
 test('reset() discards a response that arrives afterwards', async () => {

@@ -303,10 +303,9 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   const cursorId = ref<number | null>(null);
   /** Ids checked via the per-row selection checkbox. */
   const selectedHeadlineIds = ref<Set<number>>(new Set());
-  // Bumped whenever the reader changes the selection, so a caller can tell
-  // whether the selection it acted on is still the one on screen (background
-  // refreshes re-assign the set without the reader touching it).
-  const selectionGeneration = ref(0);
+  // Bumped by every foreground load. A caller that reloads and then restores
+  // the cursor can tell whether its own page is still the one on screen.
+  const loadGeneration = ref(0);
   /** Original content saved while af_readability full text is shown. */
   const fullTextOriginal = new Map<number, string>();
   /** Articles with a readability request in flight, to avoid double fetches. */
@@ -437,7 +436,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   // Actions
   function toggleHeadlineSelected(id: number, checked: boolean): void {
-    selectionGeneration.value += 1;
     const next = new Set(selectedHeadlineIds.value);
     if (checked) {
       next.add(id);
@@ -449,7 +447,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
 
   /** Apply the legacy Select menu's All/Unread/Invert/None modes. */
   function selectHeadlinesBy(mode: string): void {
-    selectionGeneration.value += 1;
 
     if (mode === 'all') {
       selectedHeadlineIds.value = new Set(headlines.value.map(h => h.id));
@@ -477,7 +474,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   }
 
   function clearHeadlineSelection(): void {
-    selectionGeneration.value += 1;
     selectedHeadlineIds.value = new Set();
   }
 
@@ -485,7 +481,6 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   function deselectHeadlineIds(ids: Iterable<number>): void {
     if (selectedHeadlineIds.value.size === 0) return;
 
-    selectionGeneration.value += 1;
     const next = new Set(selectedHeadlineIds.value);
     for (const id of ids) next.delete(id);
     selectedHeadlineIds.value = next;
@@ -624,6 +619,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   ) {
     const background = options.background === true;
     const sequence = background ? loadSequence : ++loadSequence;
+    if (!background) loadGeneration.value += 1;
     // Background loads do not take a foreground sequence number, so they need
     // their own ordering.
     const backgroundOrder = background ? ++backgroundSequence : 0;
@@ -1424,7 +1420,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     selectHeadlinesBy,
     clearHeadlineSelection,
     deselectHeadlineIds,
-    selectionGeneration,
+    loadGeneration,
     catchupAll,
     search,
     loadSearchOptions,
