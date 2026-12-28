@@ -284,7 +284,7 @@ class UrlHelper {
 	 * @param-out array<string, bool|int|string> $tokens
 	 */
 	private static function normalize_host(array &$tokens, ?string &$error): bool {
-		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($tokens['host']) == 'ASCII')
+		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($tokens['host']) === 'ASCII')
 			return true;
 
 		if (defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')) {
@@ -300,6 +300,22 @@ class UrlHelper {
 		}
 
 		return true;
+	}
+
+	/**
+	 * A redirect target has to pass the same checks as the requested URL.
+	 *
+	 * @param ?string $error set to why the URL was rejected
+	 */
+	private static function redirect_target_allowed(UriInterface $uri, bool $strict_private_ip, ?string &$error): bool {
+		if (self::validate($uri, true, $error) === false)
+			return false;
+
+		return $strict_private_ip === false || self::has_disallowed_ip((string) $uri, true, false) === false;
+	}
+
+	private static function validation_error_text(?string $error): string {
+		return $error === null || $error === '' ? 'the redirect target is not allowed' : $error;
 	}
 
 	/**
@@ -632,11 +648,10 @@ class UrlHelper {
 				'max' => 20,
 				'track_redirects' => true,
 				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip, &$validation_error) {
-					if (!self::validate($uri, true, $validation_error)
-							|| ($strict_private_ip === true && self::has_disallowed_ip((string) $uri, true, false) === true)) {
+					if (self::redirect_target_allowed($uri, $strict_private_ip, $validation_error) === false) {
 						self::$fetch_effective_url = (string) $uri;
 						throw new GuzzleHttp\Exception\ResponseException("URL received during redirection failed extended validation: " .
-							($validation_error ?: 'the redirect target is not allowed') . '.',
+								self::validation_error_text($validation_error) . '.',
 							$request, $response);
 					}
 				},
@@ -745,7 +760,7 @@ class UrlHelper {
 		self::$fetch_effective_url = $history_header ? end($history_header) : $url;
 
 		// This shouldn't be necessary given the checks that occur during potential redirects, but we'll do it anyway.
-		if (!self::validate(self::$fetch_effective_url, true, $validation_error)) {
+		if (self::validate(self::$fetch_effective_url, true, $validation_error) === false) {
 			self::$fetch_last_error = "URL received after redirection failed extended validation: $validation_error.";
 			return false;
 		}
