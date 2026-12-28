@@ -396,6 +396,26 @@ final class UrlHelperTest extends TestCase {
     // rewrite_relative (additional cases)
     // ------------------------------------------------------------------------
 
+    public function test_rewrite_relative_without_path(): void {
+        $base = 'https://example.com/blog/post.html?lang=en#top';
+
+        // the path of the base URL is kept (RFC 3986 section 5.2.2), its query only if there is no other one
+        $this->assertEquals('https://example.com/blog/post.html?lang=en#fn:1', UrlHelper::rewrite_relative($base, '#fn:1'));
+        $this->assertEquals('https://example.com/blog/post.html?page=2', UrlHelper::rewrite_relative($base, '?page=2'));
+        $this->assertEquals('https://example.com/blog/post.html?page=2#end', UrlHelper::rewrite_relative($base, '?page=2#end'));
+
+        $this->assertEquals('https://example.com:8080/blog/#fn:1', UrlHelper::rewrite_relative('https://example.com:8080/blog/', '#fn:1'));
+        $this->assertEquals('https://example.com#fn:1', UrlHelper::rewrite_relative('https://example.com', '#fn:1'));
+    }
+
+    public function test_rewrite_relative_zero_is_a_path(): void {
+        // "0" is a real relative URL and a real path, not an empty value
+        $this->assertEquals('https://example.com/blog/0?view=full',
+            UrlHelper::rewrite_relative('https://example.com/blog/post.html', '0?view=full'));
+        $this->assertEquals('https://example.com/blog/0',
+            UrlHelper::rewrite_relative('https://example.com/blog/post.html', '0'));
+    }
+
     public function test_rewrite_relative_data_image_for_img(): void {
         $this->assertEquals(
             'data:image/png;base64,iVBORw0KGgo',
@@ -538,6 +558,35 @@ final class UrlHelperTest extends TestCase {
         $mock->reset();
     }
 
+    public function test_fetch_reports_why_validation_failed(): void {
+        $this->assertFalse(UrlHelper::fetch(['url' => 'https://example.com:8080/feed']));
+        $this->assertEquals('Requested URL failed extended validation: port is not 80 or 443.', UrlHelper::$fetch_last_error);
+
+        $this->assertFalse(UrlHelper::fetch(['url' => 'ftp://example.com/feed']));
+        $this->assertEquals('Requested URL failed extended validation: scheme is not http or https.', UrlHelper::$fetch_last_error);
+    }
+
+    public function test_validate_sets_error(): void {
+        $cases = [
+            'http:///example.com' => 'malformed URL', // NOSONAR: the malformed URL is the case under test
+            'http://ex ample.com' => 'malformed URL',
+            'not a url' => 'no host name in URL',
+            'ftp://example.com/feed' => 'scheme is not http or https',
+            'https://example.com:8080/feed' => 'port is not 80 or 443',
+            'https://127.0.0.1/feed' => 'host could not be resolved or resolves to a disallowed IP address',
+            'https://does-not-resolve.invalid/feed' => 'host could not be resolved or resolves to a disallowed IP address',
+        ];
+        $error = null;
+
+        foreach ($cases as $url => $expected) {
+            $this->assertFalse(UrlHelper::validate($url, true, $error), $url);
+            $this->assertEquals($expected, $error, $url);
+        }
+
+        $this->assertEquals('https://example.com', UrlHelper::validate('https://example.com', true, $error));
+        $this->assertNull($error);
+    }
+
     public function test_fetch_redirect_to_loopback_rejected(): void {
         $mock = new MockHandler();
         UrlHelper::$client = new Client([
@@ -547,8 +596,8 @@ final class UrlHelperTest extends TestCase {
         $mock->append(new Response(301, ['Location' => 'http://127.0.0.1'])); // NOSONAR
         $result = UrlHelper::fetch(['url' => 'https://example.com', 'followlocation' => true]);
         $this->assertFalse($result);
-        $this->assertMatchesRegularExpression('%failed extended validation%', UrlHelper::$fetch_last_error);
-        $this->assertEquals('http://127.0.0.1', UrlHelper::$fetch_effective_url); // NOSONAR
+        $this->assertStringContainsString('failed extended validation: host could not be resolved or resolves to a disallowed IP address.', UrlHelper::$fetch_last_error);
+        $this->assertEquals('http://127.0.0.1', UrlHelper::$fetch_effective_url);
         $mock->reset();
     }
 

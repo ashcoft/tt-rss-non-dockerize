@@ -931,6 +931,7 @@ class RSSUtils {
 					$enclosures[] = $e;
 				}
 
+				$enclosures = self::dedupe_enclosures($enclosures);
 				if ($entry_link !== false && $entry_link !== ""
 						&& self::articleHasImage($enclosures, $entry_content) === false) {
 					$remoteImage = Article::fetchRemoteImage($entry_link, true);
@@ -940,10 +941,11 @@ class RSSUtils {
 						$enc = new FeedEnclosure();
 						$enc->link = $remoteImage;
 						$enc->type = $type !== "" ? $type : "image/generic";
-						$enc->length = "0";
-						$enc->height = "0";
-						$enc->width = "0";
 						$enclosures[] = $enc;
+
+						// The fallback can repeat a URL that came in with a generic
+						// type, so merge it with the enclosure it duplicates.
+						$enclosures = self::dedupe_enclosures($enclosures);
 					}
 				}
 
@@ -1339,18 +1341,27 @@ class RSSUtils {
 					Debug::log(print_r($enclosures, true), Debug::LOG_VERBOSE);
 				}
 
-				$esth = $pdo->prepare("SELECT id FROM ttrss_enclosures
-						WHERE content_url = ? AND content_type = ? AND post_id = ?");
+				// Types are stored in one case now, so a row imported before that has
+				// to be found by URL and updated instead of inserted again.
+				$esth = $pdo->prepare("SELECT content_type FROM ttrss_enclosures
+						WHERE content_url = ? AND post_id = ?");
 
 				$usth = $pdo->prepare("INSERT INTO ttrss_enclosures
 							(content_url, content_type, title, duration, post_id, width, height) VALUES
 							(?, ?, ?, ?, ?, ?, ?)");
 
-				foreach ($enclosures as $enc) {
-					$esth->execute([$enc->link, $enc->type, $entry_ref_id]);
+				$tsth = $pdo->prepare("UPDATE ttrss_enclosures SET content_type = ?
+						WHERE content_url = ? AND post_id = ?");
 
-					if (!$esth->fetch()) {
+				foreach ($enclosures as $enc) {
+					$esth->execute([$enc->link, $entry_ref_id]);
+
+					$row = $esth->fetch(PDO::FETCH_ASSOC);
+
+					if ($row === false) {
 						$usth->execute([$enc->link, $enc->type, (string)$enc->title, (int)$enc->length, $entry_ref_id, (int)$enc->width, (int)$enc->height]);
+					} elseif ((string)($row['content_type'] ?? '') !== $enc->type) {
+						$tsth->execute([$enc->type, $enc->link, $entry_ref_id]);
 					}
 				}
 
@@ -1464,6 +1475,85 @@ class RSSUtils {
 
 		Debug::log("update done.", Debug::LOG_VERBOSE);
 		return true;
+	}
+
+	/**
+	 * Remove duplicate enclosures by normalized URL.
+	 *
+	 * Feeds sometimes repeat the same media URL in different elements (e.g. RSS
+	 * <enclosure> and Media RSS <media:thumbnail>). When duplicates have different
+	 * MIME types, prefer a specific type over generic/unknown ones so that inline
+	 * images and audio players keep working, and preserve metadata missing from
+	 * the selected occurrence.
+	 *
+	 * @param array<int, FeedEnclosure> $enclosures
+	 * @return array<int, FeedEnclosure>
+	 */
+	public static function dedupe_enclosures(array $enclosures): array {
+		$rv = [];
+		$seen = [];
+
+		foreach ($enclosures as $enc) {
+			// Types are compared case-insensitively here and by the clients, so
+			// store them in one case.
+			$enc->type = strtolower(trim($enc->type));
+
+			$link = $enc->link;
+
+			if ($link === '') {
+				$rv[] = $enc;
+				continue;
+			}
+
+			if (!isset($seen[$link])) {
+				$seen[$link] = count($rv);
+				$rv[] = $enc;
+				continue;
+			}
+
+			$index = $seen[$link];
+
+			if (self::enclosure_type_priority($enc->type) > self::enclosure_type_priority($rv[$index]->type)) {
+				self::copy_missing_enclosure_fields($enc, $rv[$index]);
+				$rv[$index] = $enc;
+			} else {
+				self::copy_missing_enclosure_fields($rv[$index], $enc);
+			}
+		}
+
+		return $rv;
+	}
+
+	/**
+	 * Prioritize image/audio/video MIME types, preferring specific types over generic ones,
+	 * when deduplicating enclosures.
+	 */
+	private static function enclosure_type_priority(string $type): int {
+		$type = strtolower(trim(explode(';', $type, 2)[0]));
+
+		if ($type === '' || in_array($type, [
+			'application/octet-stream',
+			'application/x-octet-stream',
+			'binary/octet-stream',
+			'application/binary',
+			'application/unknown',
+			'unknown/unknown',
+		], true)) {
+			return 0;
+		}
+
+		if (preg_match('#^(image|audio|video)/#', $type)) {
+			return str_ends_with($type, '/generic') ? 2 : 3;
+		}
+
+		return 1;
+	}
+
+	private static function copy_missing_enclosure_fields(FeedEnclosure $to, FeedEnclosure $from): void {
+		if ($to->title === '') $to->title = $from->title;
+		if ($to->length === '') $to->length = $from->length;
+		if ($to->width === '') $to->width = $from->width;
+		if ($to->height === '') $to->height = $from->height;
 	}
 
 	/**
