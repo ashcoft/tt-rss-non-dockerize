@@ -133,6 +133,23 @@ const KEY_NAMES: Record<string, string> = {
 const NATIVE_ACTIVATION_KEYS = new Set(['Enter', ' ']);
 /** Controls that activate themselves with Enter/Space. */
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"]';
+
+/** True when the focused control owns the key: a text field, a select, or the
+ * control's own activation key. */
+function ignoredByTarget(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return false;
+
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return true;
+
+  // A select owns its arrow keys.
+  if (target.tagName === 'SELECT') return true;
+
+  // Only the keys a control activates are skipped: clicking a toolbar or
+  // headline button leaves focus on it, and the reading shortcuts must keep
+  // working.
+  return NATIVE_ACTIVATION_KEYS.has(event.key) && target.closest(ACTIVATABLE_SELECTOR) !== null;
+}
 /** Modifier prefix used by the legacy keydown notation. */
 function modifierPrefix(event: KeyboardEvent): string {
   let prefix = '';
@@ -234,55 +251,41 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     return undefined;
   };
 
+  /** Arm a prefix, for single printable keys with no modifiers. */
+  const startPrefix = (event: KeyboardEvent): boolean => {
+    if (prefix || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return false;
+    if (!prefixes().has(event.key)) return false;
+
+    prefix = event.key;
+    if (prefixTimer) clearTimeout(prefixTimer);
+    prefixTimer = setTimeout(clearPrefix, 3000);
+    event.preventDefault();
+    return true;
+  };
+
   const keyHandler = (event: KeyboardEvent): void => {
     if (shortcuts.enabled && !shortcuts.enabled()) return;
-
-    const target = event.target;
-    if (target instanceof HTMLElement) {
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return;
-      }
-
-      // A select owns its arrow keys.
-      if (target.tagName === 'SELECT') {
-        return;
-      }
-
-      // Only the keys a control activates are skipped: clicking a toolbar or
-      // headline button leaves focus on it, and the reading shortcuts must keep
-      // working.
-      if (NATIVE_ACTIVATION_KEYS.has(event.key) && target.closest(ACTIVATABLE_SELECTOR)) {
-        return;
-      }
-    }
+    if (ignoredByTarget(event)) return;
 
     if (event.key === 'Escape') {
       clearPrefix();
       return;
     }
 
-    // Prefixes are single printable characters with no modifiers.
-    if (!prefix && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
-      if (prefixes().has(event.key)) {
-        prefix = event.key;
-        if (prefixTimer) clearTimeout(prefixTimer);
-        prefixTimer = setTimeout(clearPrefix, 3000);
-        event.preventDefault();
-        return;
-      }
-    }
+    if (startPrefix(event)) return;
 
     const sequences = sequencesFor(event);
     const action = lookup(prefix ? sequences.map((sequence) => `${prefix} ${sequence}`) : sequences);
-    if (action) {
-      clearPrefix();
-      event.preventDefault();
-      shortcuts.onAction(action);
+
+    if (!action) {
+      // Any key after a prefix completes the attempt; never leave it dangling.
+      if (prefix) clearPrefix();
       return;
     }
 
-    // Any key after a prefix completes the attempt; never leave it dangling.
-    if (prefix) clearPrefix();
+    clearPrefix();
+    event.preventDefault();
+    shortcuts.onAction(action);
   };
 
   onMounted(() => {
