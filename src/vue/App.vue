@@ -1681,6 +1681,10 @@ const flushPendingAutoCatchup = async () => {
   await headlinesStore.markAsRead(ids);
 };
 
+/** Whether two selections hold the same article ids. */
+const sameSelection = (current: number[], acted: number[]): boolean =>
+  current.length === acted.length && current.every((id) => acted.includes(id));
+
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
   try {
@@ -1731,9 +1735,12 @@ const handleBulkAction = async (action: string, ids: number[]) => {
   } catch (err) {
     showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
   } finally {
-    // A retry must start from a fresh selection: the rows the failed batch
-    // already changed would otherwise be toggled back.
-    headlinesStore.clearHeadlineSelection();
+    // Close only the selection this action consumed, and even after a failure:
+    // a retry then starts fresh, while rows the reader selected elsewhere (or
+    // meanwhile) stay selected.
+    if (sameSelection(headlinesStore.selectedHeadlineIds, ids)) {
+      headlinesStore.clearHeadlineSelection();
+    }
   }
 };
 
@@ -1859,24 +1866,24 @@ const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
   // The rows a view has already loaded keep their unread flags, so the view the
-  // catch-up was for is reloaded below. Both are captured first: the reader may
-  // switch feeds or open another article while the request is in flight, and
-  // reloading then would reset the place they moved to.
+  // catch-up was for is reloaded below. It is captured first: the reader may
+  // switch feeds while the request is in flight, and reloading that view then
+  // would reset the place they moved to.
   const cursorId = headlinesStore.cursorId;
   const feedId = feedsStore.currentFeedId ?? FEED_ALL;
   const isCat = feedsStore.currentIsCat;
-  const articleId = headlinesStore.selectedArticle?.id ?? null;
 
   await headlinesStore.catchupAll();
 
-  const unmoved =
-    (feedsStore.currentFeedId ?? FEED_ALL) === feedId &&
-    feedsStore.currentIsCat === isCat &&
-    (headlinesStore.selectedArticle?.id ?? null) === articleId;
-  if (unmoved) {
+  const sameView =
+    (feedsStore.currentFeedId ?? FEED_ALL) === feedId && feedsStore.currentIsCat === isCat;
+  if (sameView) {
     await headlinesStore.loadHeadlines(feedId, isCat);
-    if (cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
-      headlinesStore.setCursor(cursorId);
+    // The reload drops the cursor; it follows the article on screen, or the row
+    // the reader was on when the catch-up started.
+    const restore = headlinesStore.selectedArticle?.id ?? cursorId;
+    if (restore !== null && headlinesStore.headlines.some(h => h.id === restore)) {
+      headlinesStore.setCursor(restore);
     }
   }
   showMessage('All headlines marked as read', 'success');
