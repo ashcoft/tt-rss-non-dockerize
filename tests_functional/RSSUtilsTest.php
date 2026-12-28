@@ -844,19 +844,17 @@ final class RSSUtilsTest extends TestCase {
     }
 
     public function test_dedupe_enclosures_keeps_feed_metadata_over_fallback_zeros(): void {
-        // The remote-image fallback only knows the URL and fills the rest with "0",
-        // so merging it with the feed's own entry must not throw the metadata away
-        $encs = RSSUtils::dedupe_enclosures([
-            $this->makeEnclosure("https://example.com/image.jpg", "application/octet-stream", "Cover", "1024", "640", "480"),
-            $this->makeEnclosure("https://example.com/image.jpg", "image/generic", "", "0", "0", "0"),
-        ]);
+        // the remote-image fallback only knows the URL and fills the rest with "0",
+        // so merging it must not throw the feed's metadata away
+        $feed = $this->makeEnclosure("https://example.com/image.jpg", "application/octet-stream", "Cover", "1024", "640", "480");
+        $fallback = $this->makeEnclosure("https://example.com/image.jpg", "image/generic", "", "0", "0", "0");
+
+        $encs = RSSUtils::dedupe_enclosures([$feed, $fallback]);
 
         $this->assertCount(1, $encs);
         $this->assertEquals("image/generic", $encs[0]->type);
-        $this->assertEquals("Cover", $encs[0]->title);
-        $this->assertEquals("1024", $encs[0]->length);
-        $this->assertEquals("640", $encs[0]->width);
-        $this->assertEquals("480", $encs[0]->height);
+        $this->assertEquals(["Cover", "1024", "640", "480"],
+            [$encs[0]->title, $encs[0]->length, $encs[0]->width, $encs[0]->height]);
     }
 
     public function test_dedupe_enclosures_prefers_later_specific_audio_type(): void {

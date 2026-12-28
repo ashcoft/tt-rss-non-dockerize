@@ -292,7 +292,7 @@ class UrlHelper {
 		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($host) === 'ASCII')
 			return $host;
 
-		$punycode = defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')
+		$punycode = defined('IDNA_NONTRANSITIONAL_TO_ASCII') === true && defined('INTL_IDNA_VARIANT_UTS46') === true
 			? idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46)
 			: idn_to_ascii($host);
 
