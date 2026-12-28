@@ -145,9 +145,10 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   let prefix: string | null = null;
   let prefixTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const map = (): Record<string, string> => {
+  /** The backend table, or null until the display preferences arrive. */
+  const backendMap = (): Record<string, string> | null => {
     const table = resolveDeferred(shortcuts.map);
-    return table && Object.keys(table).length > 0 ? { ...DEFAULT_HOTKEYS, ...table } : DEFAULT_HOTKEYS;
+    return table && Object.keys(table).length > 0 ? table : null;
   };
 
   const prefixes = (): Set<string> => {
@@ -191,22 +192,26 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   };
 
   const lookup = (sequence: string): string | undefined => {
-    const table = new Map(Object.entries(map()));
-    // Mode-specific entries win over the bare spelling. The backend ships the
-    // three-panel prefixes, so combined mode also tries `{3}`: their actions
-    // branch on the mode themselves (the arrow keys scroll the combined list
-    // instead of opening the next article).
+    // The backend ships the three-panel prefixes, so combined mode also tries
+    // `{3}`: those actions branch on the mode themselves (the arrow keys scroll
+    // the combined list instead of opening the next article).
     const modes = shortcuts.isCombined?.() ? ['{C}', '{3}'] : ['{3}'];
-    // The prefixed spelling is the one the backend uses for the same key, so it
-    // must win over the legacy fallback entry.
-    const candidates = [...modes.map((mode) => `${mode}${sequence}`), sequence];
+    const spellings = [sequence, ...modes.map((mode) => `${mode}${sequence}`)];
+    const backend = backendMap();
+    const find = (table: Record<string, string>): string | undefined => {
+      for (const spelling of spellings) {
+        const action = table[spelling];
+        if (action) return action;
+      }
 
-    for (const candidate of candidates) {
-      const action = table.get(candidate);
-      if (action) return action;
-    }
+      return undefined;
+    };
 
-    return undefined;
+    // A backend binding beats a fallback one in either spelling: plugins such as
+    // googlereaderkeys override a stock key by adding the bare `(40)` next to
+    // the stock `{3}(40)`. Only keys the backend leaves out entirely (Enter)
+    // fall through to the legacy table.
+    return (backend && find(backend)) ?? find(DEFAULT_HOTKEYS);
   };
 
   const keyHandler = (event: KeyboardEvent): void => {

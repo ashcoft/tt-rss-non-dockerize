@@ -1856,15 +1856,15 @@ const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: st
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
-  const feedId = feedsStore.currentFeedId ?? FEED_ALL;
-  const isCat = feedsStore.currentIsCat;
+  const cursorId = headlinesStore.cursorId;
 
   await headlinesStore.catchupAll();
-  // The active view keeps the rows it already loaded; reload it like the
-  // legacy catchupAll did so read articles leave an unread view. The reader may
-  // have opened another feed meanwhile, whose rows are not ours to replace.
-  if ((feedsStore.currentFeedId ?? FEED_ALL) === feedId && feedsStore.currentIsCat === isCat) {
-    await headlinesStore.loadHeadlines(feedId, isCat);
+  // The view keeps the rows it already loaded; reload it like the legacy
+  // catchupAll did so read articles leave an unread view, then put the cursor
+  // back where the reader left it.
+  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
+  if (cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
+    headlinesStore.setCursor(cursorId);
   }
   showMessage('All headlines marked as read', 'success');
 };

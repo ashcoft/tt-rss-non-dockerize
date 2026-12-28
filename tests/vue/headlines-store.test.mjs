@@ -192,6 +192,35 @@ test('a rejected star request leaves the rows as they were', async () => {
   assert.equal(store.headlines.value[0].is_marked, false);
 });
 
+test('a batch that succeeded still shows when the other one fails', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async (_url, options = {}) => {
+    const body = options.body ?? '';
+    const rejected = /cmode=0/.test(body);
+    return {
+      ok: true,
+      status: 200,
+      text: async () => (rejected ? JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }) : ''),
+    };
+  };
+
+  const store = storeWith([10, 20]);
+  store.headlines.value[0].is_marked = false; // 10 has to be starred
+  store.headlines.value[1].is_marked = true; // 20 has to be unstarred
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(() => store.toggleStarred([10, 20]), /E_MARK_SELECTED_FAILED/);
+  } finally {
+    console.error = consoleError;
+  }
+
+  assert.equal(store.headlines.value[0].is_marked, true, 'the accepted star must show');
+  assert.equal(store.headlines.value[1].is_marked, true, 'the rejected unstar must be left alone');
+});
+
 test('a second star press while the first write is in flight keeps the requested value', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   globalThis.document = { createElement: () => ({ sandbox: true }) };

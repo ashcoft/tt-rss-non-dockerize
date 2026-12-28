@@ -169,6 +169,15 @@ test('nothing is dispatched while the login form is on screen', () => {
   assert.equal(down.prevented, false);
 });
 
+test('a plugin override beats the stock mode binding for the same key', () => {
+  // googlereaderkeys adds the bare `(40)` and keeps the stock `{3}(40)`.
+  const withPlugin = { ...MAP, '(40)': 'article_scroll_down' };
+  const down = keyEvent('ArrowDown');
+  const { actions } = press(withPlugin, {}, [down]);
+
+  assert.deepEqual(actions, ['article_scroll_down']);
+});
+
 test('the map is read per key event, not when the composable is installed', () => {
   let table = {};
   const down = keyEvent('ArrowDown');

@@ -150,6 +150,7 @@ function assertOk(response: { status: number; error?: string }, action: string):
   if (response.status !== 0) throw new Error(response.error ?? `Failed to ${action}`);
 }
 
+
 /** Ask the server for the new read state, reporting a failure as a message. */
 async function requestReadState(articleIds: number[], read: boolean): Promise<string | null> {
   const action = read ? 'mark_read' : 'mark_unread';
@@ -1072,30 +1073,52 @@ export const useHeadlinesStore = defineStore('headlines', () => {
    * `RPC/markSelected` applies one mode to the whole id list, so a mixed
    * selection is split into the ids to star and the ids to unstar.
    */
+  /** Write the flags a bulk toggle managed to send to the rows that are visible. */
+  function applyFlags(
+    applied: Map<number, boolean>,
+    write: (headline: Headline, value: boolean) => void
+  ): void {
+    if (applied.size === 0) return;
+
+    for (const headline of headlines.value) {
+      const value = applied.get(headline.id);
+      if (value !== undefined) write(headline, value);
+    }
+
+    const selected = selectedArticle.value;
+    if (selected) {
+      const value = applied.get(selected.id);
+      if (value !== undefined) write(selected, value);
+    }
+
+    void useFeedsStore().refreshCounters();
+  }
+
   async function toggleStarred(articleIds: number[]): Promise<void> {
     const ids = new Set(articleIds);
     const toStar = headlines.value.filter(h => ids.has(h.id) && !h.is_marked).map(h => h.id);
     const toUnstar = headlines.value.filter(h => ids.has(h.id) && h.is_marked).map(h => h.id);
-    const starred = new Set(toStar);
+    // Assign the value the request asked for instead of flipping: a second press
+    // can read the row before this write lands.
+    const applied = new Map<number, boolean>();
+
     try {
       if (toStar.length > 0) {
         assertOk(await runMutation('toggle_star', toStar, () => api.markArticles(toStar, 2)), 'star');
+        for (const id of toStar) applied.set(id, true);
       }
       if (toUnstar.length > 0) {
         assertOk(await runMutation('toggle_star', toUnstar, () => api.markArticles(toUnstar, 0)), 'unstar');
+        for (const id of toUnstar) applied.set(id, false);
       }
-      // Assign the value the request asked for instead of flipping: a second
-      // press can read the row before this write lands.
-      for (const headline of headlines.value) {
-        if (ids.has(headline.id)) headline.is_marked = starred.has(headline.id);
-      }
-      if (selectedArticle.value && ids.has(selectedArticle.value.id)) {
-        selectedArticle.value.is_marked = starred.has(selectedArticle.value.id);
-      }
-      void useFeedsStore().refreshCounters();
     } catch (err) {
       console.error('Failed to toggle starred:', err);
       throw err;
+    } finally {
+      // The batch that succeeded must show even when the other one failed.
+      applyFlags(applied, (headline, value) => {
+        headline.is_marked = value;
+      });
     }
   }
 
@@ -1104,25 +1127,24 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     const ids = new Set(articleIds);
     const toPublish = headlines.value.filter(h => ids.has(h.id) && !h.is_published).map(h => h.id);
     const toUnpublish = headlines.value.filter(h => ids.has(h.id) && h.is_published).map(h => h.id);
-    const published = new Set(toPublish);
+    const applied = new Map<number, boolean>();
+
     try {
       if (toPublish.length > 0) {
         assertOk(await runMutation('toggle_publish', toPublish, () => api.publishArticles(toPublish, 2)), 'publish');
+        for (const id of toPublish) applied.set(id, true);
       }
       if (toUnpublish.length > 0) {
         assertOk(await runMutation('toggle_publish', toUnpublish, () => api.publishArticles(toUnpublish, 0)), 'unpublish');
+        for (const id of toUnpublish) applied.set(id, false);
       }
-      // See toggleStarred: assign the requested value, do not flip.
-      for (const headline of headlines.value) {
-        if (ids.has(headline.id)) headline.is_published = published.has(headline.id);
-      }
-      if (selectedArticle.value && ids.has(selectedArticle.value.id)) {
-        selectedArticle.value.is_published = published.has(selectedArticle.value.id);
-      }
-      void useFeedsStore().refreshCounters();
     } catch (err) {
       console.error('Failed to toggle published:', err);
       throw err;
+    } finally {
+      applyFlags(applied, (headline, value) => {
+        headline.is_published = value;
+      });
     }
   }
 
