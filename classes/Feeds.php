@@ -1392,6 +1392,10 @@ class Feeds extends Handler_Protected {
 
 		$child_cats = self::_get_child_cats($cat, $owner_uid);
 
+		// A cycle puts the category into its own descendants, and the caller counts
+		// its own feeds separately, so they must not be added twice.
+		$child_cats = array_values(array_diff($child_cats, [$cat]));
+
 		if (count($child_cats) == 0)
 			return 0;
 

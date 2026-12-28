@@ -460,6 +460,45 @@ test('getHeadlines maps legacy rows and derives read state from `unread`', async
   assert.deepEqual(headline.enclosures, []);
 });
 
+test('getHeadlines lower-cases enclosure types', async () => {
+  installGlobals();
+  const payload = {
+    headlines: {
+      first_id: 43,
+      content: [
+        {
+          id: 43,
+          title: 'Uppercase MIME',
+          unread: false,
+          enclosures: {
+            formatted: '',
+            entries: [
+              {
+                content_url: 'https://example.com/ep.mp3',
+                content_type: 'AUDIO/MPEG',
+                title: 'Episode 2',
+                duration: '',
+                width: 0,
+                height: 0,
+              },
+            ],
+            preview_entries: [],
+          },
+        },
+      ],
+    },
+    'headlines-info': { count: 1 },
+  };
+  stubFetch([{ text: JSON.stringify(payload) }]);
+  const backend = new LegacyBackend();
+  backend.setCsrfToken('t');
+
+  const page = await endpoints.getHeadlines(backend, 7);
+
+  // The views pick the player with a case-sensitive prefix check.
+  assert.equal(page.headlines[0].enclosures[0].content_type, 'audio/mpeg');
+});
+
 test('getHeadlines maps enclosure entries', async () => {
   installGlobals();
   const payload = {

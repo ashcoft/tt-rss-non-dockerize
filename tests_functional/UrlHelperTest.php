@@ -408,6 +408,14 @@ final class UrlHelperTest extends TestCase {
         $this->assertEquals('https://example.com#fn:1', UrlHelper::rewrite_relative('https://example.com', '#fn:1'));
     }
 
+    public function test_rewrite_relative_zero_is_a_path(): void {
+        // "0" is a real relative URL and a real path, not an empty value
+        $this->assertEquals('https://example.com/blog/0?view=full',
+            UrlHelper::rewrite_relative('https://example.com/blog/post.html', '0?view=full'));
+        $this->assertEquals('https://example.com/blog/0',
+            UrlHelper::rewrite_relative('https://example.com/blog/post.html', '0'));
+    }
+
     public function test_rewrite_relative_data_image_for_img(): void {
         $this->assertEquals(
             'data:image/png;base64,iVBORw0KGgo',
@@ -560,7 +568,7 @@ final class UrlHelperTest extends TestCase {
 
     public function test_validate_sets_error(): void {
         $cases = [
-            'http:///example.com' => 'malformed URL',
+            'http:///example.com' => 'malformed URL', // NOSONAR: the malformed URL is the case under test
             'http://ex ample.com' => 'malformed URL',
             'not a url' => 'no host name in URL',
             'ftp://example.com/feed' => 'scheme is not http or https',
@@ -568,6 +576,8 @@ final class UrlHelperTest extends TestCase {
             'https://127.0.0.1/feed' => 'host could not be resolved or resolves to a disallowed IP address',
             'https://does-not-resolve.invalid/feed' => 'host could not be resolved or resolves to a disallowed IP address',
         ];
+        $error = null;
+
         foreach ($cases as $url => $expected) {
             $this->assertFalse(UrlHelper::validate($url, true, $error), $url);
             $this->assertEquals($expected, $error, $url);

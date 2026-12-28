@@ -39,7 +39,7 @@ class Counters {
 	 * @return array{int, int, int}
 	 */
 	private static function sum_cat_tree(int $cat_id, array $children, array $own, array &$totals, array &$visiting): array {
-		if (isset($totals[$cat_id]))
+		if (isset($totals[$cat_id]) === true)
 			return $totals[$cat_id];
 
 		[$unread, $marked, $published] = $own[$cat_id] ?? [0, 0, 0];
@@ -47,7 +47,7 @@ class Counters {
 		$visiting[$cat_id] = true;
 
 		foreach ($children[$cat_id] ?? [] as $child_id) {
-			if (isset($visiting[$child_id]))
+			if (isset($visiting[$child_id]) === true)
 				continue;
 
 			[$child_unread, $child_marked, $child_published] = self::sum_cat_tree($child_id, $children, $own, $totals, $visiting);
@@ -70,7 +70,7 @@ class Counters {
 	 * @return array<int, array{id: int, kind: 'cat', counter: int, markedcounter?: int, publishedcounter?: int}>
 	 */
 	private static function get_cats(?array $cat_ids = null): array {
-		if (is_array($cat_ids) && count($cat_ids) == 0)
+		if (is_array($cat_ids) === true && count($cat_ids) === 0)
 			return [];
 
 		$pdo = Db::pdo();
@@ -97,11 +97,11 @@ class Counters {
 		foreach ($cats as $cat) {
 			$all_cat_ids[] = (int) $cat['id'];
 
-			if ($cat['parent_cat'])
+			if ((int) $cat['parent_cat'] !== 0)
 				$children[(int) $cat['parent_cat']][] = (int) $cat['id'];
 		}
 
-		$wanted_cat_ids = is_array($cat_ids) ?
+		$wanted_cat_ids = $cat_ids !== null ?
 			array_values(array_intersect($all_cat_ids, array_map(intval(...), $cat_ids))) : $all_cat_ids;
 
 		/* conditional counters: only count feeds in the requested categories and their descendants */
@@ -113,7 +113,7 @@ class Counters {
 			$pending = $wanted_cat_ids;
 
 			while (($id = array_pop($pending)) !== null) {
-				if (isset($counted_cat_ids[$id]))
+				if (isset($counted_cat_ids[$id]) === true)
 					continue;
 
 				$counted_cat_ids[$id] = true;
@@ -148,7 +148,7 @@ class Counters {
 		$visiting = [];
 
 		foreach ([0, ...$wanted_cat_ids] as $id) {
-			[$unread, $marked, $published] = $id == 0 ?
+			[$unread, $marked, $published] = $id === 0 ?
 				($own[0] ?? [0, 0, 0]) : self::sum_cat_tree($id, $children, $own, $totals, $visiting);
 
 			$ret[] = [

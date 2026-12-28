@@ -831,6 +831,18 @@ final class RSSUtilsTest extends TestCase {
         $this->assertEquals("image/png", $encs[0]->type);
     }
 
+    public function test_dedupe_enclosures_compares_types_case_insensitively(): void {
+        // "AUDIO/MPEG" and "audio/mpeg" are the same type; the clients check the
+        // prefix in lower case, so an upper-case type must not win by arriving first
+        $encs = RSSUtils::dedupe_enclosures([
+            $this->makeEnclosure("https://example.com/audio.mp3", "AUDIO/MPEG"),
+            $this->makeEnclosure("https://example.com/audio.mp3", "audio/mpeg"),
+        ]);
+
+        $this->assertCount(1, $encs);
+        $this->assertEquals("audio/mpeg", $encs[0]->type);
+    }
+
     public function test_dedupe_enclosures_prefers_later_specific_audio_type(): void {
         $encs = RSSUtils::dedupe_enclosures([
             $this->makeEnclosure("https://example.com/audio.mp3", "application/octet-stream"),

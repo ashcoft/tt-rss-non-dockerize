@@ -44,7 +44,7 @@ final class PrefFeedsIntegrationTest extends DbTestCase {
     }
 
     private function removeDir(string $dir): void {
-        if (!is_dir($dir)) {
+        if (is_dir($dir) === false) {
             return;
         }
 
@@ -53,7 +53,7 @@ final class PrefFeedsIntegrationTest extends DbTestCase {
         foreach ($files as $file) {
             $path = $dir . '/' . $file;
 
-            if (is_dir($path)) {
+            if (is_dir($path) === true) {
                 $this->removeDir($path);
             } else {
                 unlink($path);

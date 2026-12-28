@@ -945,6 +945,10 @@ class RSSUtils {
 						$enc->height = "0";
 						$enc->width = "0";
 						$enclosures[] = $enc;
+
+						// The fallback can repeat a URL that came in with a generic
+						// type, so merge it with the enclosure it duplicates.
+						$enclosures = self::dedupe_enclosures($enclosures);
 					}
 				}
 
@@ -1479,11 +1483,15 @@ class RSSUtils {
 	 * @param array<int, FeedEnclosure> $enclosures
 	 * @return array<int, FeedEnclosure>
 	 */
-	static function dedupe_enclosures(array $enclosures): array {
+	public static function dedupe_enclosures(array $enclosures): array {
 		$rv = [];
 		$seen = [];
 
 		foreach ($enclosures as $enc) {
+			// Types are compared case-insensitively here and by the clients, so
+			// store them in one case.
+			$enc->type = strtolower(trim($enc->type));
+
 			$link = $enc->link;
 
 			if ($link === '') {

@@ -37,7 +37,9 @@ final class SanitizerIframeWhitelistTest extends TestCase {
 	}
 
 	public function test_iframe_whitelisted_accepts_http_and_https(): void {
-		foreach (['https://www.youtube.com/embed/x', 'http://www.youtube.com/embed/x', '//www.youtube.com/embed/x'] as $src)
+		// The plain-HTTP frame is the case under test: it must be dropped.
+		// NOSONAR next line: the literal has to stay http.
+		foreach (['https://www.youtube.com/embed/x', 'http://www.youtube.com/embed/x', '//www.youtube.com/embed/x'] as $src) // NOSONAR
 			$this->assertTrue(Sanitizer::iframe_whitelisted($this->iframe($src)), $src);
 
 		$this->assertFalse(Sanitizer::iframe_whitelisted($this->iframe('https://example.com/embed/x')));

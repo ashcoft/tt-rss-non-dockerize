@@ -134,7 +134,7 @@ class UrlHelper {
 
 		$rel_parts = parse_url($rel_url);
 
-		if (!$rel_url) return $base_url;
+		if ((string) $rel_url === '') return $base_url;
 
 		/**
 		 * If parse_url failed to parse $rel_url return false to match the current "invalid thing" behavior
@@ -176,7 +176,7 @@ class UrlHelper {
 			$rel_parts['host'] = $base_parts['host'] ?? '';
 			$rel_parts['port'] = $base_parts['port'] ?? '';
 
-			if ($rel_parts['path'] ?? "") {
+			if (($rel_parts['path'] ?? "") !== "") {
 
 				// we append dirname() of base path to relative URL path as per RFC 3986 section 5.2.2
 				// if base path ends with / use it directly
@@ -199,7 +199,7 @@ class UrlHelper {
 				// no path of its own ("#footnote" or "?page=2"), so it refers to the base document as per RFC 3986 section 5.2.2
 				$rel_parts['path'] = $base_parts['path'] ?? '';
 
-				if (!isset($rel_parts['query']) && isset($base_parts['query']))
+				if (!isset($rel_parts['query']) && isset($base_parts['query']) === true)
 					$rel_parts['query'] = $base_parts['query'];
 			}
 
@@ -211,7 +211,7 @@ class UrlHelper {
 	 * @param ?string $error set to why the URL was rejected
 	 * @return false|string false if something went wrong, otherwise the URL string
 	 */
-	static function validate(string $url, bool $extended_filtering = false, ?string &$error = null): false|string {
+	public static function validate(string $url, bool $extended_filtering = false, ?string &$error = null): false|string {
 		$error = null;
 
 		$url = clean($url);
@@ -224,7 +224,7 @@ class UrlHelper {
 
 		// this isn't really necessary because filter_var(... FILTER_VALIDATE_URL) requires host and scheme
 		// as per https://php.watch/versions/7.3/filter-var-flag-deprecation but it might save time
-		if (empty($tokens['host'])) {
+		if (empty($tokens['host']) === true) {
 			$error = $tokens === false ? 'malformed URL' : 'no host name in URL';
 			return false;
 		}
@@ -562,6 +562,7 @@ class UrlHelper {
 
 		Debug::log("[UrlHelper] handling URL: $url", Debug::LOG_EXTENDED);
 
+		$validation_error = null;
 		$url = self::validate($url, true, $validation_error);
 
 		if (!$url) {

@@ -40,7 +40,7 @@ class Sanitizer {
 							|| str_starts_with($attr_lower, 'data-')
 							// dojo.parser creates widgets from these, and functions from their other attributes
 							|| str_contains($attr_lower, 'dojo') || in_array($attr_lower, ['jsid', 'widgetid'])
-							|| ($attr_lower == 'href' && str_starts_with(strtolower(preg_replace('/^\s+/u', '', $attr->value)), 'javascript:'))
+							|| ($attr_lower === 'href' && str_starts_with(strtolower(preg_replace('/^\s+/u', '', $attr->value)), 'javascript:'))
 							|| in_array($attr_lower, $disallowed_attributes)) {
 						$attrs_to_remove[] = $attr;
 						continue;
@@ -69,12 +69,12 @@ class Sanitizer {
 		$parts = parse_url($entry->getAttribute("src"));
 
 		// only http(s) frames can be whitelisted: javascript://www.youtube.com/... has a whitelisted host too
-		if (!is_array($parts) || (isset($parts["scheme"]) && !in_array(strtolower($parts["scheme"]), ["http", "https"], true)))
+		if (!is_array($parts) || (isset($parts["scheme"]) === true && !in_array(strtolower($parts["scheme"]), ["http", "https"], true)))
 			return false;
 
 		// no userinfo: parse_url() keeps a '\' in it while browsers end the host there,
 		// so 'https://evil.example\@www.youtube.com/' is youtube here and evil.example in the frame
-		if (isset($parts["user"]) || isset($parts["pass"]))
+		if (isset($parts["user"]) === true || isset($parts["pass"]) === true)
 			return false;
 
 		$src = $parts["host"] ?? "";
@@ -191,6 +191,12 @@ class Sanitizer {
 		// $rewrite_base_url = $site_url ? $site_url : Config::get_self_url();
 		$rewrite_base_url = $site_url ?: "http://domain.invalid/";
 
+		// A fragment ("#notes") or a query ("?page=2") belongs to the article
+		// document rather than the site, but only when the article URL can serve as
+		// a base; a non-HTTP one (a mailto:, say) has no host to resolve against.
+		$article_base_url = ($article_url ?? '') !== '' && (string) parse_url($article_url, PHP_URL_HOST) !== ''
+			? $article_url : '';
+
 		// Strip all comment nodes
 		foreach ($xpath->query('//comment()') as $entry)
 			$entry->parentNode->removeChild($entry);
@@ -204,7 +210,8 @@ class Sanitizer {
 				$href = $entry->getAttribute('href');
 
 				// links to a part of the article (e.g. footnotes) should open the article instead of the site
-				$href_base_url = $article_url && str_starts_with($href, '#') ? $article_url : $rewrite_base_url;
+				$document_relative = str_starts_with($href, '#') || str_starts_with($href, '?');
+				$href_base_url = $document_relative && $article_base_url !== '' ? $article_base_url : $rewrite_base_url;
 
 				$entry->setAttribute('href',
 					UrlHelper::rewrite_relative($href_base_url, $href, $entry->tagName, "href"));

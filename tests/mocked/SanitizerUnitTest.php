@@ -34,6 +34,31 @@ final class SanitizerUnitTest extends TestCase {
 		$this->assertStringContainsString('Safe content', $result);
 	}
 
+	public function test_sanitize_resolves_section_links_against_the_article(): void {
+		$input = '<p><a href="#notes">notes</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/blog/post.html', null, null, 'https://example.com/blog/post.html');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html#notes"', $result);
+	}
+
+	public function test_sanitize_keeps_the_article_path_for_query_links(): void {
+		$input = '<p><a href="?page=2">next</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/', null, null, 'https://example.com/blog/post.html');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html?page=2"', $result);
+	}
+
+	public function test_sanitize_ignores_an_article_url_without_host(): void {
+		// A mailto: article URL cannot serve as a base, so the site URL is used
+		$input = '<p><a href="#notes">notes</a></p>';
+		$result = Sanitizer::sanitize($input, null, null, 'https://example.com/blog/post.html', null, null, 'mailto:editor@example.com');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('href="https://example.com/blog/post.html#notes"', $result);
+	}
+
 	public function test_sanitize_removes_onclick_attributes(): void {
 		$input = '<a href="#" onclick="alert(\'xss\')">Click me</a>';
 		$result = Sanitizer::sanitize($input);
