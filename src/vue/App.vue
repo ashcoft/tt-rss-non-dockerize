@@ -1728,10 +1728,12 @@ const handleBulkAction = async (action: string, ids: number[]) => {
       default:
         showMessage(`Unknown bulk action: ${action}`, 'warning');
     }
-
-    headlinesStore.clearHeadlineSelection();
   } catch (err) {
     showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+  } finally {
+    // A retry must start from a fresh selection: the rows the failed batch
+    // already changed would otherwise be toggled back.
+    headlinesStore.clearHeadlineSelection();
   }
 };
 
@@ -1856,15 +1858,26 @@ const toggleHotkeyTargets = (toggle: (ids: number[]) => Promise<void>, label: st
 const catchupAllFeeds = async () => {
   if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
 
+  // The rows a view has already loaded keep their unread flags, so the view the
+  // catch-up was for is reloaded below. Both are captured first: the reader may
+  // switch feeds or open another article while the request is in flight, and
+  // reloading then would reset the place they moved to.
   const cursorId = headlinesStore.cursorId;
+  const feedId = feedsStore.currentFeedId ?? FEED_ALL;
+  const isCat = feedsStore.currentIsCat;
+  const articleId = headlinesStore.selectedArticle?.id ?? null;
 
   await headlinesStore.catchupAll();
-  // The view keeps the rows it already loaded; reload it like the legacy
-  // catchupAll did so read articles leave an unread view, then put the cursor
-  // back where the reader left it.
-  await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
-  if (cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
-    headlinesStore.setCursor(cursorId);
+
+  const unmoved =
+    (feedsStore.currentFeedId ?? FEED_ALL) === feedId &&
+    feedsStore.currentIsCat === isCat &&
+    (headlinesStore.selectedArticle?.id ?? null) === articleId;
+  if (unmoved) {
+    await headlinesStore.loadHeadlines(feedId, isCat);
+    if (cursorId !== null && headlinesStore.headlines.some(h => h.id === cursorId)) {
+      headlinesStore.setCursor(cursorId);
+    }
   }
   showMessage('All headlines marked as read', 'success');
 };

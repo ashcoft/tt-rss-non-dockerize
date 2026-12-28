@@ -199,8 +199,9 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     const spellings = [sequence, ...modes.map((mode) => `${mode}${sequence}`)];
     const backend = backendMap();
     const find = (table: Record<string, string>): string | undefined => {
+      const entries = new Map(Object.entries(table));
       for (const spelling of spellings) {
-        const action = table[spelling];
+        const action = entries.get(spelling);
         if (action) return action;
       }
 
