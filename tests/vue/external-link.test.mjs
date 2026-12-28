@@ -51,17 +51,29 @@ test('script and data URLs are not opened', () => {
   assert.deepEqual(win.opened, []);
 });
 
+test('external handler schemes a feed could smuggle in do not open', () => {
+  const win = fakeWindow();
+
+  openExternalLink('ms-msdt:/id PCWDiagnostic', win);
+  openExternalLink('search-ms:query=evil', win);
+  openExternalLink('zoommtg://zoom.us/join?confno=1', win);
+
+  assert.deepEqual(win.opened, []);
+});
+
 test('the other schemes feeds use still open', () => {
   const win = fakeWindow();
 
   openExternalLink('mailto:someone@example.com', win);
   openExternalLink('tel:+15551234', win);
   openExternalLink('magnet:?xt=urn:btih:abc', win);
+  openExternalLink('ftp://ftp.example.com/pub/file.txt', win);
 
   assert.deepEqual(win.opened.map(([url]) => url), [
     'mailto:someone@example.com',
     'tel:+15551234',
     'magnet:?xt=urn:btih:abc',
+    'ftp://ftp.example.com/pub/file.txt',
   ]);
 });
 

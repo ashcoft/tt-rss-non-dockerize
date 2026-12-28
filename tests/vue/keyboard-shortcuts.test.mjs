@@ -153,6 +153,22 @@ test('an arrow key inside the reading pane still steps through articles', () => 
   assert.deepEqual(actions, ['next_article_or_scroll']);
 });
 
+test('Escape inside a dialog ends the shortcut in progress', () => {
+  // The dialog keeps the Escape, but the reader must not still hold `g` and
+  // complete `g f` when the reader comes back.
+  const inDialog = new FakeElement({
+    closest: (selector) => (selector.includes('.v-dialog') ? {} : null),
+  });
+  const { actions } = press(MAP, {}, [
+    keyEvent('f'),
+    keyEvent('Escape', { target: inDialog }),
+    keyEvent('r'),
+  ]);
+
+  // `r` on its own, not the `f r` refresh the leftover prefix would complete.
+  assert.deepEqual(actions, ['select_article_cursor']);
+});
+
 test('a focused dialog keeps the reader shortcuts away', () => {
   // The reader stays mounted behind a dialog, and opening an article would
   // mark a row read that nobody looked at.

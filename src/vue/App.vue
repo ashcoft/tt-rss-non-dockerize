@@ -1867,7 +1867,9 @@ const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, lab
     // The rows the server accepted already carry the new value: keeping them
     // selected would let a retry toggle them back. The rejected rows stay, so
     // the retry can reach them.
-    if (err instanceof PartialBatchError) headlinesStore.deselectHeadlineIds(err.applied);
+    if (err instanceof PartialBatchError && currentView() === view) {
+      headlinesStore.deselectHeadlineIds(err.applied);
+    }
     showMessage(err instanceof Error ? err.message : `${label} failed`, 'error');
     return;
   }
@@ -1890,6 +1892,7 @@ const catchupAllFeeds = async () => {
   // The reload below is only for the view the catch-up was started in, and the
   // reader may switch views while the request is in flight.
   const view = currentView();
+  const search = headlinesStore.searchQuery;
   const feedId = feedsStore.currentFeedId;
   // A view that hides read rows drops them, and Fresh/Recently Read are built
   // from the read flag whatever the view mode is.
@@ -1904,7 +1907,7 @@ const catchupAllFeeds = async () => {
   // Every other view keeps its articles and only flips their read flags, and
   // reloading it would cost the loaded pages, the cursor and any inline media
   // for no visible gain.
-  if (!needsReload || currentView() !== view) return;
+  if (!needsReload || currentView() !== view || headlinesStore.searchQuery !== search) return;
 
   // The reload resets the cursor to the first row, so the row the reader was on
   // is captured first. The article is read afterwards: they may have closed or
@@ -1916,7 +1919,8 @@ const catchupAllFeeds = async () => {
 
   // A failed reload keeps the old rows and cursor, and a view switch or a newer
   // load meanwhile wins over any of it: that cursor is not ours to move.
-  if (!applied || currentView() !== view || headlinesStore.loadGeneration !== generation + 1) return;
+  if (!applied || currentView() !== view || headlinesStore.searchQuery !== search) return;
+  if (headlinesStore.loadGeneration !== generation + 1) return;
 
   // Combined mode expands rows without opening them, so `n`/`p` leave the pane
   // on an older article and the cursor row is the reader's place. In three-panel

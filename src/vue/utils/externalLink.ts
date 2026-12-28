@@ -1,9 +1,10 @@
 /**
- * Schemes that run code in the new tab, which `noopener` does not stop. Every
- * other scheme opens: feeds legitimately carry `mailto:`, `tel:`, `magnet:` and
- * `ftp:` links, and the backend's own `UrlHelper` keeps them.
+ * Schemes a feed link may open. Everything else is dropped: besides the
+ * schemes that run code in the new tab (`javascript:`, `data:`), a blocklist
+ * would let a feed hand the browser an external-handler URL such as
+ * `ms-msdt:` or `search-ms:`, and `noopener` does not stop that either.
  */
-const CODE_SCHEMES = new Set(['javascript:', 'data:', 'vbscript:']);
+const OPENABLE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:', 'magnet:', 'ftp:']);
 
 /**
  * Open a link that came from feed content in a new tab.
@@ -21,7 +22,7 @@ export function openExternalLink(link: string | null | undefined, opener = windo
     return;
   }
 
-  if (CODE_SCHEMES.has(url.protocol)) return;
+  if (!OPENABLE_SCHEMES.has(url.protocol)) return;
 
   opener.open(url.toString(), '_blank', 'noopener,noreferrer');
 }

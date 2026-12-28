@@ -271,7 +271,13 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
 
   const keyHandler = (event: KeyboardEvent): void => {
     if (shortcuts.enabled && !shortcuts.enabled()) return;
-    if (ignoredByTarget(event)) return;
+
+    if (ignoredByTarget(event)) {
+      // Escape belongs to whatever took the focus, but it still ends a shortcut
+      // in progress: the next key starts fresh instead of completing `g f`.
+      if (event.key === 'Escape') clearPrefix();
+      return;
+    }
 
     if (event.key === 'Escape') {
       clearPrefix();
