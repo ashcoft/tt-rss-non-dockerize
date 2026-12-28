@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { viewKey, cursorRestoreCandidates, shouldAnnounceArticle } = loadTsModule(
+const { viewKey, shouldAnnounceArticle } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/readerPlace.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -30,13 +30,6 @@ test('a view key treats an unset feed as All Articles', () => {
 test('a view key keeps legacy string feed ids apart from numbers', () => {
   assert.equal(viewKey('label-3', false, ALL), viewKey('label-3', false, ALL));
   assert.notEqual(viewKey('label-3', false, ALL), viewKey(3, false, ALL));
-});
-
-test('the cursor row is restored first in either mode', () => {
-  assert.deepEqual(cursorRestoreCandidates({ cursorId: 2, articleId: 1 }), [2, 1]);
-  assert.deepEqual(cursorRestoreCandidates({ cursorId: 2, articleId: null }), [2]);
-  assert.deepEqual(cursorRestoreCandidates({ cursorId: null, articleId: 1 }), [1]);
-  assert.deepEqual(cursorRestoreCandidates({ cursorId: null, articleId: null }), []);
 });
 
 test('only the article still on screen is announced', () => {

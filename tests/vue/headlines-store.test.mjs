@@ -65,6 +65,18 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
+test('the selection generation only moves when the reader changes it', () => {
+  const store = storeWith([10, 20]);
+  const start = store.selectionGeneration.value;
+
+  store.toggleHeadlineSelected(10, true);
+  const checked = store.selectionGeneration.value;
+  assert.ok(checked > start, 'checking a row is a reader change');
+
+  store.deselectHeadlineIds([10]);
+  assert.ok(store.selectionGeneration.value > checked, 'a batch cleanup is a change too');
+});
+
 test('deselecting a batch keeps the rows the reader selected meanwhile', () => {
   const store = storeWith([10, 20, 30]);
 

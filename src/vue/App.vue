@@ -422,7 +422,7 @@ import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginH
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
-import { cursorRestoreCandidates, shouldAnnounceArticle, viewKey } from './utils/readerPlace';
+import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
@@ -1684,9 +1684,9 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
-  // The store replaces the set on every change, so identity tells whether the
-  // selection this action consumed is still the one on screen.
-  const selection = headlinesStore.selectedHeadlineIds;
+  // Only a change the reader made may cancel the cleanup below: a background
+  // refresh re-assigns the selection set without them touching it.
+  const selectionGeneration = headlinesStore.selectionGeneration;
 
   try {
     if (ids.length === 0) return;
@@ -1739,7 +1739,7 @@ const handleBulkAction = async (action: string, ids: number[]) => {
     // The acted rows leave the selection, even after a failure, so a retry
     // cannot toggle back what the first attempt already changed. A selection
     // the reader changed (or a view switch, which drops it) is left alone.
-    if (headlinesStore.selectedHeadlineIds === selection) headlinesStore.deselectHeadlineIds(ids);
+    if (headlinesStore.selectionGeneration === selectionGeneration) headlinesStore.deselectHeadlineIds(ids);
   }
 };
 
@@ -1872,22 +1872,17 @@ const catchupAllFeeds = async () => {
   // catch-up was for is reloaded below. It is captured first: the reader may
   // switch feeds while the request is in flight, and reloading that view then
   // would reset the place they moved to.
-  const cursorId = headlinesStore.cursorId;
   const view = currentView();
 
   await headlinesStore.catchupAll();
 
+  // A background load folds the fresh page into the rendered rows: read rows
+  // leave an unread view, while the cursor and the selection stay where the
+  // reader left them.
   if (currentView() === view) {
-    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat);
-    // The reload drops the cursor, so put it back on the row the reader was on
-    // (combined mode expands rows without opening them, so the cursor is the
-    // reader's position, not the article in the pane).
-    const restore = cursorRestoreCandidates({
-      cursorId,
-      articleId: headlinesStore.selectedArticle?.id ?? null,
-    }).find((id) => headlinesStore.headlines.some((h) => h.id === id));
-
-    if (currentView() === view && restore !== undefined) headlinesStore.setCursor(restore);
+    await headlinesStore.loadHeadlines(feedsStore.currentFeedId ?? FEED_ALL, feedsStore.currentIsCat, false, {
+      background: true,
+    });
   }
   showMessage('All headlines marked as read', 'success');
 };
