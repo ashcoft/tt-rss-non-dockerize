@@ -1816,9 +1816,9 @@ const moveCursor = (delta: number) =>
       cursorId: headlinesStore.cursorId,
       moveCursor: (step) => headlinesStore.moveCursor(step),
       openCursor: () => {
-        runDetached(openCursorHeadline(), 'cursor article', () =>
-          showMessage('Could not open the article', 'error')
-        );
+        runDetached(openCursorHeadline(), 'cursor article', () => {
+          showMessage('Could not open the article', 'error');
+        });
       },
       combined: feedsStore.combinedMode,
     },
