@@ -168,6 +168,60 @@ test('toggleStarred splits a mixed selection into star and unstar calls', async 
   assert.equal(store.headlines.value[2].is_marked, false);
 });
 
+test('a rejected star request leaves the rows as they were', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    // A backend rejection arrives as an `error` object, not a transport error.
+    text: async () => JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }),
+  });
+
+  const store = storeWith([10]);
+  store.headlines.value[0].is_marked = false;
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(() => store.toggleStarred([10]), /E_MARK_SELECTED_FAILED/);
+  } finally {
+    console.error = consoleError;
+  }
+
+  assert.equal(store.headlines.value[0].is_marked, false);
+});
+
+test('a second star press while the first write is in flight keeps the requested value', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+
+  const releases = [];
+  globalThis.fetch = () => {
+    const ok = { ok: true, status: 200, text: async () => '' };
+    // Hold only the two mutations; the counter refresh resolves immediately.
+    if (releases.length < 2) return new Promise((resolve) => releases.push(() => resolve(ok)));
+    return Promise.resolve(ok);
+  };
+
+  const store = storeWith([10]);
+  store.headlines.value[0].is_marked = false;
+  const first = store.toggleStarred([10]);
+  const second = store.toggleStarred([10]);
+
+  // Wait until both write requests are in flight before answering them.
+  for (let i = 0; i < 100 && releases.length < 2; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert.equal(releases.length, 2, 'both presses should have sent a write');
+
+  for (const release of releases) release();
+  await Promise.all([first, second]);
+
+  // Both presses asked to star, so the row must not flip twice back to unstarred.
+  assert.equal(store.headlines.value[0].is_marked, true);
+});
+
 test('unreadRelativeTo returns only the unread ids on the requested side', () => {
   const store = storeWith([10, 20, 30, 40]);
   // Mark 10 and 30 as read.

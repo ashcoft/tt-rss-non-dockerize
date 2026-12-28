@@ -1680,52 +1680,56 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
-  if (ids.length === 0) return;
-  switch (action) {
-    case 'mark_read':
-      await headlinesStore.markAsRead(ids);
-      showMessage(`${ids.length} article(s) marked as read`, 'success');
-      break;
-    case 'toggle_unread':
-      await headlinesStore.toggleUnread(ids);
-      showMessage(`${ids.length} article(s) toggled unread`, 'success');
-      break;
-    case 'toggle_starred':
-      await headlinesStore.toggleStarred(ids);
-      showMessage(`${ids.length} article(s) toggled starred`, 'success');
-      break;
-    case 'toggle_published':
-      await headlinesStore.togglePublished(ids);
-      showMessage(`${ids.length} article(s) toggled published`, 'success');
-      break;
-    case 'open_original':
-      // Open each selected article's link in a new tab (the legacy behaviour).
-      for (const id of ids) {
-        const headline = headlinesStore.headlines.find(h => h.id === id);
-        if (headline?.link) window.open(headline.link, '_blank', 'noopener,noreferrer');
-      }
-      break;
-    case 'set_score': {
-      const input = window.prompt('New score for the selected articles:', '0');
-      if (input === null) break;
-      const score = Number.parseInt(input, 10);
-      if (Number.isNaN(score)) {
-        showMessage('Score must be a number', 'warning');
+  try {
+    if (ids.length === 0) return;
+    switch (action) {
+      case 'mark_read':
+        await headlinesStore.markAsRead(ids);
+        showMessage(`${ids.length} article(s) marked as read`, 'success');
+        break;
+      case 'toggle_unread':
+        await headlinesStore.toggleUnread(ids);
+        showMessage(`${ids.length} article(s) toggled unread`, 'success');
+        break;
+      case 'toggle_starred':
+        await headlinesStore.toggleStarred(ids);
+        showMessage(`${ids.length} article(s) toggled starred`, 'success');
+        break;
+      case 'toggle_published':
+        await headlinesStore.togglePublished(ids);
+        showMessage(`${ids.length} article(s) toggled published`, 'success');
+        break;
+      case 'open_original':
+        // Open each selected article's link in a new tab (the legacy behaviour).
+        for (const id of ids) {
+          const headline = headlinesStore.headlines.find(h => h.id === id);
+          if (headline?.link) window.open(headline.link, '_blank', 'noopener,noreferrer');
+        }
+        break;
+      case 'set_score': {
+        const input = window.prompt('New score for the selected articles:', '0');
+        if (input === null) break;
+        const score = Number.parseInt(input, 10);
+        if (Number.isNaN(score)) {
+          showMessage('Score must be a number', 'warning');
+          break;
+        }
+        await headlinesStore.setScoreFor(ids, score);
+        showMessage(`Score set on ${ids.length} article(s)`, 'success');
         break;
       }
-      await headlinesStore.setScoreFor(ids, score);
-      showMessage(`Score set on ${ids.length} article(s)`, 'success');
-      break;
+      case 'delete':
+        await headlinesStore.deleteArticles(ids);
+        showMessage(`${ids.length} article(s) deleted`, 'success');
+        break;
+      default:
+        showMessage(`Unknown bulk action: ${action}`, 'warning');
     }
-    case 'delete':
-      await headlinesStore.deleteArticles(ids);
-      showMessage(`${ids.length} article(s) deleted`, 'success');
-      break;
-    default:
-      showMessage(`Unknown bulk action: ${action}`, 'warning');
-  }
 
-  headlinesStore.clearHeadlineSelection();
+    headlinesStore.clearHeadlineSelection();
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+  }
 };
 
 const handleLoadMore = async () => {
