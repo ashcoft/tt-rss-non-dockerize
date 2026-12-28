@@ -1795,7 +1795,9 @@ const moveCursor = (delta: number) =>
   moveCursorAndOpen(
     {
       moveCursor: (step) => headlinesStore.moveCursor(step),
-      openCursor: () => runDetached(openCursorHeadline(), 'cursor article'),
+      openCursor: () => {
+        runDetached(openCursorHeadline(), 'cursor article');
+      },
       combined: feedsStore.combinedMode,
     },
     delta

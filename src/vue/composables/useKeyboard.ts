@@ -174,14 +174,20 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   };
 
   const lookup = (sequence: string): string | undefined => {
-    const table = map();
-    const mode = shortcuts.isCombined?.() ? '{C}' : '{3}';
+    const table = new Map(Object.entries(map()));
+    // Mode-specific entries win over the bare spelling. The backend ships the
+    // three-panel prefixes, so combined mode also tries `{3}`: their actions
+    // branch on the mode themselves (the arrow keys scroll the combined list
+    // instead of opening the next article).
+    const modes = shortcuts.isCombined?.() ? ['{C}', '{3}'] : ['{3}'];
+    const candidates = [sequence, ...modes.map((mode) => `${mode}${sequence}`)];
 
-    // Mode-specific entries win. The backend ships the three-panel spellings,
-    // so combined mode reuses them when no plugin provides a `{C}` one: their
-    // actions branch on the mode themselves (e.g. the arrow keys scroll the
-    // combined list instead of opening the next article).
-    return table[sequence] ?? table[`${mode}${sequence}`] ?? table[`{3}${sequence}`];
+    for (const candidate of candidates) {
+      const action = table.get(candidate);
+      if (action) return action;
+    }
+
+    return undefined;
   };
 
   const keyHandler = (event: KeyboardEvent): void => {
