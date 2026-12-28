@@ -843,11 +843,11 @@ final class RSSUtilsTest extends TestCase {
         $this->assertEquals("audio/mpeg", $encs[0]->type);
     }
 
-    public function test_dedupe_enclosures_keeps_feed_metadata_over_fallback_zeros(): void {
-        // the remote-image fallback only knows the URL and fills the rest with "0",
-        // so merging it must not throw the feed's metadata away
+    public function test_dedupe_enclosures_keeps_feed_metadata_over_fallback(): void {
+        // the remote-image fallback only knows the URL, so merging it must not throw
+        // the feed's metadata away
         $feed = $this->makeEnclosure("https://example.com/image.jpg", "application/octet-stream", "Cover", "1024", "640", "480");
-        $fallback = $this->makeEnclosure("https://example.com/image.jpg", "image/generic", "", "0", "0", "0");
+        $fallback = $this->makeEnclosure("https://example.com/image.jpg", "image/generic");
 
         $encs = RSSUtils::dedupe_enclosures([$feed, $fallback]);
 

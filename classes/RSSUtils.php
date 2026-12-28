@@ -941,9 +941,6 @@ class RSSUtils {
 						$enc = new FeedEnclosure();
 						$enc->link = $remoteImage;
 						$enc->type = $type !== "" ? $type : "image/generic";
-						$enc->length = "0";
-						$enc->height = "0";
-						$enc->width = "0";
 						$enclosures[] = $enc;
 
 						// The fallback can repeat a URL that came in with a generic
@@ -1344,18 +1341,27 @@ class RSSUtils {
 					Debug::log(print_r($enclosures, true), Debug::LOG_VERBOSE);
 				}
 
-				$esth = $pdo->prepare("SELECT id FROM ttrss_enclosures
-						WHERE content_url = ? AND content_type = ? AND post_id = ?");
+				// Types are stored in one case now, so a row imported before that has
+				// to be found by URL and updated instead of inserted again.
+				$esth = $pdo->prepare("SELECT content_type FROM ttrss_enclosures
+						WHERE content_url = ? AND post_id = ?");
 
 				$usth = $pdo->prepare("INSERT INTO ttrss_enclosures
 							(content_url, content_type, title, duration, post_id, width, height) VALUES
 							(?, ?, ?, ?, ?, ?, ?)");
 
-				foreach ($enclosures as $enc) {
-					$esth->execute([$enc->link, $enc->type, $entry_ref_id]);
+				$tsth = $pdo->prepare("UPDATE ttrss_enclosures SET content_type = ?
+						WHERE content_url = ? AND post_id = ?");
 
-					if (!$esth->fetch()) {
+				foreach ($enclosures as $enc) {
+					$esth->execute([$enc->link, $entry_ref_id]);
+
+					$row = $esth->fetch(PDO::FETCH_ASSOC);
+
+					if ($row === false) {
 						$usth->execute([$enc->link, $enc->type, (string)$enc->title, (int)$enc->length, $entry_ref_id, (int)$enc->width, (int)$enc->height]);
+					} elseif ((string)($row['content_type'] ?? '') !== $enc->type) {
+						$tsth->execute([$enc->type, $enc->link, $entry_ref_id]);
 					}
 				}
 
@@ -1545,17 +1551,9 @@ class RSSUtils {
 
 	private static function copy_missing_enclosure_fields(FeedEnclosure $to, FeedEnclosure $from): void {
 		if ($to->title === '') $to->title = $from->title;
-		if (self::is_missing_enclosure_value($to->length)) $to->length = $from->length;
-		if (self::is_missing_enclosure_value($to->width)) $to->width = $from->width;
-		if (self::is_missing_enclosure_value($to->height)) $to->height = $from->height;
-	}
-
-	/**
-	 * The remote-image fallback fills the dimensions it does not know with "0", so a
-	 * merged enclosure has to treat those placeholders as missing.
-	 */
-	private static function is_missing_enclosure_value(string $value): bool {
-		return $value === '' || $value === '0';
+		if ($to->length === '') $to->length = $from->length;
+		if ($to->width === '') $to->width = $from->width;
+		if ($to->height === '') $to->height = $from->height;
 	}
 
 	/**

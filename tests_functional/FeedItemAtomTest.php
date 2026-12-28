@@ -606,6 +606,16 @@ final class FeedItemAtomTest extends TestCase {
         $this->assertEquals(strtotime("2024-01-15T10:30:00+00:00"), $item->get_date());
     }
 
+    public function test_get_date_keeps_parenthesized_zone_offset(): void {
+        // a zone in parentheses is the only offset such a date carries
+        $parser = new FeedParser(str_replace('UT (Universal Time)', '(EST)', self::ATOM1_ITEM_UT_COMMENT));
+        $this->assertTrue($parser->init());
+        $items = $parser->get_items();
+        /** @var \FeedItem_Atom $item */
+        $item = $items[0];
+        $this->assertEquals(strtotime("2024-01-15T15:30:00+00:00"), $item->get_date());
+    }
+
     public function test_get_date_prefers_updated_over_published(): void {
         $parser = new FeedParser(self::ATOM1_ITEM_BOTH_UPDATED_AND_PUBLISHED);
         $this->assertTrue($parser->init());
