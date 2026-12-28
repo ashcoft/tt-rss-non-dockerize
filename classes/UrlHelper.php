@@ -249,8 +249,12 @@ class UrlHelper {
 			return false;
 		}
 
-		if (self::normalize_host($tokens, $error) === false)
+		$host = self::normalize_host($tokens['host'], $error);
+
+		if ($host === null)
 			return false;
+
+		$tokens['host'] = $host;
 
 		// separate set of tokens with urlencoded 'path' because filter_var() rightfully fails on non-latin characters
 		// (used for validation only, we actually request the original URL, in case of urlencode breaking it)
@@ -280,26 +284,25 @@ class UrlHelper {
 	/**
 	 * Convert an IDNA hostname to punycode if possible.
 	 *
-	 * @param array<string, bool|int|string> $tokens
-	 * @param-out array<string, bool|int|string> $tokens
+	 * @param string $host hostname to convert
+	 * @param ?string $error set to why the host was rejected
+	 * @return ?string the host to use, or null when it cannot be converted
 	 */
-	private static function normalize_host(array &$tokens, ?string &$error): bool {
-		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($tokens['host']) === 'ASCII')
-			return true;
+	private static function normalize_host(string $host, ?string &$error): ?string {
+		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($host) === 'ASCII')
+			return $host;
 
-		if (defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')) {
-			$tokens['host'] = idn_to_ascii($tokens['host'], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
-		} else {
-			$tokens['host'] = idn_to_ascii($tokens['host']);
-		}
+		$punycode = defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')
+			? idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46)
+			: idn_to_ascii($host);
 
 		// if `idn_to_ascii` failed
-		if ($tokens['host'] === false) {
+		if ($punycode === false) {
 			$error = 'invalid internationalized host name';
-			return false;
+			return null;
 		}
 
-		return true;
+		return $punycode;
 	}
 
 	/**

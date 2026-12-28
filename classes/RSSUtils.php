@@ -1545,9 +1545,17 @@ class RSSUtils {
 
 	private static function copy_missing_enclosure_fields(FeedEnclosure $to, FeedEnclosure $from): void {
 		if ($to->title === '') $to->title = $from->title;
-		if ($to->length === '') $to->length = $from->length;
-		if ($to->width === '') $to->width = $from->width;
-		if ($to->height === '') $to->height = $from->height;
+		if (self::is_missing_enclosure_value($to->length)) $to->length = $from->length;
+		if (self::is_missing_enclosure_value($to->width)) $to->width = $from->width;
+		if (self::is_missing_enclosure_value($to->height)) $to->height = $from->height;
+	}
+
+	/**
+	 * The remote-image fallback fills the dimensions it does not know with "0", so a
+	 * merged enclosure has to treat those placeholders as missing.
+	 */
+	private static function is_missing_enclosure_value(string $value): bool {
+		return $value === '' || $value === '0';
 	}
 
 	/**
