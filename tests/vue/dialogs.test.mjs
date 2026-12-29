@@ -50,6 +50,9 @@ const LOCAL_SOURCES = {
   '../utils/rowScroll': '../../src/vue/utils/rowScroll.ts',
 };
 
+/** The `force` argument of every release check the panels made. */
+const updateCheckCalls = [];
+
 /** The plugin surface only renders plugin markup; a placeholder is enough here. */
 const pluginSurfaceStub = {
   default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }),
@@ -96,16 +99,25 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
         default: {
           getPluginPrefsSection: async () => ({ status: 1, content: '' }),
           invokePluginHandler: async () => ({ status: 1, content: '' }),
-          checkForUpdates: async () => ({
-            status: 1,
-            content: {
-              current_version: '',
-              latest_release: null,
-              changeset: null,
-              plugins: [],
-              checked_at: 0,
-            },
+          getCoreUpdateStatus: async () => ({
+            status: 0,
+            content: { state: 'idle', message: '', tag: '', progress: 0, backup: false },
           }),
+          clearCoreUpdateStatus: async () => ({ status: 0 }),
+          updateCore: async () => ({ status: 1, content: null }),
+          checkForUpdates: async (force) => {
+            updateCheckCalls.push(force);
+            return {
+              status: 1,
+              content: {
+                current_version: '',
+                latest_release: null,
+                changeset: null,
+                plugins: [],
+                checked_at: 0,
+              },
+            };
+          },
           updateLocalPlugins: async () => ({ status: 1, content: [] }),
         },
       };
@@ -651,4 +663,60 @@ test('an expanded combined row exposes a close control', async () => {
   }
 });
 
+/** Text of a rendered tree, so a test can assert what the panel shows. */
+function textOf(node) {
+  if (typeof node === 'string') return node;
+  if (typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(' ');
+  if (node && typeof node === 'object') {
+    if ('text' in node) return String(node.text);
+    return textOf(node.children);
+  }
+  return '';
+}
 
+const SEEDED_RELEASE = {
+  current_version: 'v1.26.1',
+  latest_release: {
+    tag_name: 'v1.26.2',
+    html_url: 'https://example.test/v1.26.2',
+    body: 'notes',
+    published_at: '',
+  },
+  changeset: { id: 'v1.26.2', compare_url: 'https://example.test/compare' },
+  plugins: [],
+  checked_at: 1700000000,
+};
+
+test('a seeded Updates panel paints the known release and only refreshes the cache', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  // The panel labels the running version from the shell it rendered in.
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  try {
+    const firstPaint = textOf(mounted.root.children);
+    assert.match(firstPaint, /v1\.26\.2/);
+    assert.doesNotMatch(firstPaint, /Checking for updates/);
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [false]);
+    assert.match(firstPaint, /Update now/);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+test('an unseeded Updates panel still asks for a fresh release list', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  const mounted = mount(Component);
+  try {
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [true]);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
