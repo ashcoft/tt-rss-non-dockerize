@@ -232,7 +232,12 @@ import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
 import { describeVersion } from '../../utils/updateVersion';
 
-const info = ref<UpdateInfo | null>(null);
+const props = defineProps<{
+  /** Release answer the shell already holds; a seeded panel opens on it. */
+  initialInfo?: UpdateInfo | null;
+}>();
+
+const info = ref<UpdateInfo | null>(props.initialInfo ?? null);
 const checking = ref(false);
 const updatingPlugins = ref(false);
 const checked = ref(false);
@@ -595,9 +600,11 @@ const reloadPage = () => {
 };
 
 onMounted(async () => {
-  // Opening the panel is an explicit admin action: fetch a fresh release list
-  // instead of showing the background check's cached answer.
-  await check(true);
+  // A seeded panel already shows the release the toolbar announced, so it
+  // refreshes from the cached answer without a spinner and only an unseeded
+  // open asks the backend for a fresh list.
+  const seeded = Boolean(props.initialInfo);
+  await check(!seeded, seeded);
   await pollUpdate();
 });
 
