@@ -1126,10 +1126,11 @@ const applyUpdateInfo = (info: UpdateInfo) => {
 };
 
 const loadUpdates = async (notify = false, force = false) => {
-  // A panel answer that lands while this request is in flight is the newer one.
+  // A forced check is the freshest data there is; a quiet one gives way to a
+  // panel answer that landed while it was in flight.
   const sequence = updateInfoSequence;
   const response = await api.checkForUpdates(force);
-  if (response.status === 0 && sequence === updateInfoSequence) {
+  if (response.status === 0 && (force || sequence === updateInfoSequence)) {
     const info = response.content;
     applyUpdateInfo(info);
 
