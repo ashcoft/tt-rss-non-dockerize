@@ -138,6 +138,19 @@ export function usePullAndSwipe(
     if (nextUnreadArmed) nextUnreadView = options.nextUnreadViewKey?.();
   };
 
+  /**
+   * The end of the list cannot scroll any further, so an armed upward swipe has
+   * no feedback of its own until it commits. Report how far past the threshold
+   * it is so the end affordance can follow the finger.
+   */
+  const trackNextUnreadPull = (axisName: string, deltaY: number) => {
+    if (axisName === 'h') return;
+    nextUnreadPull.value =
+      nextUnreadArmed && deltaY < 0
+        ? Math.min(1, -deltaY / NEXT_UNREAD_THRESHOLD)
+        : 0;
+  };
+
   const onTouchMove = (event: TouchEvent) => {
     if (!isNarrow() || event.touches.length !== 1) return;
     const element = container.value;
@@ -157,15 +170,7 @@ export function usePullAndSwipe(
       }
     }
 
-    // The end of the list cannot scroll any further, so an armed upward swipe
-    // has no feedback of its own until it commits. Track how far it is past
-    // the threshold so the affordance can follow the finger.
-    if (axis !== 'h') {
-      nextUnreadPull.value =
-        nextUnreadArmed && deltaY < 0
-          ? Math.min(1, -deltaY / NEXT_UNREAD_THRESHOLD)
-          : 0;
-    }
+    trackNextUnreadPull(axis, deltaY);
 
     if (!row || axis === 'v') return;
     dx = deltaX;

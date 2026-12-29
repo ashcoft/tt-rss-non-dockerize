@@ -2744,8 +2744,14 @@ const sanitizePreview = (headline: Headline): string => {
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
+  /* The end affordance is the target of an upward swipe and the end of the list
+     cannot scroll, so it follows the finger to show that lifting it opens the
+     next feed instead of scrolling further. */
+  transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
+    scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
   transition: background-color var(--ttrss-motion-fast, 120ms) ease,
-    border-color var(--ttrss-motion-fast, 120ms) ease;
+    border-color var(--ttrss-motion-fast, 120ms) ease,
+    transform var(--ttrss-motion-fast, 120ms) ease;
 }
 
 /* The empty state centres a plain action link; keep the pill there too. */
@@ -2984,15 +2990,6 @@ const sanitizePreview = (headline: Headline): string => {
   .headlines-end-arrow {
     animation: none;
   }
-}
-
-/* The end affordance is the target of an upward swipe. It follows the finger
-   once the gesture is armed, so the reader can see that lifting it will open
-   the next feed instead of scrolling further. */
-.headlines-end-next-unread {
-  transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
-    scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
-  transition: transform 120ms ease, opacity 120ms ease;
 }
 
 @media (prefers-reduced-motion: no-preference) {
