@@ -43,9 +43,15 @@ defineProps<{
 <style scoped>
 .article-attachments {
   width: 100%;
-  max-width: 52rem;
+  max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: 0 clamp(14px, 3vw, 24px);
+  padding: 0 var(--article-inset, clamp(12px, 3vw, 22px));
+}
+
+/* Feed enclosures are often bare URLs without spaces; let them wrap inside the
+   reading column instead of running off the pane. */
+.attachment a {
+  overflow-wrap: anywhere;
 }
 
 .article-attachments h3 {

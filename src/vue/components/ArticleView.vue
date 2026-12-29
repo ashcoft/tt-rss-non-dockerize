@@ -515,11 +515,30 @@ const sanitizedContent = computed(() =>
 
       <!-- Score, note and tags, compacted to the legacy post footer. -->
       <div class="article-tools">
-        <div class="score-row">
-          <span class="score-label">Score: {{ article.score ?? 0 }}</span>
-          <v-btn size="x-small" variant="text" @click="bumpScore(-100)">-100</v-btn>
-          <v-btn size="x-small" variant="text" @click="bumpScore(0)">0</v-btn>
-          <v-btn size="x-small" variant="text" @click="bumpScore(100)">+100</v-btn>
+        <div class="article-toolrow">
+          <div class="score-row">
+            <span class="score-label">Score: {{ article.score ?? 0 }}</span>
+            <v-btn size="x-small" variant="text" @click="bumpScore(-100)">-100</v-btn>
+            <v-btn size="x-small" variant="text" @click="bumpScore(0)">0</v-btn>
+            <v-btn size="x-small" variant="text" @click="bumpScore(100)">+100</v-btn>
+          </div>
+          <div class="article-tags-row">
+            <v-icon size="16">mdi-tag-outline</v-icon>
+            <v-combobox
+              v-model="tagDraft"
+              :items="tagSuggestions"
+              chips
+              multiple
+              closable-chips
+              density="compact"
+              variant="plain"
+              hide-details
+              placeholder="Tags"
+              class="article-tags-input"
+              @update:model-value="saveTags"
+              @update:search="onTagSearch"
+            />
+          </div>
         </div>
         <div class="note-row">
           <v-textarea
@@ -541,28 +560,13 @@ const sanitizedContent = computed(() =>
             Save note
           </v-btn>
         </div>
-        <div class="article-tags-row">
-          <v-icon size="16">mdi-tag-outline</v-icon>
-          <v-combobox
-            v-model="tagDraft"
-            :items="tagSuggestions"
-            chips
-            multiple
-            closable-chips
-            density="compact"
-            variant="plain"
-            hide-details
-            class="article-tags-input"
-            @update:model-value="saveTags"
-            @update:search="onTagSearch"
-          />
-        </div>
       </div>
 
       <!-- Article metadata footer -->
-      <footer class="article-footer row">
-        <a :href="article.link" target="_blank" rel="noopener noreferrer">
-          View Original
+      <footer class="article-footer">
+        <a class="original-link" :href="article.link" target="_blank" rel="noopener noreferrer">
+          <v-icon size="16">mdi-open-in-new</v-icon>
+          <span>View original</span>
         </a>
         <div class="relative-actions">
           <v-btn size="x-small" variant="text" @click="emit('mark-relative', article.id, true)">
@@ -706,7 +710,10 @@ const sanitizedContent = computed(() =>
   margin-top: 0 !important;
 }
 
+/* The theme's `.row` spreads the row out; the feed and the date belong on the
+   reading column's left edge. */
 #content-wrap#content-wrap .article-view .article-header .article-meta {
+  justify-content: flex-start;
   margin-top: var(--ttrss-space-1, 4px) !important;
 }
 
@@ -852,71 +859,197 @@ const sanitizedContent = computed(() =>
   border: 0;
 }
 
-.article-tools {
+/* The theme pads the post blocks itself and paints them with its own palette,
+   so header, text, tools and footer each landed on a different inset and the
+   tool strips lost their contrast. A single inset, shared by all four, puts the
+   pane back on one column; the colours come from the app tokens so both
+   palettes stay readable. */
+#content-wrap#content-wrap .article-view {
+  --article-inset: clamp(12px, 3vw, 22px);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-content {
+  padding: 0;
+}
+
+#content-wrap#content-wrap .article-view :is(.article-header, .article-body, .article-tools, .article-footer) {
+  padding-inline: var(--article-inset);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* The theme's `.post .content` padding still wins over the plain class, so the
+   body has to be qualified the same way as the strips below it. */
+#content-wrap#content-wrap .article-view .article-body {
+  margin-inline: auto;
+  padding: var(--ttrss-space-4, 16px) var(--article-inset) var(--ttrss-space-6, 32px);
+}
+
+/* The header spans the pane so its backdrop covers the scroll area, but its
+   contents stay on the reading column, matching the text below it. */
+#content-wrap#content-wrap .article-view .article-header {
+  padding-block: 10px 8px;
+  padding-inline: calc(max(0px, (100% - var(--ttrss-measure, 46rem)) / 2) + var(--article-inset));
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.1);
+  background-color: rgb(var(--v-theme-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-header-inner {
+  max-width: none;
+}
+
+#content-wrap#content-wrap .article-view .article-header :is(.title, .title a) {
+  color: rgb(var(--v-theme-on-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-header .title {
+  font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+  font-weight: 650;
+  line-height: var(--ttrss-leading-tight, 1.3);
+}
+
+#content-wrap#content-wrap .article-view .article-meta {
+  color: rgba(var(--v-theme-on-background), 0.72);
+}
+
+/* The strips sit on the reading column and share one rule above them. */
+#content-wrap#content-wrap .article-view :is(.article-tools, .article-footer) {
   width: 100%;
   max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: var(--ttrss-space-2, 8px) clamp(14px, 3vw, 24px) var(--ttrss-space-3, 12px);
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
 }
 
-.article-tags-row,
-.note-row {
+#content-wrap#content-wrap .article-view .article-tools {
+  padding-block: 6px 8px;
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+}
+
+#content-wrap#content-wrap .article-view .article-toolrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+#content-wrap#content-wrap .article-view :is(.article-tags-row, .note-row) {
   display: flex;
   align-items: flex-start;
   gap: 6px;
 }
 
-.article-tags-row {
+#content-wrap#content-wrap .article-view .article-tags-row {
+  flex: 1 1 12rem;
   align-items: center;
+  min-width: 0;
+  color: rgba(var(--v-theme-on-background), 0.72);
 }
 
-.article-tags-input {
+#content-wrap#content-wrap .article-view .article-tags-input {
   flex: 1;
   min-width: 0;
 }
 
-.article-tags-input :deep(.v-field__outline) {
+#content-wrap#content-wrap .article-view .article-tags-input :deep(.v-field__outline) {
   display: none;
 }
 
-.article-tags-input :deep(.v-field) {
+#content-wrap#content-wrap .article-view .article-tags-input :deep(.v-field) {
   background: transparent;
 }
 
-.score-row {
+/* Feedly's `* + *` rhythm also runs inside the strips, where it pushed the tag
+   row below the score and stacked the footer actions. */
+#content-wrap#content-wrap .article-view :is(.article-toolrow, .score-row, .note-row, .article-tags-row, .article-footer, .relative-actions) :deep(*) {
+  margin-top: 0;
+}
+
+/* The theme hides empty elements to strip junk out of feed HTML, and a note
+   field with nothing typed in it is one of them. The quiet surface keeps the
+   empty field visible when it is not focused. */
+#content-wrap#content-wrap .article-view .note-row :deep(textarea) {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-background), 0.04);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  line-height: 1.5;
+}
+
+/* The row shrinks and wraps: on a touch screen the three 44px buttons plus a
+   wide score would otherwise run past a narrow pane. */
+#content-wrap#content-wrap .article-view .score-row {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin-top: 2px;
-  color: rgba(var(--v-theme-on-background), 0.68);
+  min-width: 0;
+  margin: 0;
+  color: rgba(var(--v-theme-on-background), 0.72);
   font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
-.score-label {
+#content-wrap#content-wrap .article-view .score-label {
   margin-right: 4px;
 }
 
-.article-footer {
-  width: 100%;
-  max-width: var(--ttrss-measure, 46rem);
-  margin: 0 auto;
-  padding: var(--ttrss-space-3, 12px) clamp(14px, 3vw, 24px);
-  border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
-}
-
-.relative-actions {
+#content-wrap#content-wrap .article-view .article-footer {
   display: flex;
-  gap: 4px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-block: 6px 12px;
+  color: rgba(var(--v-theme-on-background), 0.72);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  line-height: 1.5;
 }
 
-.article-footer a {
+/* x-small buttons are still 36px tall, which turned the strip into a stack of
+   rows; at text size it reads as the legacy one-line footer. The 24px floor is
+   the smallest target WCAG 2.5.8 accepts, and coarse pointers get the touch
+   token instead. */
+#content-wrap#content-wrap .article-view :is(.article-footer, .score-row, .note-row) :deep(.v-btn) {
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding-inline: 6px;
+  color: rgba(var(--v-theme-on-background), 0.72);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (pointer: coarse) {
+  #content-wrap#content-wrap .article-view :is(.article-footer, .score-row, .note-row) :deep(.v-btn) {
+    height: var(--ttrss-touch-target, 44px);
+    min-width: var(--ttrss-touch-target, 44px);
+    min-height: var(--ttrss-touch-target, 44px);
+  }
+}
+
+/* The footer link carries an MDI icon, which the theme's empty-element rule
+   hides; the header's icons need the same override. */
+#content-wrap#content-wrap .article-view .article-footer :deep(.v-icon) {
+  display: inline-flex;
+}
+
+#content-wrap#content-wrap .article-view .article-footer .relative-actions {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 0 auto;
+}
+
+#content-wrap#content-wrap .article-view .article-footer .original-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
 }
 
-.article-footer a:hover {
+#content-wrap#content-wrap .article-view .article-footer .original-link:hover {
   text-decoration: underline;
 }
 
@@ -987,13 +1120,13 @@ const sanitizedContent = computed(() =>
 
   /* The wrapper reset must not leave the body text against the screen edge. */
   #content-wrap#content-wrap .article-view .article-body.content {
-    padding: 10px 14px 24px !important;
+    padding: 10px var(--article-inset) 24px !important;
   }
 
   /* Flush against the main toolbar: no top padding, so no strip of empty
      header background between the toolbar and the article title. */
   #content-wrap#content-wrap .article-view .article-header.header {
-    padding: 0 var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px) !important;
+    padding: 0 var(--article-inset) var(--ttrss-space-1, 4px) !important;
   }
 
   /* One row: back control, title, actions menu. Wrapping here used to leave a
