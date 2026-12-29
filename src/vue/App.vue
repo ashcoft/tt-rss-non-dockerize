@@ -2075,7 +2075,8 @@ const onUpdateInfo = (value: UpdateInfo) => {
   // A release or a plugin the user has not been told about yet brings the
   // dismissed notice back. A plugin that dropped off the list was installed, so
   // it is not news.
-  const unseen = (previous?.changeset?.id ?? null) !== (value.changeset?.id ?? null)
+  const differentRelease = Boolean(value.changeset) && value.changeset?.id !== previous?.changeset?.id;
+  const unseen = differentRelease
     || value.plugins.some((name) => !(previous?.plugins ?? []).includes(name));
   applyUpdateInfo(value);
   if (unseen) updateNoticeDismissed.value = false;
