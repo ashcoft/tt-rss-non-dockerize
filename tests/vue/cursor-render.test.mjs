@@ -119,3 +119,30 @@ test('the settle period is configurable', () => {
   clock.advance(150);
   assert.deepEqual(rendered, [3]);
 });
+
+test('flush renders the pending row immediately', () => {
+  const clock = fakeTimers();
+  const rendered = [];
+  const scheduler = createCursorRenderScheduler((id) => rendered.push(id), clock);
+
+  scheduler.request(5);
+  scheduler.flush();
+
+  assert.deepEqual(rendered, [5]);
+  assert.equal(scheduler.pending(), false);
+
+  // The cancelled timer must not render the row a second time.
+  clock.advance(CURSOR_RENDER_SETTLE_MS);
+  assert.deepEqual(rendered, [5]);
+});
+
+test('flush with nothing pending does nothing', () => {
+  const clock = fakeTimers();
+  const rendered = [];
+  const scheduler = createCursorRenderScheduler((id) => rendered.push(id), clock);
+
+  scheduler.flush();
+  clock.advance(CURSOR_RENDER_SETTLE_MS);
+
+  assert.deepEqual(rendered, []);
+});

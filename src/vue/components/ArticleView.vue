@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Article, ArticleAttachment } from '@/types';
 import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
@@ -76,14 +76,26 @@ const toggleReadability = async () => {
  * would otherwise hold the previous article on screen while the next one is
  * being prepared; letting the pane paint first keeps navigation responsive.
  */
+let hookFrame = 0;
+
 const runRenderedHooks = () => {
-  window.requestAnimationFrame(() => {
-    if (rootEl.value) runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value);
+  window.cancelAnimationFrame(hookFrame);
+  hookFrame = window.requestAnimationFrame(() => {
+    // The first frame only gets the callback in before the paint, so the hooks
+    // wait for the frame after it: the pane is on screen first, and a hook that
+    // takes its time cannot delay it.
+    hookFrame = window.requestAnimationFrame(() => {
+      hookFrame = 0;
+      if (rootEl.value) runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value);
+    });
   });
 };
 
 onMounted(runRenderedHooks);
 watch(() => props.article?.id, runRenderedHooks);
+onUnmounted(() => {
+  window.cancelAnimationFrame(hookFrame);
+});
 
 // Plugin article buttons run their handler through PluginHandler and render the
 // returned HTML fragment in a dialog. Icons are mapped to MDI in pluginIcons.
@@ -334,7 +346,7 @@ const saveNote = async () => {
 const sanitizeCache = createSanitizeCache<string>();
 
 const sanitizedContent = computed(() =>
-  sanitizeCache.get(props.article.id, props.article.content, mediaDisabled.value, () =>
+  sanitizeCache.get(props.article.id, props.article.content, props.article.title, mediaDisabled.value, () =>
     sanitizeArticleHtml(
       stripDuplicateTitleHtml(props.article.content, props.article.title),
       mediaDisabled.value

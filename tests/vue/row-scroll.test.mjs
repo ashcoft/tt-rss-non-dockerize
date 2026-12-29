@@ -22,13 +22,18 @@ test('a row already inside the viewport is left alone', () => {
   assert.equal(rowScrollOffset(view(300)), null);
 });
 
-test('a row just above the viewport gets its top margin', () => {
+test('a row above the viewport is brought in with context above it', () => {
   assert.equal(rowScrollOffset(view(80)), -20 - 48);
 });
 
-test('a row below the viewport is brought up with context above it', () => {
-  // Row ends at 740, viewport ends at 700.
-  assert.equal(rowScrollOffset(view(700)), 600 - 48);
+test('a row below the viewport moves only by its overflow plus context', () => {
+  // The row ends 40px below the viewport, so it needs 40 + 48.
+  assert.equal(rowScrollOffset(view(700)), 40 + 48);
+});
+
+test('a row one step below the edge does not jump a page', () => {
+  // Stepping down from the last visible row must scroll by about a row.
+  assert.equal(rowScrollOffset(view(661)), 1 + 48);
 });
 
 test('a row flush with both edges counts as visible', () => {
@@ -40,5 +45,9 @@ test('a row taller than the viewport aligns its top', () => {
   assert.equal(
     rowScrollOffset({ containerTop: 100, containerHeight: 300, rowTop: 400, rowHeight: 500 }),
     300
+  );
+  assert.equal(
+    rowScrollOffset({ containerTop: 100, containerHeight: 300, rowTop: 100, rowHeight: 500 }),
+    null
   );
 });

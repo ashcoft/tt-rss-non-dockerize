@@ -12,19 +12,29 @@ export interface RowScrollInput {
   rowHeight: number;
 }
 
-/** Context kept above a row the cursor walked down into. */
+/** Context left between the row and the edge it is brought in from. */
 const MAX_MARGIN = 48;
 
 /**
  * Pixels to add to the container's `scrollTop` so the row sits fully inside it,
  * or null when it already does.
+ *
+ * A row is revealed by the smallest move that brings it in from the edge it
+ * crossed, plus a little context, so stepping through the list never jumps a
+ * page at a time.
  */
 export function rowScrollOffset(input: RowScrollInput): number | null {
   const { containerTop, containerHeight, rowTop, rowHeight } = input;
-  if (rowTop >= containerTop && rowTop + rowHeight <= containerTop + containerHeight) return null;
+  const containerBottom = containerTop + containerHeight;
+  const rowBottom = rowTop + rowHeight;
 
-  // A row taller than the viewport has no margin to spare: aligning its top is
+  // A row taller than the viewport cannot be shown whole; aligning its top is
   // all that keeps the cursor in sight.
-  const margin = Math.min(MAX_MARGIN, Math.max(0, (containerHeight - rowHeight) / 4));
-  return rowTop - containerTop - margin;
+  if (rowHeight >= containerHeight) return rowTop === containerTop ? null : rowTop - containerTop;
+
+  const margin = Math.min(MAX_MARGIN, containerHeight - rowHeight);
+
+  if (rowTop < containerTop) return rowTop - containerTop - margin;
+  if (rowBottom > containerBottom) return rowBottom - containerBottom + margin;
+  return null;
 }

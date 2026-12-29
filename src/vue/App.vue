@@ -1580,6 +1580,19 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
 };
 
 /**
+ * Show the row the cursor stopped on, without repeating the read write.
+ *
+ * `handleHeadlineSelect` owns that write, but on the keyboard path it already
+ * happened when the cursor landed on the row, and repeating it here would undo
+ * an explicit "mark unread" pressed while the pane was still catching up.
+ */
+const showCursorArticle = async (articleId: number) => {
+  headlinesStore.showArticle(articleId);
+  if (!shouldAnnounceArticle(articleId, headlinesStore.selectedArticle?.id ?? null)) return;
+  runPluginHook(HOOKS.ARTICLE_SET_ACTIVE, articleId);
+};
+
+/**
  * Render the article under the keyboard cursor once the keys settle.
  *
  * A held arrow key moves the cursor every ~30 ms, and rendering every article
@@ -1588,21 +1601,17 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
  * the row it stopped on.
  */
 const cursorRender = createCursorRenderScheduler((articleId) => {
-  const headline = headlinesStore.headlines.find(row => row.id === articleId);
-  if (!headline) return;
-  runDetached(handleHeadlineSelect(headline), 'cursor article', () => {
+  // The cursor may have moved on, or the reader may have left list mode, while
+  // the render waited; whatever moved the list owns the pane now.
+  if (feedsStore.combinedMode || headlinesStore.cursorId !== articleId) return;
+  runDetached(showCursorArticle(articleId), 'cursor article', () => {
     showMessage('Could not open the article', 'error');
   });
 });
 
-// A feed change replaces the rows under the cursor, so a render queued for the
-// old list would open an article that is no longer on screen.
-watch(
-  () => headlinesStore.loading,
-  (loading) => { if (loading) cursorRender.cancel(); }
-);
-
-onUnmounted(() => cursorRender.cancel());
+onUnmounted(() => {
+  cursorRender.cancel();
+});
 
 const handleArticleClose = () => {
   cursorRender.cancel();
@@ -1877,14 +1886,11 @@ const moveCursor = (delta: number) =>
         if (!headline) return;
         // Opening the row is what marked it read, and the pane now lags the
         // cursor, so a row the cursor passes over is flagged here instead.
-        if (!headline.is_read) void headlinesStore.markAsRead([headline.id]);
-        // Nothing is on screen yet, so there is no render to coalesce with.
-        if (!headlinesStore.selectedArticle) {
-          runDetached(openCursorHeadline(), 'cursor article', () => {
-            showMessage('Could not open the article', 'error');
-          });
-          return;
+        if (!headline.is_read) {
+          runDetached(headlinesStore.markAsRead([headline.id]), 'mark passed article read');
         }
+        // Every move goes through the scheduler, so a held key coalesces into
+        // one render even when the pane is still empty.
         cursorRender.request(headline.id);
       },
       combined: feedsStore.combinedMode,
@@ -1948,6 +1954,14 @@ const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, lab
 
 const currentView = (): string =>
   `${viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL)}:${headlinesStore.viewMode}`;
+
+// Another feed or filter replaces the rows under the cursor, so a render queued
+// for the old list would open an article that is no longer on screen. A reload
+// of the same view keeps the queue: the rows stay, and a failed refresh must
+// not leave the pane behind the cursor.
+watch(currentView, () => {
+  cursorRender.cancel();
+});
 
 /** Special feeds whose query depends on the read flag. */
 const READ_STATE_FEEDS = new Set<number>([FEED_FRESH, FEED_RECENTLY_READ]);
@@ -2279,6 +2293,14 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
   }
 };
 
+/** Hotkeys that scroll the article on screen rather than the list. */
+const SCROLL_HOTKEYS = new Set([
+  'article_scroll_down',
+  'article_scroll_up',
+  'article_page_down',
+  'article_page_up',
+]);
+
 // Keyboard shortcuts. Mirrors the legacy Dojo hotkeys that map cleanly onto the
 // three-pane layout (see js/App.js get_hotkeys_map): j/k or arrows move the
 // cursor, o/Enter opens, r toggles read, s stars, f publishes, g then u
@@ -2286,6 +2308,11 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
 /** Dispatch a legacy hotkey action. */
 // eslint-disable-next-line complexity
 const handleHotkey = (action: string): void => {
+  // The scroll shortcuts act on the article in the pane; if a keyboard move is
+  // still waiting to render, the pane would catch up afterwards and take the
+  // scroll with it (the pane resets to the top on a new article).
+  if (SCROLL_HOTKEYS.has(action)) cursorRender.flush();
+
   const cursor = headlinesStore.cursorHeadline;
   const currentFeed = feedsStore.currentFeedId ?? FEED_ALL;
   const currentIsCat = feedsStore.currentIsCat;

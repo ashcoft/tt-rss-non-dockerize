@@ -1642,6 +1642,9 @@ watch(
 
 // Drop playback state for rows that are no longer loaded so the set does not
 // grow across feed switches.
+/** Set while a replaced page of rows, not a keypress, explains a cursor change. */
+let rowsReplaced = false;
+
 watch(
   () => props.headlines,
   (headlines) => {
@@ -1650,6 +1653,12 @@ watch(
       const id = Number.parseInt(key, 10);
       if (!ids.has(id)) playingEmbeds.value.delete(key);
     }
+    // A refresh moves the cursor to the first row when the old one disappears;
+    // scrolling there would throw away the reader's position.
+    rowsReplaced = true;
+    void nextTick(() => {
+      rowsReplaced = false;
+    });
   }
 );
 
@@ -1710,7 +1719,7 @@ watch(
 watch(
   () => props.activeId,
   async (id) => {
-    if (!id || props.combined) return;
+    if (!id || props.combined || rowsReplaced) return;
     await nextTick();
     const container = listRef.value;
     const row = container?.querySelector<HTMLElement>(`[data-headline-id="${id}"]`);

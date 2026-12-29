@@ -10,6 +10,8 @@ const { createSanitizeCache } = loadTsModule(
   }
 );
 
+const TITLE = 'Headline';
+
 test('the same body is only sanitized once', () => {
   const cache = createSanitizeCache();
   let calls = 0;
@@ -18,8 +20,8 @@ test('the same body is only sanitized once', () => {
     return '<p>clean</p>';
   };
 
-  assert.equal(cache.get(1, '<p>raw</p>', false, compute), '<p>clean</p>');
-  assert.equal(cache.get(1, '<p>raw</p>', false, compute), '<p>clean</p>');
+  assert.equal(cache.get(1, '<p>raw</p>', TITLE, false, compute), '<p>clean</p>');
+  assert.equal(cache.get(1, '<p>raw</p>', TITLE, false, compute), '<p>clean</p>');
   assert.equal(calls, 1);
 });
 
@@ -29,8 +31,18 @@ test('a replaced body is sanitized again', () => {
   let calls = 0;
   const compute = () => values[calls++];
 
-  cache.get(1, 'body-a', false, compute);
-  assert.equal(cache.get(1, 'body-b', false, compute), '<p>second</p>');
+  cache.get(1, 'body-a', TITLE, false, compute);
+  assert.equal(cache.get(1, 'body-b', TITLE, false, compute), '<p>second</p>');
+  assert.equal(calls, 2);
+});
+
+test('a new headline is sanitized again, because the duplicate heading check uses it', () => {
+  const cache = createSanitizeCache();
+  let calls = 0;
+  const compute = () => `<p>${calls++}</p>`;
+
+  cache.get(1, 'body', 'Old title', false, compute);
+  assert.equal(cache.get(1, 'body', 'New title', false, compute), '<p>1</p>');
   assert.equal(calls, 2);
 });
 
@@ -39,8 +51,8 @@ test('toggling media re-sanitizes, because the output differs', () => {
   let calls = 0;
   const compute = () => `<p>${calls++}</p>`;
 
-  cache.get(1, 'body', false, compute);
-  cache.get(1, 'body', true, compute);
+  cache.get(1, 'body', TITLE, false, compute);
+  cache.get(1, 'body', TITLE, true, compute);
   assert.equal(calls, 2);
 });
 
@@ -49,9 +61,9 @@ test('forget drops one article', () => {
   let calls = 0;
   const compute = () => `v${calls++}`;
 
-  cache.get(1, 'body', false, compute);
+  cache.get(1, 'body', TITLE, false, compute);
   cache.forget(1);
-  cache.get(1, 'body', false, compute);
+  cache.get(1, 'body', TITLE, false, compute);
   assert.equal(calls, 2);
 });
 
@@ -59,22 +71,22 @@ test('the oldest article is evicted past the limit', () => {
   const cache = createSanitizeCache(2);
   const compute = () => 'html';
 
-  cache.get(1, 'a', false, compute);
-  cache.get(2, 'b', false, compute);
-  cache.get(3, 'c', false, compute);
+  cache.get(1, 'a', TITLE, false, compute);
+  cache.get(2, 'b', TITLE, false, compute);
+  cache.get(3, 'c', TITLE, false, compute);
 
   assert.equal(cache.size, 2);
-  assert.equal(cache.get(1, 'a', false, () => 'recomputed'), 'recomputed');
+  assert.equal(cache.get(1, 'a', TITLE, false, () => 'recomputed'), 'recomputed');
 });
 
 test('re-reading an article keeps it out of the eviction path', () => {
   const cache = createSanitizeCache(2);
   const compute = () => 'html';
 
-  cache.get(1, 'a', false, compute);
-  cache.get(2, 'b', false, compute);
-  cache.get(1, 'a', false, compute);
-  cache.get(3, 'c', false, compute);
+  cache.get(1, 'a', TITLE, false, compute);
+  cache.get(2, 'b', TITLE, false, compute);
+  cache.get(1, 'a', TITLE, false, compute);
+  cache.get(3, 'c', TITLE, false, compute);
 
-  assert.equal(cache.get(1, 'a', false, () => 'recomputed'), 'html');
+  assert.equal(cache.get(1, 'a', TITLE, false, () => 'recomputed'), 'html');
 });

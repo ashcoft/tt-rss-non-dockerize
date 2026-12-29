@@ -22,6 +22,8 @@ export interface CursorRenderOptions {
 export interface CursorRenderScheduler {
   /** Point the pane at `articleId` once the moves stop. */
   request: (articleId: number) => void;
+  /** Render now instead of waiting, for an action that needs the pane current. */
+  flush: () => void;
   /** Drop a render that has not run yet, e.g. when the feed changes under it. */
   cancel: () => void;
   /** Whether a render is still waiting for the cursor to settle. */
@@ -34,12 +36,15 @@ export function createCursorRenderScheduler(
 ): CursorRenderScheduler {
   const settleMs = options.settleMs ?? CURSOR_RENDER_SETTLE_MS;
   const setTimer = options.setTimer ?? ((callback: () => void, ms: number) => setTimeout(callback, ms));
-  const clearTimer = options.clearTimer ?? ((pending: TimerHandle) => clearTimeout(pending));
+  const clearTimer = options.clearTimer ?? ((pending: TimerHandle) => {
+    clearTimeout(pending);
+  });
 
   let handle: TimerHandle | null = null;
   let target: number | null = null;
 
   const flush = (): void => {
+    if (handle !== null) clearTimer(handle);
     handle = null;
     const articleId = target;
     target = null;
@@ -52,6 +57,7 @@ export function createCursorRenderScheduler(
       if (handle !== null) clearTimer(handle);
       handle = setTimer(flush, settleMs);
     },
+    flush,
     cancel(): void {
       if (handle !== null) clearTimer(handle);
       handle = null;

@@ -573,3 +573,21 @@ test('adaptive and all count every loaded headline', () => {
   assert.equal(viewStore('adaptive', mixedRows).viewCount.value, 3);
   assert.equal(viewStore('all_articles', mixedRows).viewCount.value, 3);
 });
+
+test('showing an article leaves its read state alone', () => {
+  const store = storeWith([10, 20, 30]);
+
+  const shown = store.showArticle(20);
+
+  assert.equal(shown.id, 20);
+  assert.equal(store.selectedArticle.value.id, 20);
+  assert.equal(store.headlines.value[1].is_read, false, 'the row keeps its flag');
+  assert.equal(store.selectedArticle.value.is_read, false, 'the pane shows what the row shows');
+});
+
+test('showing a row that is not loaded reports the error instead of a blank pane', () => {
+  const store = storeWith([10]);
+
+  assert.equal(store.showArticle(99), null);
+  assert.match(String(store.error.value), /not loaded/);
+});

@@ -10,6 +10,8 @@
 
 export interface SanitizeCacheEntry<T> {
   body: string;
+  /** Headline the body was compared against when the entry was built. */
+  title: string;
   /** Whether inline media was removed when the entry was built. */
   mediaOff: boolean;
   value: T;
@@ -17,7 +19,7 @@ export interface SanitizeCacheEntry<T> {
 
 export interface SanitizeCache<T> {
   /** Cached value, or the result of `compute` stored under the article id. */
-  get: (id: number, body: string, mediaOff: boolean, compute: () => T) => T;
+  get: (id: number, body: string, title: string, mediaOff: boolean, compute: () => T) => T;
   /** Dropped entries, e.g. when a full-text plugin replaces the body. */
   forget: (id: number) => void;
   readonly size: number;
@@ -29,9 +31,9 @@ export function createSanitizeCache<T>(limit = SANITIZE_CACHE_LIMIT): SanitizeCa
   const entries = new Map<number, SanitizeCacheEntry<T>>();
 
   return {
-    get(id, body, mediaOff, compute) {
+    get(id, body, title, mediaOff, compute) {
       const cached = entries.get(id);
-      if (cached && cached.body === body && cached.mediaOff === mediaOff) {
+      if (cached && cached.body === body && cached.title === title && cached.mediaOff === mediaOff) {
         // Refresh the entry's position so the limit evicts the coldest article.
         entries.delete(id);
         entries.set(id, cached);
@@ -40,7 +42,7 @@ export function createSanitizeCache<T>(limit = SANITIZE_CACHE_LIMIT): SanitizeCa
 
       const value = compute();
       entries.delete(id);
-      entries.set(id, { body, mediaOff, value });
+      entries.set(id, { body, title, mediaOff, value });
       if (entries.size > limit) {
         const oldest = entries.keys().next().value;
         if (oldest !== undefined) entries.delete(oldest);
