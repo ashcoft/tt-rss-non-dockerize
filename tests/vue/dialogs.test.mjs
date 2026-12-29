@@ -752,76 +752,49 @@ const failedAnswer = (currentVersion) => ({
   check_failed: true,
 });
 
-test('a failed cached refresh keeps an offer the server has not installed yet', async () => {
+/** Open the panel on a seed and hand the rendered text to `run` after the refresh. */
+const withSeededAnswer = async (answer, initialInfo, run) => {
   const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
   globalThis.window = { __ttrss_version: 'v1.26.1' };
   updateCheckCalls.length = 0;
-  updateAnswer = failedAnswer('v1.26.1');
-  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  updateAnswer = answer;
+  const mounted = mount(Component, { initialInfo });
+
   try {
     await nextTick();
     await nextTick();
-    const text = textOf(mounted.root.children);
-    assert.match(text, /A newer release\s+v1\.26\.2\s+is available/);
+    await run(textOf(mounted.root.children));
   } finally {
     mounted.app.unmount();
     updateAnswer = null;
     delete globalThis.window;
   }
+};
+
+const offer = /A newer release\s+v1\.26\.2\s+is available/;
+
+test('a failed cached refresh keeps an offer the server has not installed yet', async () => {
+  await withSeededAnswer(failedAnswer('v1.26.1'), SEEDED_RELEASE, (text) => assert.match(text, offer));
 });
 
 test('a failed cached refresh drops an offer that is already installed', async () => {
-  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
-  globalThis.window = { __ttrss_version: 'v1.26.1' };
-  updateCheckCalls.length = 0;
-  updateAnswer = failedAnswer('v1.26.2');
-  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
-  try {
-    await nextTick();
-    await nextTick();
-    assert.doesNotMatch(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
-  } finally {
-    mounted.app.unmount();
-    updateAnswer = null;
-    delete globalThis.window;
-  }
-});
-
-test('a cached open reports a failed core check', async () => {
-  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
-  globalThis.window = { __ttrss_version: 'v1.26.1' };
-  updateCheckCalls.length = 0;
-  updateAnswer = { ...failedAnswer('v1.26.1'), plugins: ['auth_ldap'] };
-  const pluginsOnly = { ...SEEDED_RELEASE, changeset: null, plugins: ['auth_ldap'] };
-  const mounted = mount(Component, { initialInfo: pluginsOnly });
-  try {
-    await nextTick();
-    await nextTick();
-    const text = textOf(mounted.root.children);
-    assert.match(text, /Could not check for updates/);
-    assert.doesNotMatch(text, /Update checks are disabled/);
-  } finally {
-    mounted.app.unmount();
-    updateAnswer = null;
-    delete globalThis.window;
-  }
+  await withSeededAnswer(failedAnswer('v1.26.2'), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
 });
 
 test('an unreadable current version drops the offer, as the server would', async () => {
-  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
-  globalThis.window = { __ttrss_version: 'v1.26.1' };
-  updateCheckCalls.length = 0;
-  updateAnswer = failedAnswer('');
-  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
-  try {
-    await nextTick();
-    await nextTick();
-    // RPC::_is_newer_release() never reports a version it cannot read as newer,
-    // so updatecore would refuse this tag.
-    assert.doesNotMatch(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
-  } finally {
-    mounted.app.unmount();
-    updateAnswer = null;
-    delete globalThis.window;
-  }
+  await withSeededAnswer(failedAnswer(''), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
+});
+
+test('a trailing hash does not make an untagged build look older', async () => {
+  await withSeededAnswer(failedAnswer('26.08-acdeffab1'), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
+});
+
+test('a cached open reports a failed core check', async () => {
+  const pluginsOnly = { ...SEEDED_RELEASE, changeset: null, plugins: ['auth_ldap'] };
+  const answer = { ...failedAnswer('v1.26.1'), plugins: ['auth_ldap'] };
+
+  await withSeededAnswer(answer, pluginsOnly, (text) => {
+    assert.match(text, /Could not check for updates/);
+    assert.doesNotMatch(text, /Update checks are disabled/);
+  });
 });
