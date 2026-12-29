@@ -10,9 +10,16 @@
  *
  * @param promise the work to run
  * @param context short label used in the console message if it rejects
+ * @param onError optional reporter for the reader, for work with no other
+ *   channel back to the UI
  */
-export function runDetached(promise: Promise<unknown>, context: string): void {
+export function runDetached(
+  promise: Promise<unknown>,
+  context: string,
+  onError?: (err: unknown) => void
+): void {
   promise.catch((err: unknown) => {
     console.error(`${context} failed:`, err);
+    onError?.(err);
   });
 }

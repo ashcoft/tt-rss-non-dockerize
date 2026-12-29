@@ -9,18 +9,35 @@
 
 import { onMounted, onUnmounted } from 'vue';
 
+/**
+ * A value the shell reads lazily: the backend table arrives after setup, so a
+ * snapshot taken when the composable is installed would stay empty.
+ */
+type Deferred<T> = T | (() => T);
+
+const resolveDeferred = <T>(value: Deferred<T> | undefined): T | undefined =>
+  typeof value === 'function' ? (value as () => T)() : value;
+
 export interface KeyboardShortcuts {
   onAction: (action: string) => void;
   /** Prefixes from the backend map; falls back to the legacy set. */
-  prefixes?: string[];
+  prefixes?: Deferred<string[]>;
   /** Backend hotkey map (sequences already stripped of `|mnemonic`). */
-  map?: Record<string, string>;
+  map?: Deferred<Record<string, string>>;
   /** Combined mode selects `{C}` entries instead of `{3}` ones. */
   isCombined?: () => boolean;
+  /** False while the reader is behind the login form. */
+  enabled?: () => boolean;
 }
 
 /** Fallback used before the backend map arrives, and by tests. */
 const DEFAULT_PREFIXES = ['a', 'c', 'f', 'g'];
+
+/*
+ * The backend table is authoritative but not complete: the stock
+ * `RPC::get_hotkeys_map()` has no Enter binding (only the Google Reader Keys
+ * plugin adds one), so the legacy spellings stay underneath it.
+ */
 
 const DEFAULT_HOTKEYS: Record<string, string> = {
   k: 'next_feed',
@@ -33,8 +50,10 @@ const DEFAULT_HOTKEYS: Record<string, string> = {
   P: 'article_page_up',
   ArrowUp: 'prev_article',
   ArrowDown: 'next_article',
-  '(38)': 'prev_article',
-  '(40)': 'next_article',
+  // The backend spells the arrows `(38)`/`(40)`; the `_or_scroll` actions scroll
+  // the inline list in combined mode and move the cursor everywhere else.
+  '(38)': 'prev_article_or_scroll',
+  '(40)': 'next_article_or_scroll',
   '(13)': 'open_article',
   Enter: 'open_article',
   '/': 'search_dialog',
@@ -114,10 +133,29 @@ const KEY_NAMES: Record<string, string> = {
 const NATIVE_ACTIVATION_KEYS = new Set(['Enter', ' ']);
 /** Controls that activate themselves with Enter/Space. */
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"]';
-/** Reading pane: with focus inside it, the arrows scroll instead of navigating. */
-const ARTICLE_PANEL_SELECTOR = '.article-panel';
-const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown']);
+/** Overlays that own the keyboard while they are open. */
+const MODAL_SELECTOR = '.v-overlay--active, .v-dialog, [role="dialog"], [aria-modal="true"]';
 
+/** True when the focused control owns the key: a text field, a select, or the
+ * control's own activation key. */
+function ignoredByTarget(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return false;
+
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return true;
+
+  // A dialog owns the keyboard: the reader must not move its cursor (and mark
+  // rows read) behind a modal that has focus.
+  if (target.closest(MODAL_SELECTOR) !== null) return true;
+
+  // A select owns its arrow keys.
+  if (target.tagName === 'SELECT') return true;
+
+  // Only the keys a control activates are skipped: clicking a toolbar or
+  // headline button leaves focus on it, and the reading shortcuts must keep
+  // working.
+  return NATIVE_ACTIVATION_KEYS.has(event.key) && target.closest(ACTIVATABLE_SELECTOR) !== null;
+}
 /** Modifier prefix used by the legacy keydown notation. */
 function modifierPrefix(event: KeyboardEvent): string {
   let prefix = '';
@@ -132,11 +170,16 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
   let prefix: string | null = null;
   let prefixTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const map = (): Record<string, string> =>
-    shortcuts.map && Object.keys(shortcuts.map).length > 0 ? shortcuts.map : DEFAULT_HOTKEYS;
+  /** The backend table, or null until the display preferences arrive. */
+  const backendMap = (): Record<string, string> | null => {
+    const table = resolveDeferred(shortcuts.map);
+    return table && Object.keys(table).length > 0 ? table : null;
+  };
 
-  const prefixes = (): Set<string> =>
-    new Set(shortcuts.prefixes && shortcuts.prefixes.length > 0 ? shortcuts.prefixes : DEFAULT_PREFIXES);
+  const prefixes = (): Set<string> => {
+    const list = resolveDeferred(shortcuts.prefixes);
+    return new Set(list && list.length > 0 ? list : DEFAULT_PREFIXES);
+  };
 
   const clearPrefix = () => {
     prefix = null;
@@ -173,35 +216,67 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
     return sequences;
   };
 
-  const lookup = (sequence: string): string | undefined => {
-    const table = map();
-    const mode = shortcuts.isCombined?.() ? '{C}' : '{3}';
+  /** Resolve one sequence against one table, mode-prefixed spellings included. */
+  const resolve = (sequence: string, table: Record<string, string>): string | undefined => {
+    // The backend ships the three-panel prefixes, so combined mode also tries
+    // `{3}`: those actions branch on the mode themselves (the arrow keys scroll
+    // the combined list instead of opening the next article).
+    const modes = shortcuts.isCombined?.() ? ['{C}', '{3}'] : ['{3}'];
+    const entries = new Map(Object.entries(table));
 
-    return table[sequence] ?? table[`${mode}${sequence}`];
+    for (const spelling of [sequence, ...modes.map((mode) => `${mode}${sequence}`)]) {
+      const action = entries.get(spelling);
+      if (action) return action;
+    }
+
+    return undefined;
+  };
+
+  /**
+   * First action bound to the key event, backend bindings first.
+   *
+   * A backend binding beats a fallback one in any spelling: plugins such as
+   * googlereaderkeys override a stock key by adding the bare `(40)` next to the
+   * stock `{3}(40)`. Only keys the backend leaves out entirely (Enter) reach
+   * the legacy table.
+   */
+  const lookup = (sequences: string[]): string | undefined => {
+    const backend = backendMap();
+    if (backend) {
+      for (const sequence of sequences) {
+        const action = resolve(sequence, backend);
+        if (action) return action;
+      }
+    }
+
+    for (const sequence of sequences) {
+      const action = resolve(sequence, DEFAULT_HOTKEYS);
+      if (action) return action;
+    }
+
+    return undefined;
+  };
+
+  /** Arm a prefix, for single printable keys with no modifiers. */
+  const startPrefix = (event: KeyboardEvent): boolean => {
+    if (prefix || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return false;
+    if (!prefixes().has(event.key)) return false;
+
+    prefix = event.key;
+    if (prefixTimer) clearTimeout(prefixTimer);
+    prefixTimer = setTimeout(clearPrefix, 3000);
+    event.preventDefault();
+    return true;
   };
 
   const keyHandler = (event: KeyboardEvent): void => {
-    const target = event.target;
-    if (target instanceof HTMLElement) {
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return;
-      }
+    if (shortcuts.enabled && !shortcuts.enabled()) return;
 
-      // A select owns its arrow keys.
-      if (target.tagName === 'SELECT') {
-        return;
-      }
-
-      if (ARROW_KEYS.has(event.key) && target.closest(ARTICLE_PANEL_SELECTOR)) {
-        return;
-      }
-
-      // Only the keys a control activates are skipped: clicking a toolbar or
-      // headline button leaves focus on it, and the reading shortcuts must keep
-      // working.
-      if (NATIVE_ACTIVATION_KEYS.has(event.key) && target.closest(ACTIVATABLE_SELECTOR)) {
-        return;
-      }
+    if (ignoredByTarget(event)) {
+      // Escape belongs to whatever took the focus, but it still ends a shortcut
+      // in progress: the next key starts fresh instead of completing `g f`.
+      if (event.key === 'Escape') clearPrefix();
+      return;
     }
 
     if (event.key === 'Escape') {
@@ -209,30 +284,20 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
       return;
     }
 
-    // Prefixes are single printable characters with no modifiers.
-    if (!prefix && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
-      if (prefixes().has(event.key)) {
-        prefix = event.key;
-        if (prefixTimer) clearTimeout(prefixTimer);
-        prefixTimer = setTimeout(clearPrefix, 3000);
-        event.preventDefault();
-        return;
-      }
+    if (startPrefix(event)) return;
+
+    const sequences = sequencesFor(event);
+    const action = lookup(prefix ? sequences.map((sequence) => `${prefix} ${sequence}`) : sequences);
+
+    if (!action) {
+      // Any key after a prefix completes the attempt; never leave it dangling.
+      if (prefix) clearPrefix();
+      return;
     }
 
-    for (const sequence of sequencesFor(event)) {
-      const full = prefix ? `${prefix} ${sequence}` : sequence;
-      const action = lookup(full);
-      if (action) {
-        clearPrefix();
-        event.preventDefault();
-        shortcuts.onAction(action);
-        return;
-      }
-    }
-
-    // Any key after a prefix completes the attempt; never leave it dangling.
-    if (prefix) clearPrefix();
+    clearPrefix();
+    event.preventDefault();
+    shortcuts.onAction(action);
   };
 
   onMounted(() => {

@@ -402,6 +402,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useTheme } from 'vuetify';
 import api from './api/client';
 import { useFeedsStore, useHeadlinesStore, useAuthStore, useLabelsStore, type Headline } from './stores';
+import { PartialBatchError } from './stores/headlines';
 import FeedTree from './components/FeedTree.vue';
 import Toolbar from './components/Toolbar.vue';
 import HeadlinesList from './components/HeadlinesList.vue';
@@ -421,6 +422,9 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
+import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
+import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
+import { openExternalLink } from './utils/externalLink';
 import { formatDocumentTitle } from './utils/documentTitle';
 import {
   addSavedSearch,
@@ -1505,6 +1509,9 @@ const handleHeadlineSelect = async (headline: Headline) => {
   // loadArticle promotes the loaded headline and persists the read state,
   // updating feed counters itself.
   await headlinesStore.loadArticle(headline.id);
+  // Overlapping opens (a held arrow key) settle out of order, so only the
+  // article still on screen may be announced to the plugins.
+  if (!shouldAnnounceArticle(headline.id, headlinesStore.selectedArticle?.id ?? null)) return;
   runPluginHook(HOOKS.ARTICLE_SET_ACTIVE, headline.id);
 };
 
@@ -1679,52 +1686,61 @@ const flushPendingAutoCatchup = async () => {
 
 /** Bulk actions from the headlines selection bar. */
 const handleBulkAction = async (action: string, ids: number[]) => {
-  if (ids.length === 0) return;
-  switch (action) {
-    case 'mark_read':
-      await headlinesStore.markAsRead(ids);
-      showMessage(`${ids.length} article(s) marked as read`, 'success');
-      break;
-    case 'toggle_unread':
-      await headlinesStore.toggleUnread(ids);
-      showMessage(`${ids.length} article(s) toggled unread`, 'success');
-      break;
-    case 'toggle_starred':
-      await headlinesStore.toggleStarred(ids);
-      showMessage(`${ids.length} article(s) toggled starred`, 'success');
-      break;
-    case 'toggle_published':
-      await headlinesStore.togglePublished(ids);
-      showMessage(`${ids.length} article(s) toggled published`, 'success');
-      break;
-    case 'open_original':
-      // Open each selected article's link in a new tab (the legacy behaviour).
-      for (const id of ids) {
-        const headline = headlinesStore.headlines.find(h => h.id === id);
-        if (headline?.link) window.open(headline.link, '_blank', 'noopener,noreferrer');
-      }
-      break;
-    case 'set_score': {
-      const input = window.prompt('New score for the selected articles:', '0');
-      if (input === null) break;
-      const score = Number.parseInt(input, 10);
-      if (Number.isNaN(score)) {
-        showMessage('Score must be a number', 'warning');
+  // A view switch replaces the selection, so a late cleanup must not touch it.
+  const view = currentView();
+
+  try {
+    if (ids.length === 0) return;
+    switch (action) {
+      case 'mark_read':
+        await headlinesStore.markAsRead(ids);
+        showMessage(`${ids.length} article(s) marked as read`, 'success');
+        break;
+      case 'toggle_unread':
+        await headlinesStore.toggleUnread(ids);
+        showMessage(`${ids.length} article(s) toggled unread`, 'success');
+        break;
+      case 'toggle_starred':
+        await headlinesStore.toggleStarred(ids);
+        showMessage(`${ids.length} article(s) toggled starred`, 'success');
+        break;
+      case 'toggle_published':
+        await headlinesStore.togglePublished(ids);
+        showMessage(`${ids.length} article(s) toggled published`, 'success');
+        break;
+      case 'open_original':
+        // Open each selected article's link in a new tab (the legacy behaviour).
+        for (const id of ids) {
+          openExternalLink(headlinesStore.headlines.find(h => h.id === id)?.link);
+        }
+        break;
+      case 'set_score': {
+        const input = window.prompt('New score for the selected articles:', '0');
+        if (input === null) break;
+        const score = Number.parseInt(input, 10);
+        if (Number.isNaN(score)) {
+          showMessage('Score must be a number', 'warning');
+          break;
+        }
+        await headlinesStore.setScoreFor(ids, score);
+        showMessage(`Score set on ${ids.length} article(s)`, 'success');
         break;
       }
-      await headlinesStore.setScoreFor(ids, score);
-      showMessage(`Score set on ${ids.length} article(s)`, 'success');
-      break;
+      case 'delete':
+        await headlinesStore.deleteArticles(ids);
+        showMessage(`${ids.length} article(s) deleted`, 'success');
+        break;
+      default:
+        showMessage(`Unknown bulk action: ${action}`, 'warning');
     }
-    case 'delete':
-      await headlinesStore.deleteArticles(ids);
-      showMessage(`${ids.length} article(s) deleted`, 'success');
-      break;
-    default:
-      showMessage(`Unknown bulk action: ${action}`, 'warning');
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+  } finally {
+    // The acted rows leave the selection, even after a failure, so a retry
+    // cannot toggle back what the first attempt already changed. Only these
+    // rows: anything selected while the request ran stays selected.
+    if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
   }
-
-  headlinesStore.clearHeadlineSelection();
 };
 
 const handleLoadMore = async () => {
@@ -1777,11 +1793,142 @@ const openCursorHeadline = async () => {
   if (headline) await handleHeadlineSelect(headline);
 };
 
-/** Toggle the read state of the headline under the cursor. */
-const toggleCursorRead = async () => {
-  const headline = headlinesStore.cursorHeadline;
-  if (!headline) return;
-  await handleHeadlineAction(headline, 'toggle_read');
+// The pane outlives the article it shows, so a new one starts at the top.
+watch(
+  () => headlinesStore.selectedArticle?.id ?? null,
+  async () => {
+    await nextTick();
+    const pane = document.querySelector<HTMLElement>('.article-panel');
+    if (pane) pane.scrollTop = 0;
+  }
+);
+
+/** Legacy Headlines.line_scroll_offset: one line of the reading pane. */
+const LINE_SCROLL = 120;
+
+/**
+ * Move the keyboard cursor; outside combined mode the reader pane follows it,
+ * which is what marks the row read.
+ */
+const moveCursor = (delta: number) =>
+  moveCursorAndOpen(
+    {
+      cursorId: headlinesStore.cursorId,
+      moveCursor: (step) => headlinesStore.moveCursor(step),
+      openCursor: () => {
+        runDetached(openCursorHeadline(), 'cursor article', () => {
+          showMessage('Could not open the article', 'error');
+        });
+      },
+      combined: feedsStore.combinedMode,
+    },
+    delta
+  );
+
+/** Pane the scroll/page hotkeys drive. */
+const activeScrollPane = (): HTMLElement | null => {
+  const pane = scrollPaneFor(feedsStore.combinedMode, Boolean(headlinesStore.selectedArticle));
+  return document.querySelector<HTMLElement>(pane === 'article' ? '.article-panel' : '.headlines-list');
+};
+
+const scrollActivePane = (distance: number) => {
+  activeScrollPane()?.scrollBy({ top: distance, behavior: 'smooth' });
+};
+
+const scrollActivePaneByPage = (direction: 1 | -1) => {
+  const pane = activeScrollPane();
+  if (pane) pane.scrollBy({ top: direction * pane.clientHeight * 0.8, behavior: 'smooth' });
+};
+
+/** Page through the headline list, whatever pane the article hotkeys target. */
+const scrollHeadlinesByPage = (direction: 1 | -1) => {
+  const list = document.querySelector<HTMLElement>('.headlines-list');
+  if (list) list.scrollBy({ top: direction * list.clientHeight * 0.8, behavior: 'smooth' });
+};
+
+/** Articles a toggle hotkey applies to: the selection, else the cursor row. */
+const hotkeyTargetIds = (): number[] =>
+  hotkeyArticleIds(headlinesStore.selectedHeadlineIds, headlinesStore.cursorId);
+
+/**
+ * Apply a toggle to the selection (or the cursor row) and close the selection
+ * bar, as the bulk-action bar does, so a later press cannot reuse the same ids.
+ */
+const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, label: string): Promise<void> => {
+  const ids = hotkeyTargetIds();
+  if (ids.length === 0) return;
+
+  // A view switch replaces the selection, so a late cleanup must not touch it.
+  const view = currentView();
+
+  try {
+    await toggle(ids);
+  } catch (err) {
+    // The rows the server accepted already carry the new value: keeping them
+    // selected would let a retry toggle them back. The rejected rows stay, so
+    // the retry can reach them.
+    if (err instanceof PartialBatchError && currentView() === view) {
+      headlinesStore.deselectHeadlineIds(err.applied);
+    }
+    showMessage(err instanceof Error ? err.message : `${label} failed`, 'error');
+    return;
+  }
+
+  // The rows the batch consumed leave the selection; a no-op when the toggle
+  // ran on the cursor row.
+  if (currentView() === view) headlinesStore.deselectHeadlineIds(ids);
+};
+
+const currentView = (): string =>
+  `${viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL)}:${headlinesStore.viewMode}`;
+
+/** Special feeds whose query depends on the read flag. */
+const READ_STATE_FEEDS = new Set<number>([FEED_FRESH, FEED_RECENTLY_READ]);
+
+/** `Q`: mark every feed read, after the legacy confirmation. */
+const catchupAllFeeds = async () => {
+  if (feedsStore.confirmFeedCatchup && !window.confirm('Mark all articles as read?')) return;
+
+  // The reload below is only for the view the catch-up was started in, and the
+  // reader may switch views while the request is in flight.
+  const view = currentView();
+  const search = headlinesStore.searchQuery;
+  const feedId = feedsStore.currentFeedId;
+  // A view that hides read rows drops them, and Fresh/Recently Read are built
+  // from the read flag whatever the view mode is.
+  const needsReload =
+    headlinesStore.viewMode === 'adaptive' ||
+    headlinesStore.viewMode === 'unread' ||
+    (typeof feedId === 'number' && READ_STATE_FEEDS.has(feedId));
+
+  await headlinesStore.catchupAll();
+  showMessage('All headlines marked as read', 'success');
+
+  // Every other view keeps its articles and only flips their read flags, and
+  // reloading it would cost the loaded pages, the cursor and any inline media
+  // for no visible gain.
+  if (!needsReload || currentView() !== view || headlinesStore.searchQuery !== search) return;
+
+  // The reload resets the cursor to the first row, so the row the reader was on
+  // is captured first. The article is read afterwards: they may have closed or
+  // changed it while the request ran.
+  const resumeRow = headlinesStore.cursorId;
+  const generation = headlinesStore.loadGeneration;
+
+  const applied = await headlinesStore.loadHeadlines(feedId ?? FEED_ALL, feedsStore.currentIsCat);
+
+  // A failed reload keeps the old rows and cursor, and a view switch or a newer
+  // load meanwhile wins over any of it: that cursor is not ours to move.
+  if (!applied || currentView() !== view || headlinesStore.searchQuery !== search) return;
+  if (headlinesStore.loadGeneration !== generation + 1) return;
+
+  // Combined mode expands rows without opening them, so `n`/`p` leave the pane
+  // on an older article and the cursor row is the reader's place. In three-panel
+  // mode the pane is what they read, so it wins after a refresh reset the cursor.
+  const articleId = headlinesStore.selectedArticle?.id ?? null;
+  const candidates = feedsStore.combinedMode ? [resumeRow, articleId] : [articleId, resumeRow];
+  const keep = candidates.find((id) => id !== null && headlinesStore.headlines.some((h) => h.id === id));
+  if (keep !== undefined) headlinesStore.setCursor(keep);
 };
 
 /** Open the legacy Search... dialog. */
@@ -2095,40 +2242,40 @@ const handleHotkey = (action: string): void => {
     case 'next_article':
     case 'next_article_noscroll':
     case 'next_article_noexpand':
-      headlinesStore.moveCursor(1);
-      break;
     case 'prev_article':
     case 'prev_article_noscroll':
     case 'prev_article_noexpand':
-      headlinesStore.moveCursor(-1);
-      break;
     case 'next_article_or_scroll':
-      if (feedsStore.combinedMode) {
-        document.querySelector('.headlines-list')?.scrollBy({ top: 120, behavior: 'smooth' });
+    case 'prev_article_or_scroll': {
+      // The rows still belong to the previous feed while a new one loads.
+      if (headlinesStore.loading) break;
+
+      const forward = action.startsWith('next_');
+      if (action.endsWith('_or_scroll') && feedsStore.combinedMode) {
+        // Combined mode shows the articles inline, so the arrows scroll them.
+        scrollActivePane(forward ? LINE_SCROLL : -LINE_SCROLL);
       } else {
-        headlinesStore.moveCursor(1);
+        moveCursor(forward ? 1 : -1);
       }
       break;
-    case 'prev_article_or_scroll':
-      if (feedsStore.combinedMode) {
-        document.querySelector('.headlines-list')?.scrollBy({ top: -120, behavior: 'smooth' });
-      } else {
-        headlinesStore.moveCursor(-1);
-      }
-      break;
+    }
     case 'next_headlines_page':
-    case 'article_page_down':
-      document.querySelector('.headlines-list')?.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+      scrollHeadlinesByPage(1);
       break;
     case 'prev_headlines_page':
+      scrollHeadlinesByPage(-1);
+      break;
+    case 'article_page_down':
+      scrollActivePaneByPage(1);
+      break;
     case 'article_page_up':
-      document.querySelector('.headlines-list')?.scrollBy({ top: -window.innerHeight * 0.8, behavior: 'smooth' });
+      scrollActivePaneByPage(-1);
       break;
     case 'article_scroll_down':
-      document.querySelector('.headlines-list')?.scrollBy({ top: 60, behavior: 'smooth' });
+      scrollActivePane(LINE_SCROLL);
       break;
     case 'article_scroll_up':
-      document.querySelector('.headlines-list')?.scrollBy({ top: -60, behavior: 'smooth' });
+      scrollActivePane(-LINE_SCROLL);
       break;
     case 'search_dialog':
       openArticleSearch();
@@ -2138,13 +2285,19 @@ const handleHotkey = (action: string): void => {
       runDetached(headlinesStore.loadHeadlines(currentFeed, currentIsCat), 'cancel search');
       break;
     case 'toggle_mark':
-      if (cursor) runDetached(headlinesStore.toggleStar(cursor.id), 'toggle star');
+      runDetached(toggleHotkeyTargets((ids) => headlinesStore.toggleStarred(ids), 'toggle star'), 'toggle star');
       break;
     case 'toggle_publ':
-      if (cursor) runDetached(headlinesStore.togglePublish(cursor.id), 'toggle publish');
+      runDetached(
+        toggleHotkeyTargets((ids) => headlinesStore.togglePublished(ids), 'toggle publish'),
+        'toggle publish'
+      );
       break;
     case 'toggle_unread':
-      if (cursor) runDetached(toggleCursorRead(), 'toggle unread');
+      runDetached(
+        toggleHotkeyTargets((ids) => headlinesStore.toggleUnread(ids), 'toggle unread'),
+        'toggle unread'
+      );
       break;
     case 'edit_tags':
     case 'create_label':
@@ -2152,7 +2305,7 @@ const handleHotkey = (action: string): void => {
       labelsDialogOpen.value = true;
       break;
     case 'open_in_new_window':
-      if (cursor?.link) window.open(cursor.link, '_blank', 'noopener,noreferrer');
+      openExternalLink(cursor?.link);
       break;
     case 'catchup_below':
       if (cursor) runDetached(handleMarkRelative(cursor.id, false), 'catchup below');
@@ -2242,7 +2395,7 @@ const handleHotkey = (action: string): void => {
       runDetached(handleToolbarAction('toggleCombinedMode'), 'toggle combined');
       break;
     case 'catchup_all':
-      runDetached(handleToolbarAction('catchup'), 'catchup all');
+      runDetached(catchupAllFeeds(), 'catchup all');
       break;
     case 'goto_all':
       runDetached(handleFeedSelect(FEED_ALL, false), 'goto all');
@@ -2262,11 +2415,14 @@ const handleHotkey = (action: string): void => {
     case 'goto_prefs':
       prefsOpen.value = true;
       break;
-    case 'select_article_cursor':
-      if (headlinesStore.cursorId === null && headlinesStore.headlines.length > 0) {
-        headlinesStore.setCursor(headlinesStore.headlines[0].id);
+    case 'select_article_cursor': {
+      // Legacy toggles the Selected flag of the row under the cursor.
+      const id = headlinesStore.cursorId ?? headlinesStore.headlines[0]?.id ?? null;
+      if (id !== null) {
+        headlinesStore.toggleHeadlineSelected(id, !headlinesStore.selectedHeadlineIds.has(id));
       }
       break;
+    }
     case 'create_filter':
       prefsTab.value = 'filters';
       prefsOpen.value = true;
@@ -2292,11 +2448,15 @@ const handleHotkey = (action: string): void => {
   }
 };
 
+// The backend table arrives with the display preferences, so it is read per
+// key event rather than captured here.
 useKeyboard({
   onAction: handleHotkey,
-  prefixes: feedsStore.hotkeyPrefixes,
-  map: feedsStore.hotkeyMap,
+  prefixes: () => feedsStore.hotkeyPrefixes,
+  map: () => feedsStore.hotkeyMap,
   isCombined: () => feedsStore.combinedMode,
+  // The reader stays mounted behind the login form, which owns the keyboard.
+  enabled: () => authStore.loggedIn,
 });
 
 // Card-view plugins read the loaded rows through Headlines.headlines.
@@ -2387,7 +2547,7 @@ onMounted(async () => {
       },
       openArticle: (id) => {
         const headline = headlinesStore.headlines.find((row) => row.id === Number(id));
-        if (headline) window.open(headline.link, '_blank', 'noopener,noreferrer');
+        if (headline) openExternalLink(headline.link);
       },
       collapseArticle: () => {
         headlinesStore.setCursor(null);

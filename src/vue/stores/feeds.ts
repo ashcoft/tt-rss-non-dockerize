@@ -688,6 +688,9 @@ export const useFeedsStore = defineStore('feeds', () => {
     specialCounters.value = {};
     specialAuxCounters.value = {};
     userId.value = 0;
+    // Prefs are per user: a new session must not inherit the old shortcut table.
+    hotkeyMap.value = {};
+    hotkeyPrefixes.value = [];
     feedsLoaded.value = false;
     globalUnread.value = 0;
     error.value = null;

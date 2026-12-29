@@ -65,6 +65,69 @@ test('cursor movement is clamped at both ends', () => {
   assert.equal(store.cursorId.value, 10, 'must not run before the start');
 });
 
+test('deselecting a batch keeps the rows the reader selected meanwhile', () => {
+  const store = storeWith([10, 20, 30]);
+
+  store.selectHeadlinesBy('all');
+  store.deselectHeadlineIds([10, 20]);
+
+  assert.deepEqual([...store.selectedHeadlineIds.value], [30], 'only the acted rows leave');
+});
+
+test('deselecting with an empty selection is a no-op', () => {
+  const store = storeWith([10, 20]);
+
+  store.deselectHeadlineIds([10]);
+
+  assert.equal(store.selectedHeadlineIds.value.size, 0);
+});
+
+test('only a foreground load advances the load generation', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () =>
+      JSON.stringify({
+        headlines: {
+          content: [{ id: 99, title: 'Article 99', unread: false, marked: false, feed_id: 5 }],
+          first_id: 99,
+        },
+        'headlines-info': { count: 1 },
+      }),
+  });
+
+  const store = useHeadlinesStore();
+  const start = store.loadGeneration.value;
+
+  assert.equal(await store.loadHeadlines(5), true, 'a landed page reports success');
+  assert.equal(store.loadGeneration.value, start + 1, 'a foreground load is a new page');
+
+  await store.loadHeadlines(5, false, false, { background: true });
+  assert.equal(store.loadGeneration.value, start + 1, 'a background merge keeps the page');
+});
+
+test('a rejected page reports that it did not land', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ error: { code: 'E_HEADLINES_FAILED' } }),
+  });
+
+  const store = useHeadlinesStore();
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    assert.equal(await store.loadHeadlines(5), false, 'the caller must not restore a cursor on it');
+  } finally {
+    console.error = consoleError;
+  }
+});
+
 test('reset() discards a response that arrives afterwards', async () => {
   globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
   globalThis.document = { createElement: () => ({ sandbox: true }) };
@@ -166,6 +229,123 @@ test('toggleStarred splits a mixed selection into star and unstar calls', async 
   assert.equal(store.headlines.value[1].is_marked, false);
   // 30 is outside the selection, so it must be untouched.
   assert.equal(store.headlines.value[2].is_marked, false);
+});
+
+test('a rejected star request leaves the rows as they were', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    // A backend rejection arrives as an `error` object, not a transport error.
+    text: async () => JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }),
+  });
+
+  const store = storeWith([10]);
+  store.headlines.value[0].is_marked = false;
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(() => store.toggleStarred([10]), /E_MARK_SELECTED_FAILED/);
+  } finally {
+    console.error = consoleError;
+  }
+
+  assert.equal(store.headlines.value[0].is_marked, false);
+});
+
+test('a batch that succeeded still shows when the other one fails', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async (_url, options = {}) => {
+    const body = options.body ?? '';
+    const rejected = /cmode=0/.test(body);
+    return {
+      ok: true,
+      status: 200,
+      text: async () => (rejected ? JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }) : ''),
+    };
+  };
+
+  const store = storeWith([10, 20]);
+  store.headlines.value[0].is_marked = false; // 10 has to be starred
+  store.headlines.value[1].is_marked = true; // 20 has to be unstarred
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(() => store.toggleStarred([10, 20]), /E_MARK_SELECTED_FAILED/);
+  } finally {
+    console.error = consoleError;
+  }
+
+  assert.equal(store.headlines.value[0].is_marked, true, 'the accepted star must show');
+  assert.equal(store.headlines.value[1].is_marked, true, 'the rejected unstar must be left alone');
+});
+
+test('a half-applied batch names the rows the server accepted', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+  globalThis.fetch = async (_url, options = {}) => {
+    const rejected = /cmode=0/.test(options.body ?? '');
+    return {
+      ok: true,
+      status: 200,
+      text: async () => (rejected ? JSON.stringify({ error: { code: 'E_MARK_SELECTED_FAILED' } }) : ''),
+    };
+  };
+
+  const store = storeWith([10, 20]);
+  store.headlines.value[0].is_marked = false;
+  store.headlines.value[1].is_marked = true;
+  const consoleError = console.error;
+  console.error = () => {};
+
+  try {
+    await assert.rejects(
+      () => store.toggleStarred([10, 20]),
+      (err) => {
+        // The caller must be able to drop only the accepted rows from the
+        // selection, so a retry cannot toggle them back.
+        assert.equal(err.name, 'PartialBatchError');
+        assert.deepEqual(err.applied, [10]);
+        return true;
+      }
+    );
+  } finally {
+    console.error = consoleError;
+  }
+});
+
+test('a second star press while the first write is in flight keeps the requested value', async () => {
+  globalThis.window = { __csrf_token: 't', location: { href: 'http://localhost/index.php' } };
+  globalThis.document = { createElement: () => ({ sandbox: true }) };
+
+  const releases = [];
+  globalThis.fetch = () => {
+    const ok = { ok: true, status: 200, text: async () => '' };
+    // Hold only the two mutations; the counter refresh resolves immediately.
+    if (releases.length < 2) return new Promise((resolve) => releases.push(() => resolve(ok)));
+    return Promise.resolve(ok);
+  };
+
+  const store = storeWith([10]);
+  store.headlines.value[0].is_marked = false;
+  const first = store.toggleStarred([10]);
+  const second = store.toggleStarred([10]);
+
+  // Wait until both write requests are in flight before answering them.
+  for (let i = 0; i < 100 && releases.length < 2; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert.equal(releases.length, 2, 'both presses should have sent a write');
+
+  for (const release of releases) release();
+  await Promise.all([first, second]);
+
+  // Both presses asked to star, so the row must not flip twice back to unstarred.
+  assert.equal(store.headlines.value[0].is_marked, true);
 });
 
 test('unreadRelativeTo returns only the unread ids on the requested side', () => {
