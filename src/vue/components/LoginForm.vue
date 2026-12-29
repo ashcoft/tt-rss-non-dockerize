@@ -59,16 +59,6 @@
             class="forgot-link"
             href="public.php?op=forgotpass"
           >I forgot my password</a>
-          <altcha-widget
-            v-if="!authStore.otpRequired"
-            ref="altchaRef"
-            class="login-altcha"
-            challenge="public.php?op=loginchallenge"
-            name="altcha"
-            auto="onload"
-            :hidefooter="true"
-            @statechange="onAltchaStateChange"
-          ></altcha-widget>
           <v-alert
             v-if="authStore.error"
             type="error"
@@ -159,15 +149,6 @@
               class="mt-2"
               required
             />
-            <altcha-widget
-              ref="altchaRef"
-              class="login-altcha"
-              challenge="public.php?op=loginchallenge"
-              name="altcha"
-              auto="onload"
-              :hidefooter="true"
-              @statechange="onAltchaStateChange"
-            ></altcha-widget>
             <v-alert
               v-if="regError"
               type="error"
@@ -197,24 +178,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
 import DOMPurify from 'dompurify';
-import 'altcha/external';
-import 'altcha/altcha.css';
-import ShaWorker from 'altcha/workers/sha?worker';
 import api from '../api/client';
 import { useAuthStore } from '../stores/auth';
-
-type AltchaWidget = HTMLElement & { reset?: () => void };
-type AltchaGlobal = { algorithms: Map<string, () => Worker> };
-
-const registerAltchaWorker = () => {
-  const altchaGlobal = (globalThis as { $altcha?: AltchaGlobal }).$altcha;
-
-  if (altchaGlobal && !altchaGlobal.algorithms.has('SHA-256')) {
-    altchaGlobal.algorithms.set('SHA-256', () => new ShaWorker());
-  }
-};
-
-registerAltchaWorker();
 
 const authStore = useAuthStore();
 const emit = defineEmits<{ (e: 'logged-in'): void }>();
@@ -227,8 +192,6 @@ const bwLimit = ref(false);
 const otp = ref('');
 const website = ref('');
 const pluginButtonsHtml = ref('');
-const altchaRef = ref<AltchaWidget | null>(null);
-const altchaPayload = ref('');
 
 type LoginMode = 'login' | 'register';
 
@@ -297,7 +260,6 @@ const submitRegistration = async (): Promise<void> => {
       password: regPassword.value,
       email: regEmail.value.trim() || undefined,
       honeypot: website.value,
-      altcha: altchaPayload.value || undefined,
     });
 
     if (response.status === 0 && response.content.ok) {
@@ -306,38 +268,15 @@ const submitRegistration = async (): Promise<void> => {
       regConfirm.value = '';
     } else {
       regError.value = response.error || 'Could not create the account.';
-      resetAltcha();
     }
   } catch (err) {
     regError.value = err instanceof Error ? err.message : 'Could not create the account.';
-    resetAltcha();
   } finally {
     regBusy.value = false;
   }
 };
 
-const onAltchaStateChange = (event: Event) => {
-  const detail = (event as CustomEvent<unknown>).detail;
-
-  if (detail && typeof detail === 'object') {
-    const { state, payload } = detail as { state?: unknown; payload?: unknown };
-    altchaPayload.value = state === 'verified' && typeof payload === 'string' ? payload : '';
-  }
-};
-
-const resetAltcha = () => {
-  altchaPayload.value = '';
-
-  if (altchaRef.value?.reset) {
-    altchaRef.value.reset();
-  } else {
-    console.warn('[LoginForm] Altcha widget reset() is not available');
-  }
-};
-
 onMounted(async () => {
-  registerAltchaWorker();
-
   try {
     const response = await api.getLoginFormButtons();
     if (response.status === 0 && response.content.trim() !== '') {
@@ -364,13 +303,10 @@ const submit = async () => {
     safeMode: safeMode.value,
     bwLimit: bwLimit.value,
     honeypot: website.value,
-    altcha: altchaPayload.value || undefined,
   });
   if (ok) {
     emit('logged-in');
     authStore.setLoggedIn(true);
-  } else {
-    resetAltcha();
   }
 };
 
@@ -446,11 +382,6 @@ const submitOtp = async () => {
 
 .forgot-link:hover {
   text-decoration: underline;
-}
-
-.login-altcha {
-  display: block;
-  margin: 0 0 12px;
 }
 
 .login-honeypot {

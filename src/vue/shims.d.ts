@@ -14,10 +14,6 @@ declare module '*.less' {
   export default content;
 }
 
-declare module 'altcha';
-declare module 'altcha/external';
-declare module 'altcha/altcha.css';
-
 declare module '*?worker' {
   const workerConstructor: new () => Worker;
   export default workerConstructor;

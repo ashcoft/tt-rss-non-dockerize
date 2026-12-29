@@ -1821,7 +1821,6 @@ export interface RegisterAccountInput {
   password: string;
   email?: string;
   honeypot?: string;
-  altcha?: string;
 }
 
 export interface RegisterAccountResult {
@@ -1832,9 +1831,9 @@ export interface RegisterAccountResult {
 /**
  * Create an account through `public.php?op=register`.
  *
- * The endpoint is unauthenticated, so the proof-of-work payload and the
- * honeypot travel with the request; the server rejects the call when either is
- * missing. A rejected registration throws so the caller can show the reason.
+ * The endpoint is unauthenticated, so the honeypot travels with the request;
+ * the server throttles repeated failures per IP. A rejected registration throws
+ * so the caller can show the reason.
  */
 export async function registerAccount(input: RegisterAccountInput): Promise<RegisterAccountResult> {
   const form = new URLSearchParams();
@@ -1842,7 +1841,6 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
   form.set('password', input.password);
   if (input.email) form.set('email', input.email);
   if (input.honeypot) form.set('website', input.honeypot);
-  if (input.altcha) form.set('altcha', input.altcha);
 
   const response = await fetch('public.php?op=register', {
     method: 'POST',
