@@ -536,19 +536,22 @@ const pollUpdate = async () => {
  * offer from either side and the Update button cannot be dead.
  */
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
-  // A changeset the server sent wins: it is the answer, not a copy of an older one.
-  if (!answer.check_failed || answer.changeset || !known?.changeset) return answer;
+  if (!answer.check_failed || !known) return answer;
 
-  const running = versionParts(answer.current_version);
-  const offered = versionParts(known.changeset.id);
-  if (!running || !offered || compareVersions(offered, running) <= 0) return answer;
-
-  return {
-    ...answer,
-    changeset: known.changeset,
+  // The notes the panel already loaded are better than none.
+  const notes = {
     latest_release: answer.latest_release ?? known.latest_release,
     releases: answer.releases.length > 0 ? answer.releases : known.releases,
   };
+
+  // A changeset the server sent wins over the panel's copy of an older one.
+  if (answer.changeset || !known.changeset) return { ...answer, ...notes };
+
+  const running = versionParts(answer.current_version);
+  const offered = versionParts(known.changeset.id);
+  if (!running || !offered || compareVersions(offered, running) <= 0) return { ...answer, ...notes };
+
+  return { ...answer, ...notes, changeset: known.changeset };
 };
 
 /** Answers arrive out of order when a quiet refresh overlaps a manual check. */
