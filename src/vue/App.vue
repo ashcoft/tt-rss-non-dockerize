@@ -2072,10 +2072,11 @@ const openSystemLog = () => {
  */
 const onUpdateInfo = (value: UpdateInfo) => {
   const previous = updateInfo.value;
-  // A release or plugin the user has not been told about yet brings the
-  // dismissed notice back; the same answer keeps it dismissed.
+  // A release or a plugin the user has not been told about yet brings the
+  // dismissed notice back. A plugin that dropped off the list was installed, so
+  // it is not news.
   const unseen = previous?.changeset?.id !== value.changeset?.id
-    || previous?.plugins.join('\n') !== value.plugins.join('\n');
+    || value.plugins.some((name) => !(previous?.plugins ?? []).includes(name));
   applyUpdateInfo(value);
   if (unseen) updateNoticeDismissed.value = false;
 };

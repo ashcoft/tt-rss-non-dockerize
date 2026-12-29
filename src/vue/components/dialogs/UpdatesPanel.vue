@@ -59,11 +59,7 @@
     </v-card>
 
     <v-alert v-if="checked && info?.check_failed" type="warning" variant="tonal" density="compact" class="mb-3">
-      <template v-if="info.changeset">
-        Could not check for updates. The release shown above is the last one retrieved, so a newer
-        release may have appeared since.
-      </template>
-      <template v-else>Could not check for updates. The release feed could not be reached.</template>
+      Could not check for updates. A newer release may have appeared since the last check.
     </v-alert>
 
     <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
