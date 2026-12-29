@@ -807,7 +807,7 @@ test('a cached open reports a failed core check', async () => {
   }
 });
 
-test('an unreadable current version does not drop the offer', async () => {
+test('an unreadable current version drops the offer, as the server would', async () => {
   const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
   globalThis.window = { __ttrss_version: 'v1.26.1' };
   updateCheckCalls.length = 0;
@@ -816,7 +816,9 @@ test('an unreadable current version does not drop the offer', async () => {
   try {
     await nextTick();
     await nextTick();
-    assert.match(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
+    // RPC::_is_newer_release() never reports a version it cannot read as newer,
+    // so updatecore would refuse this tag.
+    assert.doesNotMatch(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
   } finally {
     mounted.app.unmount();
     updateAnswer = null;
