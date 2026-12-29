@@ -1422,7 +1422,7 @@ const switchMotion = ref('');
 let pendingSwitch = 0;
 
 const prefersReducedMotion = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const runSwitchMotion = (direction: number) => {
   // Nothing to animate for a reader who asked for no motion, and leaving the
@@ -1447,16 +1447,30 @@ const settleSwitch = () => {
   // with the shortcut. Only the feed the switch asked for gets the motion.
   const shownFeed = String(props.viewKey ?? '').split(':')[0];
   if (props.feedSwitchFailed || shownFeed !== String(props.feedSwitchTarget ?? '')) return;
+  // An empty feed renders the end affordance instead of the rows, so there is
+  // nothing to slide and no element left to report the animation's end.
+  if (!props.headlines.length) return;
   runSwitchMotion(direction);
 };
 
 // A finished animation must not leave its name on the list: turning reduced
 // motion off later would restart it. `feed-switch-done` keeps the plain
-// entrance from replaying on the same element.
+// entrance from replaying on the same element. The ordinary entrance runs on
+// this element too, so only the switch animations end a switch.
 const onSwitchAnimationEnd = (event: AnimationEvent) => {
   if (event.target !== event.currentTarget) return;
+  if (!event.animationName.startsWith('feed-switch-')) return;
   switchMotion.value = 'feed-switch-done';
 };
+
+// Rows can also disappear after the switch settled (a poll emptying the feed),
+// which drops the element that would have ended the animation.
+watch(
+  () => props.headlines.length === 0,
+  (empty) => {
+    if (empty) switchMotion.value = '';
+  }
+);
 
 watch(
   () => props.feedSwitchSeq ?? 0,
