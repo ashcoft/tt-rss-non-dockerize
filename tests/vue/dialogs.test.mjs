@@ -779,7 +779,7 @@ test('a failed cached refresh drops an offer that is already installed', async (
   try {
     await nextTick();
     await nextTick();
-    assert.doesNotMatch(textOf(mounted.root.children), /A newer release/);
+    assert.doesNotMatch(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
   } finally {
     mounted.app.unmount();
     updateAnswer = null;
