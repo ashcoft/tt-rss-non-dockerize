@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-const { feedSwitchClass, feedSwitchDirectionForAction } = loadTsModule(
+const { feedSwitchClass, feedSwitchDirectionForAction, isFeedSwitchTarget } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/feedSwitch.ts', import.meta.url)),
   (id) => {
     throw new Error(`Unexpected module: ${id}`);
@@ -42,4 +42,12 @@ test('reading shortcuts and paging stay in the current feed', () => {
   ]) {
     assert.equal(feedSwitchDirectionForAction(action), 0, action);
   }
+});
+
+test('a switch needs both a direction and a feed to land on', () => {
+  assert.equal(isFeedSwitchTarget(1, 12), true);
+  assert.equal(isFeedSwitchTarget(-1, 'vfeed-9'), true);
+  assert.equal(isFeedSwitchTarget(0, 12), false);
+  assert.equal(isFeedSwitchTarget(1, null), false);
+  assert.equal(isFeedSwitchTarget(1, undefined), false);
 });

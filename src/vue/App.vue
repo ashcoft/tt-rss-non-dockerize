@@ -425,7 +425,7 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
-import { feedSwitchDirectionForAction } from './utils/feedSwitch';
+import { feedSwitchDirectionForAction, isFeedSwitchTarget } from './utils/feedSwitch';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { openExternalLink } from './utils/externalLink';
@@ -1773,8 +1773,8 @@ const feedSwitchDirection = ref(0);
 const feedSwitchSeq = ref(0);
 const feedSwitchTarget = ref<string | null>(null);
 
-const markFeedSwitch = (direction: number, feedId: number | string | null) => {
-  if (!direction || feedId == null) return;
+const markFeedSwitch = (direction: number, feedId: number | string | null | undefined) => {
+  if (!isFeedSwitchTarget(direction, feedId)) return;
   feedSwitchDirection.value = direction;
   feedSwitchTarget.value = String(feedId);
   feedSwitchSeq.value += 1;

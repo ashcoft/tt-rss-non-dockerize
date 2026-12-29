@@ -24,6 +24,19 @@ export function feedSwitchClass(direction: number): string {
 }
 
 /**
+ * Whether a navigation carries a switch: a direction and a feed to land on.
+ *
+ * A direction without a target cannot be compared against the list later, so
+ * it is dropped here rather than animating whatever happens to arrive next.
+ */
+export function isFeedSwitchTarget(
+  direction: number,
+  feedId: number | string | null | undefined
+): boolean {
+  return direction !== 0 && feedId !== null && feedId !== undefined;
+}
+
+/**
  * Direction of the feed change an action causes, or 0 when it stays inside the
  * current feed.
  *
