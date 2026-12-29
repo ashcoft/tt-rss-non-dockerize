@@ -426,6 +426,7 @@ import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginH
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { feedSwitchDirectionForAction, isFeedSwitchTarget } from './utils/feedSwitch';
+import { createCursorRenderScheduler } from './utils/cursorRender';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { openExternalLink } from './utils/externalLink';
@@ -1508,6 +1509,9 @@ const runSavedSearchFromDialog = async (search: SavedSearch) => {
 };
 
 const handleHeadlineSelect = async (headline: Headline) => {
+  // A click or Enter chooses the article outright; a render still queued for a
+  // row the cursor passed would replace it a moment later.
+  cursorRender.cancel();
   // Keep the cursor on the clicked row so combined mode expands it.
   headlinesStore.setCursor(headline.id);
   // loadArticle promotes the loaded headline and persists the read state,
@@ -1575,7 +1579,33 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
   }
 };
 
+/**
+ * Render the article under the keyboard cursor once the keys settle.
+ *
+ * A held arrow key moves the cursor every ~30 ms, and rendering every article
+ * the cursor passes costs a sanitize, a DOM swap and the plugin hooks each
+ * time. The list follows the cursor at once; the reading pane only has to show
+ * the row it stopped on.
+ */
+const cursorRender = createCursorRenderScheduler((articleId) => {
+  const headline = headlinesStore.headlines.find(row => row.id === articleId);
+  if (!headline) return;
+  runDetached(handleHeadlineSelect(headline), 'cursor article', () => {
+    showMessage('Could not open the article', 'error');
+  });
+});
+
+// A feed change replaces the rows under the cursor, so a render queued for the
+// old list would open an article that is no longer on screen.
+watch(
+  () => headlinesStore.loading,
+  (loading) => { if (loading) cursorRender.cancel(); }
+);
+
+onUnmounted(() => cursorRender.cancel());
+
 const handleArticleClose = () => {
+  cursorRender.cancel();
   headlinesStore.clearSelection();
 };
 
@@ -1843,9 +1873,19 @@ const moveCursor = (delta: number) =>
       cursorId: headlinesStore.cursorId,
       moveCursor: (step) => headlinesStore.moveCursor(step),
       openCursor: () => {
-        runDetached(openCursorHeadline(), 'cursor article', () => {
-          showMessage('Could not open the article', 'error');
-        });
+        const headline = headlinesStore.cursorHeadline;
+        if (!headline) return;
+        // Opening the row is what marked it read, and the pane now lags the
+        // cursor, so a row the cursor passes over is flagged here instead.
+        if (!headline.is_read) void headlinesStore.markAsRead([headline.id]);
+        // Nothing is on screen yet, so there is no render to coalesce with.
+        if (!headlinesStore.selectedArticle) {
+          runDetached(openCursorHeadline(), 'cursor article', () => {
+            showMessage('Could not open the article', 'error');
+          });
+          return;
+        }
+        cursorRender.request(headline.id);
       },
       combined: feedsStore.combinedMode,
     },

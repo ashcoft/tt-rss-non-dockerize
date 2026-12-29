@@ -690,6 +690,7 @@ import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
 import { feedSwitchClass } from '../utils/feedSwitch';
 import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
+import { rowScrollOffset } from '../utils/rowScroll';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
 import { copyText } from '../utils/clipboard';
@@ -1696,6 +1697,33 @@ watch(
     if (rowRect.top < containerRect.top || rowRect.bottom > containerRect.bottom) {
       container.scrollTop += rowRect.top - containerRect.top;
     }
+  }
+);
+
+/**
+ * Keep the row under the keyboard cursor on screen.
+ *
+ * Combined mode expands the row in place and scrolls to its top; beside a
+ * reading pane the row only has to stay visible, and moving the list with the
+ * cursor is what makes holding an arrow key feel immediate.
+ */
+watch(
+  () => props.activeId,
+  async (id) => {
+    if (!id || props.combined) return;
+    await nextTick();
+    const container = listRef.value;
+    const row = container?.querySelector<HTMLElement>(`[data-headline-id="${id}"]`);
+    if (!container || !row) return;
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const offset = rowScrollOffset({
+      containerTop: containerRect.top,
+      containerHeight: containerRect.height,
+      rowTop: rowRect.top,
+      rowHeight: rowRect.height,
+    });
+    if (offset !== null) container.scrollTop += offset;
   }
 );
 

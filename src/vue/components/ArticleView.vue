@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { Article, ArticleAttachment } from '@/types';
 import DOMPurify from 'dompurify';
 import { useHeadlinesStore } from '@/stores';
@@ -7,6 +7,7 @@ import api from '@/api/client';
 import { pluginIcon } from '../utils/pluginIcons';
 import { contentHasAnyImage, contentHasImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, youtubeVideoId } from '../utils/sanitizeArticle';
 import { canInlineMedia as articleCanInlineMedia, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
+import { createSanitizeCache } from '../utils/sanitizeCache';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
 import ShareDialog from './dialogs/ShareDialog.vue';
 import ArticleAttachments from './ArticleAttachments.vue';
@@ -69,15 +70,20 @@ const toggleReadability = async () => {
   }
 };
 
-// HOOK_ARTICLE_RENDERED receives the rendered `.post` node, as in the Dojo client.
-onMounted(() => runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value));
-watch(
-  () => props.article?.id,
-  async () => {
-    await nextTick();
-    runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value);
-  }
-);
+/**
+ * HOOK_ARTICLE_RENDERED receives the rendered `.post` node, as in the Dojo
+ * client. The hooks highlight code and size images, which is cosmetic work that
+ * would otherwise hold the previous article on screen while the next one is
+ * being prepared; letting the pane paint first keeps navigation responsive.
+ */
+const runRenderedHooks = () => {
+  window.requestAnimationFrame(() => {
+    if (rootEl.value) runPluginHook(HOOKS.ARTICLE_RENDERED, rootEl.value);
+  });
+};
+
+onMounted(runRenderedHooks);
+watch(() => props.article?.id, runRenderedHooks);
 
 // Plugin article buttons run their handler through PluginHandler and render the
 // returned HTML fragment in a dialog. Icons are mapped to MDI in pluginIcons.
@@ -321,8 +327,19 @@ const saveNote = async () => {
 // Note: Content is also sanitized server-side via Sanitizer::sanitize()
 // in API.php and Feeds.php, but we add client-side sanitization as
 // an additional security layer.
+//
+// The result is kept per article: walking the list reopens rows that were
+// rendered moments ago, and DOMPurify on a long article is the most expensive
+// step of the pane.
+const sanitizeCache = createSanitizeCache<string>();
+
 const sanitizedContent = computed(() =>
-  sanitizeArticleHtml(stripDuplicateTitleHtml(props.article.content, props.article.title), mediaDisabled.value)
+  sanitizeCache.get(props.article.id, props.article.content, mediaDisabled.value, () =>
+    sanitizeArticleHtml(
+      stripDuplicateTitleHtml(props.article.content, props.article.title),
+      mediaDisabled.value
+    )
+  )
 );
 </script>
 

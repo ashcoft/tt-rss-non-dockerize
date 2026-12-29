@@ -47,6 +47,7 @@ const LOCAL_SOURCES = {
   '../utils/headlineNavigation': '../../src/vue/utils/headlineNavigation.ts',
   '../utils/feedSwitch': '../../src/vue/utils/feedSwitch.ts',
   '../utils/autoCatchup': '../../src/vue/utils/autoCatchup.ts',
+  '../utils/rowScroll': '../../src/vue/utils/rowScroll.ts',
 };
 
 /** The plugin surface only renders plugin markup; a placeholder is enough here. */
