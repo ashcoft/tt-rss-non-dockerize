@@ -889,7 +889,7 @@ const sanitizedContent = computed(() =>
    contents stay on the reading column, matching the text below it. */
 #content-wrap#content-wrap .article-view .article-header {
   padding-block: 10px 8px;
-  padding-inline: max(var(--article-inset), calc((100% - var(--ttrss-measure, 46rem)) / 2));
+  padding-inline: calc(max(0px, (100% - var(--ttrss-measure, 46rem)) / 2) + var(--article-inset));
   border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.1);
   background-color: rgb(var(--v-theme-surface));
 }
@@ -909,7 +909,7 @@ const sanitizedContent = computed(() =>
 }
 
 #content-wrap#content-wrap .article-view .article-meta {
-  color: rgba(var(--v-theme-on-background), 0.66);
+  color: rgba(var(--v-theme-on-background), 0.72);
 }
 
 /* The strips sit on the reading column and share one rule above them. */
@@ -942,7 +942,7 @@ const sanitizedContent = computed(() =>
   flex: 1 1 12rem;
   align-items: center;
   min-width: 0;
-  color: rgba(var(--v-theme-on-background), 0.6);
+  color: rgba(var(--v-theme-on-background), 0.72);
 }
 
 .article-tags-input {
@@ -956,6 +956,12 @@ const sanitizedContent = computed(() =>
 
 .article-tags-input :deep(.v-field) {
   background: transparent;
+}
+
+/* Feedly's `* + *` rhythm also runs inside the strips, where it pushed the tag
+   row below the score and stacked the footer actions. */
+#content-wrap#content-wrap .article-view :is(.article-toolrow, .score-row, .note-row, .article-tags-row, .article-footer, .relative-actions) :deep(*) {
+  margin-top: 0;
 }
 
 /* The theme hides empty elements to strip junk out of feed HTML, and a note
@@ -976,7 +982,7 @@ const sanitizedContent = computed(() =>
   align-items: center;
   gap: 2px;
   margin: 0;
-  color: rgba(var(--v-theme-on-background), 0.68);
+  color: rgba(var(--v-theme-on-background), 0.72);
   font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
@@ -990,24 +996,39 @@ const sanitizedContent = computed(() =>
   align-items: center;
   gap: 4px 10px;
   padding-block: 6px 12px;
-  color: rgba(var(--v-theme-on-background), 0.66);
+  color: rgba(var(--v-theme-on-background), 0.72);
   font-size: var(--ttrss-text-sm, 0.8125rem);
   line-height: 1.5;
 }
 
 /* x-small buttons are still 36px tall, which turned the strip into a stack of
-   rows; at text size it reads as the legacy one-line footer. */
-#content-wrap#content-wrap .article-view .article-footer :deep(.v-btn),
-#content-wrap#content-wrap .article-view .score-row :deep(.v-btn),
-#content-wrap#content-wrap .article-view .note-row :deep(.v-btn) {
-  height: 22px;
-  min-height: 22px;
+   rows; at text size it reads as the legacy one-line footer. The 24px floor is
+   the smallest target WCAG 2.5.8 accepts, and coarse pointers get the touch
+   token instead. */
+#content-wrap#content-wrap .article-view :is(.article-footer, .score-row, .note-row) :deep(.v-btn) {
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding-inline: 6px;
   color: rgba(var(--v-theme-on-background), 0.72);
   font-size: var(--ttrss-text-sm, 0.8125rem);
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
+}
+
+@media (pointer: coarse) {
+  #content-wrap#content-wrap .article-view :is(.article-footer, .score-row, .note-row) :deep(.v-btn) {
+    height: var(--ttrss-touch-target, 44px);
+    min-width: var(--ttrss-touch-target, 44px);
+    min-height: var(--ttrss-touch-target, 44px);
+  }
+}
+
+/* The footer link carries an MDI icon, which the theme's empty-element rule
+   hides; the header's icons need the same override. */
+#content-wrap#content-wrap .article-view .article-footer :deep(.v-icon) {
+  display: inline-flex;
 }
 
 .article-footer .relative-actions {
@@ -1095,13 +1116,13 @@ const sanitizedContent = computed(() =>
 
   /* The wrapper reset must not leave the body text against the screen edge. */
   #content-wrap#content-wrap .article-view .article-body.content {
-    padding: 10px 14px 24px !important;
+    padding: 10px var(--article-inset) 24px !important;
   }
 
   /* Flush against the main toolbar: no top padding, so no strip of empty
      header background between the toolbar and the article title. */
   #content-wrap#content-wrap .article-view .article-header.header {
-    padding: 0 var(--ttrss-space-2, 8px) var(--ttrss-space-1, 4px) !important;
+    padding: 0 var(--article-inset) var(--ttrss-space-1, 4px) !important;
   }
 
   /* One row: back control, title, actions menu. Wrapping here used to leave a
