@@ -710,7 +710,10 @@ const sanitizedContent = computed(() =>
   margin-top: 0 !important;
 }
 
+/* The theme's `.row` spreads the row out; the feed and the date belong on the
+   reading column's left edge. */
 #content-wrap#content-wrap .article-view .article-header .article-meta {
+  justify-content: flex-start;
   margin-top: var(--ttrss-space-1, 4px) !important;
 }
 
@@ -882,10 +885,6 @@ const sanitizedContent = computed(() =>
   padding: var(--ttrss-space-4, 16px) var(--article-inset) var(--ttrss-space-6, 32px);
 }
 
-.article-meta {
-  justify-content: flex-start;
-}
-
 /* The header spans the pane so its backdrop covers the scroll area, but its
    contents stay on the reading column, matching the text below it. */
 #content-wrap#content-wrap .article-view .article-header {
@@ -899,23 +898,22 @@ const sanitizedContent = computed(() =>
   max-width: none;
 }
 
-#content-wrap#content-wrap .article-view .article-header .title {
+#content-wrap#content-wrap .article-view .article-header :is(.title, .title a) {
   color: rgb(var(--v-theme-on-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-header .title {
   font-size: clamp(1.15rem, 2.5vw, 1.45rem);
   font-weight: 650;
   line-height: var(--ttrss-leading-tight, 1.3);
-}
-
-#content-wrap#content-wrap .article-view .article-header .title a {
-  color: inherit;
 }
 
 #content-wrap#content-wrap .article-view .article-meta {
   color: rgba(var(--v-theme-on-background), 0.66);
 }
 
-#content-wrap#content-wrap .article-view .article-tools,
-#content-wrap#content-wrap .article-view .article-footer {
+/* The strips sit on the reading column and share one rule above them. */
+#content-wrap#content-wrap .article-view :is(.article-tools, .article-footer) {
   width: 100%;
   max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
@@ -934,8 +932,7 @@ const sanitizedContent = computed(() =>
   gap: 4px 12px;
 }
 
-.article-tags-row,
-.note-row {
+:is(.article-tags-row, .note-row) {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -961,10 +958,9 @@ const sanitizedContent = computed(() =>
   background: transparent;
 }
 
-/* A plain text area gives no hint that the note is editable until it is
-   focused, so the field keeps a quiet surface of its own. */
-/* The theme hides empty elements to strip junk from feed HTML, and a note
-   field with nothing typed in it is one of them. */
+/* The theme hides empty elements to strip junk out of feed HTML, and a note
+   field with nothing typed in it is one of them. The quiet surface keeps the
+   empty field visible when it is not focused. */
 #content-wrap#content-wrap .article-view .note-row :deep(textarea) {
   display: block;
   padding: 4px 8px;
