@@ -351,8 +351,9 @@ const releaseNotes = computed(() => {
   return latest ? [latest] : [];
 });
 
+/** Same rule as RPC::_version_number(): a bare hash never reads as a version. */
 const versionParts = (version: string | null | undefined): number[] | null => {
-  const match = /(\d+(?:\.\d+)*)$/.exec((version ?? '').trim());
+  const match = /(?:^|-)v?(\d+(?:\.\d+)*)$/i.exec((version ?? '').trim());
   return match ? match[1].split('.').map(Number) : null;
 };
 
