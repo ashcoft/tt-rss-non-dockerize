@@ -1109,9 +1109,10 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
   }
 };
 
-/** Ids of the checks that started, and of the answer the shell is showing. */
+/** Ids of the checks that started, and of the answers the shell is showing. */
 let updateRequestId = 0;
 let appliedRequestId = 0;
+let appliedForcedId = 0;
 
 /** Everything the shell shows about releases, from one answer. */
 const applyUpdateInfo = (info: UpdateInfo, requestId = ++updateRequestId) => {
@@ -1166,9 +1167,15 @@ const loadUpdates = async (notify = false, force = false) => {
     return;
   }
 
-  // A newer answer is already on screen, so this one is older data.
-  if (request >= appliedRequestId) applyUpdateInfo(response.content, request);
-  if (notify && updateInfo.value) announceUpdate(updateInfo.value);
+  // A quiet read gives way to anything newer; a forced check only gives way to a
+  // newer forced check, because the admin is waiting for fresh data.
+  const newest = force ? request >= appliedForcedId : request >= appliedRequestId;
+  if (newest) {
+    applyUpdateInfo(response.content, request);
+    if (force) appliedForcedId = request;
+  }
+
+  if (notify) announceUpdate(newest ? response.content : updateInfo.value ?? response.content);
 };
 
 /** Fetch the search stemming languages once the session is available. */
