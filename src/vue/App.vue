@@ -426,6 +426,7 @@ import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginH
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
 import { feedSwitchDirectionForAction, isFeedSwitchTarget } from './utils/feedSwitch';
+import { createCursorRenderScheduler } from './utils/cursorRender';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { openExternalLink } from './utils/externalLink';
@@ -1508,6 +1509,9 @@ const runSavedSearchFromDialog = async (search: SavedSearch) => {
 };
 
 const handleHeadlineSelect = async (headline: Headline) => {
+  // A click or Enter chooses the article outright; a render still queued for a
+  // row the cursor passed would replace it a moment later.
+  cursorRender.cancel();
   // Keep the cursor on the clicked row so combined mode expands it.
   headlinesStore.setCursor(headline.id);
   // loadArticle promotes the loaded headline and persists the read state,
@@ -1575,7 +1579,42 @@ const handleHeadlineAction = async (headline: Headline, action: string) => {
   }
 };
 
+/**
+ * Show the row the cursor stopped on, without repeating the read write.
+ *
+ * `handleHeadlineSelect` owns that write, but on the keyboard path it already
+ * happened when the cursor landed on the row, and repeating it here would undo
+ * an explicit "mark unread" pressed while the pane was still catching up.
+ */
+const showCursorArticle = async (articleId: number) => {
+  headlinesStore.showArticle(articleId);
+  if (!shouldAnnounceArticle(articleId, headlinesStore.selectedArticle?.id ?? null)) return;
+  runPluginHook(HOOKS.ARTICLE_SET_ACTIVE, articleId);
+};
+
+/**
+ * Render the article under the keyboard cursor once the keys settle.
+ *
+ * A held arrow key moves the cursor every ~30 ms, and rendering every article
+ * the cursor passes costs a sanitize, a DOM swap and the plugin hooks each
+ * time. The list follows the cursor at once; the reading pane only has to show
+ * the row it stopped on.
+ */
+const cursorRender = createCursorRenderScheduler((articleId) => {
+  // The cursor may have moved on, or the reader may have left list mode, while
+  // the render waited; whatever moved the list owns the pane now.
+  if (feedsStore.combinedMode || headlinesStore.cursorId !== articleId) return;
+  runDetached(showCursorArticle(articleId), 'cursor article', () => {
+    showMessage('Could not open the article', 'error');
+  });
+});
+
+onUnmounted(() => {
+  cursorRender.cancel();
+});
+
 const handleArticleClose = () => {
+  cursorRender.cancel();
   headlinesStore.clearSelection();
 };
 
@@ -1843,9 +1882,16 @@ const moveCursor = (delta: number) =>
       cursorId: headlinesStore.cursorId,
       moveCursor: (step) => headlinesStore.moveCursor(step),
       openCursor: () => {
-        runDetached(openCursorHeadline(), 'cursor article', () => {
-          showMessage('Could not open the article', 'error');
-        });
+        const headline = headlinesStore.cursorHeadline;
+        if (!headline) return;
+        // Opening the row is what marked it read, and the pane now lags the
+        // cursor, so a row the cursor passes over is flagged here instead.
+        if (!headline.is_read) {
+          runDetached(headlinesStore.markAsRead([headline.id]), 'mark passed article read');
+        }
+        // Every move goes through the scheduler, so a held key coalesces into
+        // one render even when the pane is still empty.
+        cursorRender.request(headline.id);
       },
       combined: feedsStore.combinedMode,
     },
@@ -1908,6 +1954,14 @@ const toggleHotkeyTargets = async (toggle: (ids: number[]) => Promise<void>, lab
 
 const currentView = (): string =>
   `${viewKey(feedsStore.currentFeedId, feedsStore.currentIsCat, FEED_ALL)}:${headlinesStore.viewMode}`;
+
+// Another feed or filter replaces the rows under the cursor, so a render queued
+// for the old list would open an article that is no longer on screen. A reload
+// of the same view keeps the queue: the rows stay, and a failed refresh must
+// not leave the pane behind the cursor.
+watch(currentView, () => {
+  cursorRender.cancel();
+});
 
 /** Special feeds whose query depends on the read flag. */
 const READ_STATE_FEEDS = new Set<number>([FEED_FRESH, FEED_RECENTLY_READ]);
@@ -2239,6 +2293,14 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
   }
 };
 
+/** Hotkeys that scroll the article on screen rather than the list. */
+const SCROLL_HOTKEYS = new Set([
+  'article_scroll_down',
+  'article_scroll_up',
+  'article_page_down',
+  'article_page_up',
+]);
+
 // Keyboard shortcuts. Mirrors the legacy Dojo hotkeys that map cleanly onto the
 // three-pane layout (see js/App.js get_hotkeys_map): j/k or arrows move the
 // cursor, o/Enter opens, r toggles read, s stars, f publishes, g then u
@@ -2246,6 +2308,11 @@ const handleToolbarAction = async (action: string, payload?: string | number | o
 /** Dispatch a legacy hotkey action. */
 // eslint-disable-next-line complexity
 const handleHotkey = (action: string): void => {
+  // The scroll shortcuts act on the article in the pane; if a keyboard move is
+  // still waiting to render, the pane would catch up afterwards and take the
+  // scroll with it (the pane resets to the top on a new article).
+  if (SCROLL_HOTKEYS.has(action)) cursorRender.flush();
+
   const cursor = headlinesStore.cursorHeadline;
   const currentFeed = feedsStore.currentFeedId ?? FEED_ALL;
   const currentIsCat = feedsStore.currentIsCat;

@@ -777,21 +777,34 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     }
   }
 
+  /**
+   * Put an article in the reader pane without touching its read state.
+   *
+   * The legacy backend returns full article content with the headline list, so
+   * there is no per-article fetch: the loaded row is simply promoted. The
+   * keyboard path marks a row read when the cursor lands on it, so the render
+   * that follows must not write again: an explicit "mark unread" pressed in
+   * between would otherwise be undone a moment later.
+   */
+  function showArticle(articleId: number): Article | null {
+    error.value = null;
+    const headline = headlines.value.find(h => h.id === articleId);
+    if (!headline) {
+      error.value = 'Article is not loaded in the current headline list.';
+      return null;
+    }
+    selectedArticle.value = { ...headline };
+    return selectedArticle.value;
+  }
+
   async function loadArticle(articleId: number) {
     error.value = null;
 
     try {
-      // The legacy backend returns full article content with the headline
-      // list, so there is no per-article fetch. Promote the already-loaded
-      // headline into the selected article and persist the read state.
+      const article = showArticle(articleId);
+      if (!article) return;
       const headline = headlines.value.find(h => h.id === articleId);
-      if (!headline) {
-        error.value = 'Article is not loaded in the current headline list.';
-        return;
-      }
-
-      const article: Article = { ...headline };
-      selectedArticle.value = article;
+      if (!headline) return;
 
       if (!headline.is_read) {
         // The copy in the reader pane shows the article as read at once. The row
@@ -1434,6 +1447,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
     loadHeadlines,
     loadMore,
     loadArticle,
+    showArticle,
     markAsRead,
     markAsUnread,
     toggleStar,
