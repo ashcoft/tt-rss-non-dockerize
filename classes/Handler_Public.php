@@ -365,18 +365,6 @@ class Handler_Public extends Handler {
 		header('HTTP/1.1 403 Forbidden');
 	}
 
-    /** Altcha challenge consumed by the login widget. */
-    public function loginchallenge(): void {
-            header('Content-Type: application/json');
-
-            try {
-                    print json_encode(AltchaChallenge::create());
-            } catch (RuntimeException $e) {
-                    http_response_code(503);
-                    print json_encode(['error' => 'Challenge service unavailable.']);
-            }
-    }
-
     /**
      * HTML for HOOK_LOGINFORM_ADDITIONAL_BUTTONS.
      *
@@ -451,11 +439,11 @@ class Handler_Public extends Handler {
      * Self-service account creation.
      *
      * Everything is gated. Registration is off unless an administrator enables
-     * it; the same honeypot, proof-of-work challenge and per-IP failure throttle
-     * that protect the login form protect this endpoint, so a script cannot
-     * cheaply mass-create accounts; and the new account is created *disabled*
-     * unless approval is explicitly turned off, so it cannot read anything
-     * until a human enables it.
+     * it; the same honeypot and per-IP failure throttle that protect the login
+     * form protect this endpoint, so a script cannot cheaply mass-create
+     * accounts; and the new account is created *disabled* unless approval is
+     * explicitly turned off, so it cannot read anything until a human enables
+     * it.
      */
     public function register(): void {
         header('Content-Type: application/json');
@@ -473,13 +461,11 @@ class Handler_Public extends Handler {
             return;
         }
 
-        // false: this endpoint has no second factor, so an `otp` field must not
-        // stand in for the proof of work.
-        $challenge = LoginChallenge::verify_request(false);
+        $guard = LoginGuard::verify_request();
 
-        if (!$challenge['ok']) {
+        if (!$guard['ok']) {
             http_response_code(429);
-            print json_encode(['error' => $challenge['error'] ?? __('Security check failed.')]);
+            print json_encode(['error' => $guard['error'] ?? __('Security check failed.')]);
             return;
         }
 
@@ -490,7 +476,7 @@ class Handler_Public extends Handler {
         $error = self::_validate_registration($login, $password, $email);
 
         if ($error !== null) {
-            LoginChallenge::record_failure();
+            LoginGuard::record_failure();
             http_response_code(400);
             print json_encode(['error' => $error]);
             return;
@@ -503,7 +489,7 @@ class Handler_Public extends Handler {
             : UserHelper::ACCESS_LEVEL_USER;
 
         if (!UserHelper::user_add($login, $password, $level)) {
-            LoginChallenge::record_failure();
+            LoginGuard::record_failure();
             http_response_code(409);
             print json_encode(['error' => __('That username is already taken.')]);
             return;
@@ -559,21 +545,15 @@ class Handler_Public extends Handler {
         return null;
     }
 
-    /** Legacy self-hosted proof-of-work fallback for clients without Altcha. */
-    public function loginpowchallenge(): void {
-            header('Content-Type: application/json');
-            print json_encode(LoginChallenge::issue());
-    }
-
 	function login(): void {
 		if (!Config::get(Config::SINGLE_USER_MODE)) {
 
-			$challenge = LoginChallenge::verify_request();
+			$guard = LoginGuard::verify_request();
 
-			if (!$challenge['ok']) {
+			if (!$guard['ok']) {
 				http_response_code(429);
 				header('Content-Type: text/plain; charset=utf-8');
-				print $challenge['error'];
+				print $guard['error'];
 				return;
 			}
 
@@ -591,7 +571,7 @@ class Handler_Public extends Handler {
 			}
 
 			if (UserHelper::authenticate($login, $password)) {
-				LoginChallenge::clear_failures();
+				LoginGuard::clear_failures();
 				$_POST["password"] = "";
 
 				$_SESSION["ref_schema_version"] = Config::get_schema_version();
@@ -609,7 +589,7 @@ class Handler_Public extends Handler {
 				}
 			} else {
 
-				LoginChallenge::record_failure();
+				LoginGuard::record_failure();
 
 				// start an empty session to deliver login error message
 				if (session_status() != PHP_SESSION_ACTIVE)

@@ -1,8 +1,7 @@
 <template>
   <v-app>
     <!-- Do not mount the login form until the session check finishes: it
-         renders the Altcha widget, which starts blob workers and would flash
-         the login screen on every authenticated page load. -->
+         would flash the login screen on every authenticated page load. -->
     <div v-if="!sessionChecked" class="app-boot">
       <v-progress-circular indeterminate color="primary" />
     </div>
