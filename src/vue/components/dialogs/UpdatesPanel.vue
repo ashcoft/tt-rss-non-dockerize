@@ -59,8 +59,11 @@
     </v-card>
 
     <v-alert v-if="checked && info?.check_failed" type="warning" variant="tonal" density="compact" class="mb-3">
-      Could not check for updates. The release shown above is the last one retrieved, so a newer
-      release may have appeared since.
+      <template v-if="info.changeset">
+        Could not check for updates. The release shown above is the last one retrieved, so a newer
+        release may have appeared since.
+      </template>
+      <template v-else>Could not check for updates. The release feed could not be reached.</template>
     </v-alert>
 
     <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
@@ -561,18 +564,16 @@ const check = async (force = false, quiet = false) => {
       info.value = mergeReleaseAnswer(info.value, response.content);
       versionPendingRefresh.value = false;
       pruneStaleStatus();
+      // Only an answer says anything about the release state; a transport error
+      // must not be read as "you are running the latest release".
+      checked.value = true;
       emit('info', info.value);
     } else {
       message.value = response.error ?? 'Could not check for updates.';
       messageType.value = 'error';
     }
   } finally {
-    if (request === checkSequence) {
-      // A quiet answer still counts as a completed check: its `check_failed`
-      // warning has to be shown even though no spinner ever ran.
-      if (!quiet) checking.value = false;
-      checked.value = true;
-    }
+    if (request === checkSequence && !quiet) checking.value = false;
   }
 };
 

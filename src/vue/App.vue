@@ -2070,7 +2070,15 @@ const openSystemLog = () => {
  * Keep the shell in step with what the updates panel learned, so the notice and
  * a reopened tab cannot disagree about which release is pending.
  */
-const onUpdateInfo = (value: UpdateInfo) => applyUpdateInfo(value);
+const onUpdateInfo = (value: UpdateInfo) => {
+  const previous = updateInfo.value;
+  // A release or plugin the user has not been told about yet brings the
+  // dismissed notice back; the same answer keeps it dismissed.
+  const unseen = previous?.changeset?.id !== value.changeset?.id
+    || previous?.plugins.join('\n') !== value.plugins.join('\n');
+  applyUpdateInfo(value);
+  if (unseen) updateNoticeDismissed.value = false;
+};
 
 const openSystemUpdates = () => {
   prefsTab.value = 'updates';
