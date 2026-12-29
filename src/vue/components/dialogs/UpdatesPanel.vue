@@ -58,6 +58,11 @@
       </v-card-text>
     </v-card>
 
+    <v-alert v-if="checked && info?.check_failed" type="warning" variant="tonal" density="compact" class="mb-3">
+      Could not check for updates. The release shown above is the last one retrieved, so a newer
+      release may have appeared since.
+    </v-alert>
+
     <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
       <div class="font-weight-medium">Update complete</div>
       <div>{{ updateStatus.message }}</div>
@@ -112,17 +117,6 @@
           View release
         </v-btn>
       </div>
-    </v-alert>
-
-    <v-alert
-      v-else-if="checked && info?.check_failed"
-      type="warning"
-      variant="tonal"
-      density="compact"
-      class="mb-3"
-    >
-      Could not check for updates. The release shown above is the last one retrieved, so a newer
-      release may have appeared since.
     </v-alert>
 
     <v-alert
@@ -468,7 +462,10 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
     // The release is installed, so the pending changeset is stale. Clear it
     // before the post-update check so the success notice is not replaced by an
     // "update available" offer while that request is in flight.
-    if (info.value) info.value = { ...info.value, changeset: null };
+    if (info.value) {
+      info.value = { ...info.value, changeset: null };
+      emit('info', info.value);
+    }
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
@@ -522,24 +519,46 @@ const pollUpdate = async () => {
   }
 };
 
+const versionIsNewer = (candidate: string | null | undefined, current: string | null | undefined): boolean => {
+  const left = versionParts(candidate ?? '');
+  const right = versionParts(current ?? '');
+  return Boolean(left && right) && compareVersions(left, right) > 0;
+};
+
+/**
+ * A quiet refresh reads the server's hour-long cache, which drops the release
+ * when GitHub cannot be reached. Keep the offer the toolbar is still announcing
+ * unless the answer shows it is already installed.
+ */
+const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
+  if (!answer.check_failed || !known?.changeset) return answer;
+  if (!versionIsNewer(known.changeset.id, answer.current_version)) return answer;
+
+  return {
+    ...answer,
+    changeset: known.changeset,
+    latest_release: answer.latest_release ?? known.latest_release,
+    releases: answer.releases.length > 0 ? answer.releases : known.releases,
+  };
+};
+
+/** Answers arrive out of order when a quiet refresh overlaps a manual check. */
+let checkSequence = 0;
+
 const check = async (force = false, quiet = false) => {
   if (updateRunning.value) return;
 
+  const request = ++checkSequence;
   if (!quiet) {
     checking.value = true;
     message.value = '';
   }
   try {
     const response = await api.checkForUpdates(force);
+    if (request !== checkSequence) return;
+
     if (response.status === 0) {
-      // A quiet refresh reads the server's hour-long cache, which drops the
-      // changeset when GitHub is unreachable. Keep the known release rather than
-      // hiding the update the toolbar is still announcing.
-      const known = info.value?.changeset;
-      const failed = response.content.check_failed && known;
-      info.value = failed
-        ? { ...response.content, changeset: known }
-        : response.content;
+      info.value = mergeReleaseAnswer(info.value, response.content);
       versionPendingRefresh.value = false;
       pruneStaleStatus();
       emit('info', info.value);
@@ -548,8 +567,10 @@ const check = async (force = false, quiet = false) => {
       messageType.value = 'error';
     }
   } finally {
-    checking.value = false;
-    checked.value = true;
+    if (request === checkSequence && !quiet) {
+      checking.value = false;
+      checked.value = true;
+    }
   }
 };
 
