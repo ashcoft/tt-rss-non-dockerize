@@ -369,8 +369,9 @@ const versionParts = (version: string | null | undefined): number[] | null => {
 /** Orders like PHP's `version_compare`: `1.26` is older than `1.26.0`. */
 const compareVersions = (left: number[], right: number[]): number => {
   const shared = Math.min(left.length, right.length);
-  for (let index = 0; index < shared; index++) {
-    if (left[index] !== right[index]) return left[index] - right[index];
+  for (const [index, value] of left.slice(0, shared).entries()) {
+    const other = right.at(index) ?? 0;
+    if (value !== other) return value - other;
   }
   return left.length - right.length;
 };
