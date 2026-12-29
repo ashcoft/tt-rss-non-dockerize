@@ -268,7 +268,12 @@
       @changed="handleFeedsChanged"
     />
     <BrowseNewFeedDialog v-model="browseNewFeedOpen" />
-    <PreferencesDialog v-model="prefsOpen" :initial-tab="prefsTab" @notify="showMessage" />
+    <PreferencesDialog
+      v-model="prefsOpen"
+      :initial-tab="prefsTab"
+      :initial-update-info="updateInfo"
+      @notify="showMessage"
+    />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
     <GeneratedFeedDialog
       v-model="generatedFeedOpen"
@@ -448,6 +453,7 @@ import {
   FEED_PUBLISHED,
   FEED_RECENTLY_READ,
   FEED_STARRED,
+  type UpdateInfo,
 } from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
@@ -874,6 +880,9 @@ const latestVersion = ref('');
 const latestReleaseUrl = ref('');
 const pluginUpdateNames = ref<string[]>([]);
 const updateCheckedAt = ref(0);
+/** The last release answer, handed to the updates panel so it can open on the
+ *  already-known update instead of running the check again. */
+const updateInfo = ref<UpdateInfo | null>(null);
 const updateNoticeDismissed = ref(false);
 
 // Auto-refresh polling (Phase 5)
@@ -1104,6 +1113,7 @@ const loadUpdates = async (notify = false, force = false) => {
   const response = await api.checkForUpdates(force);
   if (response.status === 0) {
     const info = response.content;
+    updateInfo.value = info;
     currentVersion.value = info.current_version;
     latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
     updateUrl.value = info.changeset?.compare_url ?? '';

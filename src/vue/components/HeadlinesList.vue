@@ -2843,6 +2843,13 @@ const sanitizePreview = (headline: Headline): string => {
      next feed instead of scrolling further. The transform is deliberately not
      transitioned: a transition on a value driven by touch position trails the
      finger instead of tracking it. */
+  /* At the end of the list the spacer holds the affordance at the top of the
+     scroll area, where the sticky header would cover it and swallow the tap.
+     Sticking a little below the top keeps the pill fully visible and clickable
+     whatever the header measures. */
+  position: sticky;
+  top: var(--ttrss-space-2, 8px);
+  z-index: 1;
   transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
     scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
   transition: background-color var(--ttrss-motion-fast, 120ms) ease,
@@ -2887,9 +2894,12 @@ const sanitizePreview = (headline: Headline): string => {
 }
 
 /* Auto-catchup needs a full viewport of trailing space so the final row can
-   scroll above the list top and be marked read. */
+   scroll above the list top and be marked read. The spacer has to fit the
+   visible list exactly: counted on top of its own padding it grew past the
+   viewport and dragged the end affordance up under the header. */
 .headlines-list[data-auto-catchup='true'] .headlines-end:not(.headlines-end--inline) {
-  min-height: calc(100vh - var(--app-header-height, 44px));
+  box-sizing: border-box;
+  min-height: calc(100dvh - var(--app-header-height, 44px));
 }
 
 .v-application[class*='v-theme--feedly'] #content-wrap#content-wrap #headlines-frame > :not(.pull-refresh) {
