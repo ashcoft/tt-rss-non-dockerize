@@ -1422,7 +1422,7 @@ const switchMotion = ref('');
 let pendingSwitch = 0;
 
 const prefersReducedMotion = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 const runSwitchMotion = (direction: number) => {
   // Nothing to animate for a reader who asked for no motion, and leaving the
@@ -1434,7 +1434,7 @@ const runSwitchMotion = (direction: number) => {
   // Clear first: re-applying the same class is a no-op for the animation, so a
   // second switch in the same direction would not play.
   switchMotion.value = '';
-  nextTick(() => {
+  void nextTick(() => {
     switchMotion.value = feedSwitchClass(direction);
   });
 };
