@@ -119,7 +119,7 @@
     </v-alert>
 
     <v-alert
-      v-else-if="checked && info?.latest_release"
+      v-else-if="checked && !info?.check_failed && info?.latest_release"
       type="success"
       variant="tonal"
       density="compact"
@@ -129,7 +129,7 @@
     </v-alert>
 
     <v-alert
-      v-else-if="checked && !info?.latest_release"
+      v-else-if="checked && !info?.check_failed && !info?.latest_release"
       type="info"
       variant="tonal"
       density="compact"
@@ -351,8 +351,8 @@ const releaseNotes = computed(() => {
   return latest ? [latest] : [];
 });
 
-const versionParts = (version: string): number[] | null => {
-  const match = /(\d+(?:\.\d+)*)$/.exec(version.trim());
+const versionParts = (version: string | null | undefined): number[] | null => {
+  const match = /(\d+(?:\.\d+)*)$/.exec((version ?? '').trim());
   return match ? match[1].split('.').map(Number) : null;
 };
 
@@ -526,7 +526,7 @@ const pollUpdate = async () => {
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
   if (!answer.check_failed || !known?.changeset) return answer;
 
-  const running = versionParts(answer.current_version ?? '');
+  const running = versionParts(answer.current_version);
   const offered = versionParts(known.changeset.id);
   if (running && offered && compareVersions(offered, running) <= 0) return answer;
 
@@ -634,7 +634,7 @@ onMounted(async () => {
   // open asks the backend for a fresh list.
   // Only a pending update is worth showing from the seed: with nothing to act
   // on, opening the tab has to ask for a fresh list.
-  const seeded = Boolean(props.initialInfo?.changeset) || Boolean(props.initialInfo?.plugins?.length);
+  const seeded = Boolean(props.initialInfo?.changeset) || Boolean(props.initialInfo?.plugins.length);
   await check(!seeded, seeded);
   await pollUpdate();
 });

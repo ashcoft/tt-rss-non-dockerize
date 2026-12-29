@@ -797,7 +797,9 @@ test('a cached open reports a failed core check', async () => {
   try {
     await nextTick();
     await nextTick();
-    assert.match(textOf(mounted.root.children), /Could not check for updates/);
+    const text = textOf(mounted.root.children);
+    assert.match(text, /Could not check for updates/);
+    assert.doesNotMatch(text, /Update checks are disabled/);
   } finally {
     mounted.app.unmount();
     updateAnswer = null;
