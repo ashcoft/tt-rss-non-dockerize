@@ -273,6 +273,7 @@
       :initial-tab="prefsTab"
       :initial-update-info="updateInfo"
       @notify="showMessage"
+      @update-info="onUpdateInfo"
     />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
     <GeneratedFeedDialog
@@ -2059,6 +2060,12 @@ const openSystemLog = () => {
 };
 
 /** Open the System tab, which hosts the core update panel. */
+/** Keep the seed in step with the release the updates panel just learned about,
+ *  so reopening the tab cannot offer an update that is already installed. */
+const onUpdateInfo = (value: UpdateInfo) => {
+  updateInfo.value = value;
+};
+
 const openSystemUpdates = () => {
   prefsTab.value = 'updates';
   prefsOpen.value = true;

@@ -241,7 +241,11 @@
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="updates">
-            <UpdatesPanel v-if="tab === 'updates'" :initial-info="initialUpdateInfo" />
+            <UpdatesPanel
+              v-if="tab === 'updates'"
+              :initial-info="initialUpdateInfo"
+              @info="(value) => emit('update-info', value)"
+            />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="users">
@@ -295,6 +299,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
   (e: 'notify', text: string, type: 'success' | 'error' | 'info'): void;
+  (e: 'update-info', value: UpdateInfo): void;
 }>();
 
 const tab = ref(props.initialTab ?? 'general');

@@ -2899,6 +2899,7 @@ const sanitizePreview = (headline: Headline): string => {
    viewport and dragged the end affordance up under the header. */
 .headlines-list[data-auto-catchup='true'] .headlines-end:not(.headlines-end--inline) {
   box-sizing: border-box;
+  min-height: calc(100vh - var(--app-header-height, 44px));
   min-height: calc(100dvh - var(--app-header-height, 44px));
 }
 
