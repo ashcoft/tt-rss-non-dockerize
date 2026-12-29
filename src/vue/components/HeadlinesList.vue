@@ -3067,6 +3067,7 @@ const sanitizePreview = (headline: Headline): string => {
 @media (prefers-reduced-motion: reduce) {
   .headlines-end-next-unread {
     transform: none;
+    transition: none;
   }
 
   .headlines-end-next-unread.armed .headlines-end-arrow {
