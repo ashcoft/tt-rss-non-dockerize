@@ -1773,10 +1773,16 @@ const feedSwitchDirection = ref(0);
 const feedSwitchSeq = ref(0);
 const feedSwitchTarget = ref<string | null>(null);
 
-const markFeedSwitch = (direction: number, feedId: number | string | null | undefined) => {
+const markFeedSwitch = (
+  direction: number,
+  feedId: number | string | null | undefined,
+  isCat?: boolean
+) => {
   if (!isFeedSwitchTarget(direction, feedId)) return;
   feedSwitchDirection.value = direction;
-  feedSwitchTarget.value = String(feedId);
+  // A category and a feed can share an id, and the list only knows which one it
+  // shows through its view key, so the target keeps the kind too.
+  feedSwitchTarget.value = `${feedId}:${isCat ? 1 : 0}`;
   feedSwitchSeq.value += 1;
 };
 
@@ -1801,7 +1807,7 @@ const handleNextUnread = async () => {
       showMessage('No unread feed found', 'info');
       return;
     }
-    markFeedSwitch(1, next.id);
+    markFeedSwitch(1, next.id, next.isCat);
     await handleFeedSelect(next.id, next.isCat);
   } finally {
     nextUnreadGuard.release();
@@ -2249,7 +2255,7 @@ const handleHotkey = (action: string): void => {
     case 'prev_feed': {
       const next = feedsStore.nextFeed(action === 'next_feed' ? 1 : -1);
       if (next) {
-        markFeedSwitch(feedSwitchDirectionForAction(action), next.id);
+        markFeedSwitch(feedSwitchDirectionForAction(action), next.id, next.isCat);
         runDetached(handleFeedSelect(next.id, next.isCat), 'feed navigation');
       }
       break;
@@ -2258,7 +2264,7 @@ const handleHotkey = (action: string): void => {
     case 'prev_unread_feed': {
       const next = feedsStore.nextUnreadFeed(action === 'next_unread_feed' ? 1 : -1);
       if (next) {
-        markFeedSwitch(feedSwitchDirectionForAction(action), next.id);
+        markFeedSwitch(feedSwitchDirectionForAction(action), next.id, next.isCat);
         runDetached(handleFeedSelect(next.id, next.isCat), 'unread feed navigation');
       }
       break;

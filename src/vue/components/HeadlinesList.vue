@@ -87,7 +87,6 @@
       <div
         class="headlines-list-content"
         :class="[{ 'headlines-grid': combined && grid }, switchMotion]"
-        @animationend="onSwitchAnimationEnd"
       >
         <template v-for="(headline, headlineIndex) in displayHeadlines" :key="headline.id">
         <div
@@ -1436,6 +1435,8 @@ const runSwitchMotion = (direction: number) => {
   switchMotion.value = '';
   void nextTick(() => {
     switchMotion.value = feedSwitchClass(direction);
+    if (switchTimer) clearTimeout(switchTimer);
+    switchTimer = setTimeout(finishSwitchMotion, SWITCH_MOTION_MS);
   });
 };
 
@@ -1445,21 +1446,25 @@ const settleSwitch = () => {
   if (!direction) return;
   // A manual selection or a failed load replaces the request the reader made
   // with the shortcut. Only the feed the switch asked for gets the motion.
-  const shownFeed = String(props.viewKey ?? '').split(':')[0];
-  if (props.feedSwitchFailed || shownFeed !== String(props.feedSwitchTarget ?? '')) return;
+  const shown = String(props.viewKey ?? '').split(':');
+  const shownTarget = `${shown[0]}:${shown[1]}`;
+  if (props.feedSwitchFailed || shownTarget !== String(props.feedSwitchTarget ?? '')) return;
   // An empty feed renders the end affordance instead of the rows, so there is
   // nothing to slide and no element left to report the animation's end.
   if (!props.headlines.length) return;
   runSwitchMotion(direction);
 };
 
-// A finished animation must not leave its name on the list: turning reduced
-// motion off later would restart it. `feed-switch-done` keeps the plain
-// entrance from replaying on the same element. The ordinary entrance runs on
-// this element too, so only the switch animations end a switch.
-const onSwitchAnimationEnd = (event: AnimationEvent) => {
-  if (event.target !== event.currentTarget) return;
-  if (!event.animationName.startsWith('feed-switch-')) return;
+// Generous next to the 240ms animation: the class must outlive it, but not the
+// reader's attention. A timer rather than `animationend` because the animation
+// does not start at all when the list is hidden or motion is turned off
+// mid-flight, and the class would then stay to play later.
+const SWITCH_MOTION_MS = 320;
+let switchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const finishSwitchMotion = () => {
+  // `feed-switch-done` keeps the plain entrance from replaying on the element
+  // the switch just used.
   switchMotion.value = 'feed-switch-done';
 };
 
@@ -1496,6 +1501,11 @@ watch(
     settleSwitch();
   }
 );
+
+onUnmounted(() => {
+  if (switchTimer) clearTimeout(switchTimer);
+  switchTimer = null;
+});
 
 const { pullDistance, refreshing, nextUnreadPull, stopRefreshing } = usePullAndSwipe(listRef, {
   onRefresh: () => emit('pull-refresh'),
