@@ -520,15 +520,17 @@ const pollUpdate = async () => {
 
 /**
  * A quiet refresh reads the server's hour-long cache, which drops the release
- * when GitHub cannot be reached. Keep the offer the toolbar is still announcing
- * unless the answer proves it is already installed.
+ * when GitHub cannot be reached. Keep the offer the toolbar is still announcing,
+ * but only where the server would still act on it: `RPC::_is_newer_release()`
+ * treats a version it cannot read as never newer, so an untagged build gets no
+ * offer from either side and the Update button cannot be dead.
  */
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
   if (!answer.check_failed || !known?.changeset) return answer;
 
   const running = versionParts(answer.current_version);
   const offered = versionParts(known.changeset.id);
-  if (running && offered && compareVersions(offered, running) <= 0) return answer;
+  if (!running || !offered || compareVersions(offered, running) <= 0) return answer;
 
   return {
     ...answer,
