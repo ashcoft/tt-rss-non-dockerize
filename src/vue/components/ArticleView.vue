@@ -515,11 +515,30 @@ const sanitizedContent = computed(() =>
 
       <!-- Score, note and tags, compacted to the legacy post footer. -->
       <div class="article-tools">
-        <div class="score-row">
-          <span class="score-label">Score: {{ article.score ?? 0 }}</span>
-          <v-btn size="x-small" variant="text" @click="bumpScore(-100)">-100</v-btn>
-          <v-btn size="x-small" variant="text" @click="bumpScore(0)">0</v-btn>
-          <v-btn size="x-small" variant="text" @click="bumpScore(100)">+100</v-btn>
+        <div class="article-toolrow">
+          <div class="score-row">
+            <span class="score-label">Score: {{ article.score ?? 0 }}</span>
+            <v-btn size="x-small" variant="text" @click="bumpScore(-100)">-100</v-btn>
+            <v-btn size="x-small" variant="text" @click="bumpScore(0)">0</v-btn>
+            <v-btn size="x-small" variant="text" @click="bumpScore(100)">+100</v-btn>
+          </div>
+          <div class="article-tags-row">
+            <v-icon size="16">mdi-tag-outline</v-icon>
+            <v-combobox
+              v-model="tagDraft"
+              :items="tagSuggestions"
+              chips
+              multiple
+              closable-chips
+              density="compact"
+              variant="plain"
+              hide-details
+              placeholder="Tags"
+              class="article-tags-input"
+              @update:model-value="saveTags"
+              @update:search="onTagSearch"
+            />
+          </div>
         </div>
         <div class="note-row">
           <v-textarea
@@ -541,28 +560,13 @@ const sanitizedContent = computed(() =>
             Save note
           </v-btn>
         </div>
-        <div class="article-tags-row">
-          <v-icon size="16">mdi-tag-outline</v-icon>
-          <v-combobox
-            v-model="tagDraft"
-            :items="tagSuggestions"
-            chips
-            multiple
-            closable-chips
-            density="compact"
-            variant="plain"
-            hide-details
-            class="article-tags-input"
-            @update:model-value="saveTags"
-            @update:search="onTagSearch"
-          />
-        </div>
       </div>
 
       <!-- Article metadata footer -->
-      <footer class="article-footer row">
-        <a :href="article.link" target="_blank" rel="noopener noreferrer">
-          View Original
+      <footer class="article-footer">
+        <a class="original-link" :href="article.link" target="_blank" rel="noopener noreferrer">
+          <v-icon size="16">mdi-open-in-new</v-icon>
+          <span>View original</span>
         </a>
         <div class="relative-actions">
           <v-btn size="x-small" variant="text" @click="emit('mark-relative', article.id, true)">
@@ -852,12 +856,82 @@ const sanitizedContent = computed(() =>
   border: 0;
 }
 
-.article-tools {
+/* The theme pads the post blocks itself and paints them with its own palette,
+   so header, text, tools and footer each landed on a different inset and the
+   tool strips lost their contrast. A single inset, shared by all four, puts the
+   pane back on one column; the colours come from the app tokens so both
+   palettes stay readable. */
+#content-wrap#content-wrap .article-view {
+  --article-inset: clamp(12px, 3vw, 22px);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-content {
+  padding: 0;
+}
+
+#content-wrap#content-wrap .article-view :is(.article-header, .article-body, .article-tools, .article-footer) {
+  padding-inline: var(--article-inset);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* The theme's `.post .content` padding still wins over the plain class, so the
+   body has to be qualified the same way as the strips below it. */
+#content-wrap#content-wrap .article-view .article-body {
+  margin-inline: auto;
+  padding: var(--ttrss-space-4, 16px) var(--article-inset) var(--ttrss-space-6, 32px);
+}
+
+.article-meta {
+  justify-content: flex-start;
+}
+
+/* The header spans the pane so its backdrop covers the scroll area, but its
+   contents stay on the reading column, matching the text below it. */
+#content-wrap#content-wrap .article-view .article-header {
+  padding-block: 10px 8px;
+  padding-inline: max(var(--article-inset), calc((100% - var(--ttrss-measure, 46rem)) / 2));
+  border-bottom: 1px solid rgba(var(--v-theme-on-background), 0.1);
+  background-color: rgb(var(--v-theme-surface));
+}
+
+#content-wrap#content-wrap .article-view .article-header-inner {
+  max-width: none;
+}
+
+#content-wrap#content-wrap .article-view .article-header .title {
+  color: rgb(var(--v-theme-on-surface));
+  font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+  font-weight: 650;
+  line-height: var(--ttrss-leading-tight, 1.3);
+}
+
+#content-wrap#content-wrap .article-view .article-header .title a {
+  color: inherit;
+}
+
+#content-wrap#content-wrap .article-view .article-meta {
+  color: rgba(var(--v-theme-on-background), 0.66);
+}
+
+#content-wrap#content-wrap .article-view .article-tools,
+#content-wrap#content-wrap .article-view .article-footer {
   width: 100%;
   max-width: var(--ttrss-measure, 46rem);
   margin: 0 auto;
-  padding: var(--ttrss-space-2, 8px) clamp(14px, 3vw, 24px) var(--ttrss-space-3, 12px);
   border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
+}
+
+#content-wrap#content-wrap .article-view .article-tools {
+  padding-block: 6px 8px;
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+}
+
+.article-toolrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 .article-tags-row,
@@ -868,7 +942,10 @@ const sanitizedContent = computed(() =>
 }
 
 .article-tags-row {
+  flex: 1 1 12rem;
   align-items: center;
+  min-width: 0;
+  color: rgba(var(--v-theme-on-background), 0.6);
 }
 
 .article-tags-input {
@@ -884,11 +961,25 @@ const sanitizedContent = computed(() =>
   background: transparent;
 }
 
+/* A plain text area gives no hint that the note is editable until it is
+   focused, so the field keeps a quiet surface of its own. */
+/* The theme hides empty elements to strip junk from feed HTML, and a note
+   field with nothing typed in it is one of them. */
+#content-wrap#content-wrap .article-view .note-row :deep(textarea) {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-background), 0.04);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  line-height: 1.5;
+}
+
 .score-row {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
-  margin-top: 2px;
+  margin: 0;
   color: rgba(var(--v-theme-on-background), 0.68);
   font-size: var(--ttrss-text-sm, 0.8125rem);
 }
@@ -897,26 +988,47 @@ const sanitizedContent = computed(() =>
   margin-right: 4px;
 }
 
-.article-footer {
-  width: 100%;
-  max-width: var(--ttrss-measure, 46rem);
-  margin: 0 auto;
-  padding: var(--ttrss-space-3, 12px) clamp(14px, 3vw, 24px);
-  border-top: 1px solid rgba(var(--v-theme-on-background), 0.09);
-}
-
-.relative-actions {
+#content-wrap#content-wrap .article-view .article-footer {
   display: flex;
-  gap: 4px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-block: 6px 12px;
+  color: rgba(var(--v-theme-on-background), 0.66);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  line-height: 1.5;
 }
 
-.article-footer a {
+/* x-small buttons are still 36px tall, which turned the strip into a stack of
+   rows; at text size it reads as the legacy one-line footer. */
+#content-wrap#content-wrap .article-view .article-footer :deep(.v-btn),
+#content-wrap#content-wrap .article-view .score-row :deep(.v-btn),
+#content-wrap#content-wrap .article-view .note-row :deep(.v-btn) {
+  height: 22px;
+  min-height: 22px;
+  padding-inline: 6px;
+  color: rgba(var(--v-theme-on-background), 0.72);
+  font-size: var(--ttrss-text-sm, 0.8125rem);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.article-footer .relative-actions {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 0 auto;
+}
+
+.article-footer .original-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
 }
 
-.article-footer a:hover {
+.article-footer .original-link:hover {
   text-decoration: underline;
 }
 
