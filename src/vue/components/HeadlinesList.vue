@@ -2746,12 +2746,20 @@ const sanitizePreview = (headline: Headline): string => {
   cursor: pointer;
   /* The end affordance is the target of an upward swipe and the end of the list
      cannot scroll, so it follows the finger to show that lifting it opens the
-     next feed instead of scrolling further. */
+     next feed instead of scrolling further. The transform is deliberately not
+     transitioned: a transition on a value driven by touch position trails the
+     finger instead of tracking it. */
   transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
     scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
   transition: background-color var(--ttrss-motion-fast, 120ms) ease,
-    border-color var(--ttrss-motion-fast, 120ms) ease,
-    transform var(--ttrss-motion-fast, 120ms) ease;
+    border-color var(--ttrss-motion-fast, 120ms) ease;
+}
+
+/* Past the commit threshold the pill commits on its own, so the armed state
+   reads even where the arrow cannot move. */
+.headlines-end-next-unread.armed {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.2);
 }
 
 /* The empty state centres a plain action link; keep the pill there too. */
@@ -3012,7 +3020,6 @@ const sanitizePreview = (headline: Headline): string => {
 @media (prefers-reduced-motion: reduce) {
   .headlines-end-next-unread {
     transform: none;
-    transition: none;
   }
 
   .headlines-end-next-unread.armed .headlines-end-arrow {

@@ -144,9 +144,8 @@ export function usePullAndSwipe(
    * it is so the end affordance can follow the finger.
    */
   const trackNextUnreadPull = (axisName: string, deltaY: number) => {
-    if (axisName === 'h') return;
     nextUnreadPull.value =
-      nextUnreadArmed && deltaY < 0
+      axisName !== 'h' && nextUnreadArmed && deltaY < 0
         ? Math.min(1, -deltaY / NEXT_UNREAD_THRESHOLD)
         : 0;
   };
