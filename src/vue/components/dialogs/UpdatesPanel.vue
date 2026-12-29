@@ -351,10 +351,19 @@ const releaseNotes = computed(() => {
   return latest ? [latest] : [];
 });
 
-/** Same rule as RPC::_version_number(): a bare hash never reads as a version. */
+/**
+ * Same rule as RPC::_version_number(): the tag is the last hyphen-separated
+ * segment, optionally prefixed with "v", and a bare hash never reads as one.
+ */
 const versionParts = (version: string | null | undefined): number[] | null => {
-  const match = /(?:^|-)v?(\d+(?:\.\d+)*)$/i.exec((version ?? '').trim());
-  return match ? match[1].split('.').map(Number) : null;
+  const trimmed = (version ?? '').trim();
+  const segment = trimmed.slice(trimmed.lastIndexOf('-') + 1).replace(/^v/i, '');
+
+  if (segment === '' || !/^[0-9.]+$/.test(segment)) return null;
+  const parts = segment.split('.');
+  if (parts.some((part) => part === '')) return null;
+
+  return parts.map(Number);
 };
 
 const compareVersions = (left: number[], right: number[]): number => {
