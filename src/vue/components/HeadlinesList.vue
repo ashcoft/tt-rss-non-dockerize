@@ -1427,16 +1427,15 @@ const runSwitchMotion = (direction: number) => {
 
 watch(
   () => props.feedSwitchSeq ?? 0,
-  async () => {
+  () => {
     pendingSwitch = props.feedSwitchDirection ?? 0;
-    if (!pendingSwitch) return;
-    // A feed that is already cached renders without a loading phase.
-    await nextTick();
-    if (!props.loading) {
-      runSwitchMotion(pendingSwitch);
-      pendingSwitch = 0;
-    }
-  }
+    // While the feed is loading the loading watcher below plays the motion once
+    // the rows arrive; a feed that is already cached never loads.
+    if (!pendingSwitch || props.loading) return;
+    runSwitchMotion(pendingSwitch);
+    pendingSwitch = 0;
+  },
+  { flush: 'post' }
 );
 
 watch(
