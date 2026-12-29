@@ -976,11 +976,15 @@ const sanitizedContent = computed(() =>
   line-height: 1.5;
 }
 
+/* The row shrinks and wraps: on a touch screen the three 44px buttons plus a
+   wide score would otherwise run past a narrow pane. */
 #content-wrap#content-wrap .article-view .score-row {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
+  min-width: 0;
   margin: 0;
   color: rgba(var(--v-theme-on-background), 0.72);
   font-size: var(--ttrss-text-sm, 0.8125rem);
