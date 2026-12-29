@@ -518,20 +518,17 @@ const pollUpdate = async () => {
   }
 };
 
-const versionIsNewer = (candidate: string | null | undefined, current: string | null | undefined): boolean => {
-  const left = versionParts(candidate ?? '');
-  const right = versionParts(current ?? '');
-  return Boolean(left && right) && compareVersions(left, right) > 0;
-};
-
 /**
  * A quiet refresh reads the server's hour-long cache, which drops the release
  * when GitHub cannot be reached. Keep the offer the toolbar is still announcing
- * unless the answer shows it is already installed.
+ * unless the answer proves it is already installed.
  */
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
   if (!answer.check_failed || !known?.changeset) return answer;
-  if (!versionIsNewer(known.changeset.id, answer.current_version)) return answer;
+
+  const running = versionParts(answer.current_version ?? '');
+  const offered = versionParts(known.changeset.id);
+  if (running && offered && compareVersions(offered, running) <= 0) return answer;
 
   return {
     ...answer,

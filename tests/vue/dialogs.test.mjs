@@ -804,3 +804,20 @@ test('a cached open reports a failed core check', async () => {
     delete globalThis.window;
   }
 });
+
+test('an unreadable current version does not drop the offer', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  updateAnswer = failedAnswer('');
+  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  try {
+    await nextTick();
+    await nextTick();
+    assert.match(textOf(mounted.root.children), /A newer release\s+v1\.26\.2\s+is available/);
+  } finally {
+    mounted.app.unmount();
+    updateAnswer = null;
+    delete globalThis.window;
+  }
+});
