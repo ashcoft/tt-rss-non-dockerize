@@ -237,6 +237,8 @@ const props = defineProps<{
   initialInfo?: UpdateInfo | null;
 }>();
 
+const emit = defineEmits<{ (e: 'info', value: UpdateInfo): void }>();
+
 const info = ref<UpdateInfo | null>(props.initialInfo ?? null);
 const checking = ref(false);
 const updatingPlugins = ref(false);
@@ -520,17 +522,27 @@ const pollUpdate = async () => {
   }
 };
 
-const check = async (force = false) => {
+const check = async (force = false, quiet = false) => {
   if (updateRunning.value) return;
 
-  checking.value = true;
-  message.value = '';
+  if (!quiet) {
+    checking.value = true;
+    message.value = '';
+  }
   try {
     const response = await api.checkForUpdates(force);
     if (response.status === 0) {
-      info.value = response.content;
+      // A quiet refresh reads the server's hour-long cache, which drops the
+      // changeset when GitHub is unreachable. Keep the known release rather than
+      // hiding the update the toolbar is still announcing.
+      const known = info.value?.changeset;
+      const failed = response.content.check_failed && known;
+      info.value = failed
+        ? { ...response.content, changeset: known }
+        : response.content;
       versionPendingRefresh.value = false;
       pruneStaleStatus();
+      emit('info', info.value);
     } else {
       message.value = response.error ?? 'Could not check for updates.';
       messageType.value = 'error';
@@ -603,7 +615,9 @@ onMounted(async () => {
   // A seeded panel already shows the release the toolbar announced, so it
   // refreshes from the cached answer without a spinner and only an unseeded
   // open asks the backend for a fresh list.
-  const seeded = Boolean(props.initialInfo);
+  // Only a pending update is worth showing from the seed: with nothing to act
+  // on, opening the tab has to ask for a fresh list.
+  const seeded = Boolean(props.initialInfo?.changeset) || Boolean(props.initialInfo?.plugins?.length);
   await check(!seeded, seeded);
   await pollUpdate();
 });

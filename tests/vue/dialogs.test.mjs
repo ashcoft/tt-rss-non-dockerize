@@ -701,6 +701,23 @@ test('a seeded Updates panel paints the known release and only refreshes the cac
     await nextTick();
     assert.deepEqual(updateCheckCalls, [false]);
     assert.match(firstPaint, /Update now/);
+    // The quiet refresh must not put the spinner over the content it has.
+    assert.doesNotMatch(textOf(mounted.root.children), /Checking for updates/);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+test('a seed with nothing to act on still asks for a fresh release list', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.2' };
+  updateCheckCalls.length = 0;
+  const idle = { ...SEEDED_RELEASE, changeset: null, latest_release: { ...SEEDED_RELEASE.latest_release, tag_name: 'v1.26.2' } };
+  const mounted = mount(Component, { initialInfo: idle });
+  try {
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [true]);
   } finally {
     mounted.app.unmount();
     delete globalThis.window;
