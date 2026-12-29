@@ -925,36 +925,36 @@ const sanitizedContent = computed(() =>
   font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
-.article-toolrow {
+#content-wrap#content-wrap .article-view .article-toolrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
 }
 
-:is(.article-tags-row, .note-row) {
+#content-wrap#content-wrap .article-view :is(.article-tags-row, .note-row) {
   display: flex;
   align-items: flex-start;
   gap: 6px;
 }
 
-.article-tags-row {
+#content-wrap#content-wrap .article-view .article-tags-row {
   flex: 1 1 12rem;
   align-items: center;
   min-width: 0;
   color: rgba(var(--v-theme-on-background), 0.72);
 }
 
-.article-tags-input {
+#content-wrap#content-wrap .article-view .article-tags-input {
   flex: 1;
   min-width: 0;
 }
 
-.article-tags-input :deep(.v-field__outline) {
+#content-wrap#content-wrap .article-view .article-tags-input :deep(.v-field__outline) {
   display: none;
 }
 
-.article-tags-input :deep(.v-field) {
+#content-wrap#content-wrap .article-view .article-tags-input :deep(.v-field) {
   background: transparent;
 }
 
@@ -976,7 +976,7 @@ const sanitizedContent = computed(() =>
   line-height: 1.5;
 }
 
-.score-row {
+#content-wrap#content-wrap .article-view .score-row {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -986,7 +986,7 @@ const sanitizedContent = computed(() =>
   font-size: var(--ttrss-text-sm, 0.8125rem);
 }
 
-.score-label {
+#content-wrap#content-wrap .article-view .score-label {
   margin-right: 4px;
 }
 
@@ -1031,13 +1031,13 @@ const sanitizedContent = computed(() =>
   display: inline-flex;
 }
 
-.article-footer .relative-actions {
+#content-wrap#content-wrap .article-view .article-footer .relative-actions {
   display: flex;
   gap: 2px;
   margin: 0 0 0 auto;
 }
 
-.article-footer .original-link {
+#content-wrap#content-wrap .article-view .article-footer .original-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1045,7 +1045,7 @@ const sanitizedContent = computed(() =>
   text-decoration: none;
 }
 
-.article-footer .original-link:hover {
+#content-wrap#content-wrap .article-view .article-footer .original-link:hover {
   text-decoration: underline;
 }
 
