@@ -196,6 +196,8 @@
             :refresh-token="headlinesStore.refreshToken"
             :content-revision="headlinesStore.contentRevision"
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
+            :feed-switch-direction="feedSwitchDirection"
+            :feed-switch-seq="feedSwitchSeq"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
             @select="handleHeadlineSelect"
@@ -421,6 +423,7 @@ import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
 import { installLegacyPluginBridge, syncLegacyHeadlines } from './utils/legacyPlugins';
 import { createNextUnreadGuard, restoreReloadAction } from './utils/headlineNavigation';
+import { feedSwitchDirectionForAction } from './utils/feedSwitch';
 import { hotkeyArticleIds, moveCursorAndOpen, scrollPaneFor } from './utils/hotkeyTargets';
 import { shouldAnnounceArticle, viewKey } from './utils/readerPlace';
 import { openExternalLink } from './utils/externalLink';
@@ -1759,6 +1762,20 @@ const handleReloadCurrent = async () => {
 /** Open the next feed/category with unread articles, as the legacy end link does. */
 const nextUnreadGuard = createNextUnreadGuard();
 
+/**
+ * Which way the reader is moving through the account. The headline list
+ * animates the incoming feed in that direction; manual picks from the tree
+ * leave it at 0 because the tree already shows which feed was chosen.
+ */
+const feedSwitchDirection = ref(0);
+const feedSwitchSeq = ref(0);
+
+const markFeedSwitch = (direction: number) => {
+  if (!direction) return;
+  feedSwitchDirection.value = direction;
+  feedSwitchSeq.value += 1;
+};
+
 // Selecting another feed (manually or from next-unread) releases the lock even
 // if the plugin-button refresh is slow.
 watch(
@@ -1780,6 +1797,7 @@ const handleNextUnread = async () => {
       showMessage('No unread feed found', 'info');
       return;
     }
+    markFeedSwitch(1);
     await handleFeedSelect(next.id, next.isCat);
   } finally {
     nextUnreadGuard.release();
@@ -2226,13 +2244,19 @@ const handleHotkey = (action: string): void => {
     case 'next_feed':
     case 'prev_feed': {
       const next = feedsStore.nextFeed(action === 'next_feed' ? 1 : -1);
-      if (next) runDetached(handleFeedSelect(next.id, next.isCat), 'feed navigation');
+      if (next) {
+        markFeedSwitch(feedSwitchDirectionForAction(action));
+        runDetached(handleFeedSelect(next.id, next.isCat), 'feed navigation');
+      }
       break;
     }
     case 'next_unread_feed':
     case 'prev_unread_feed': {
       const next = feedsStore.nextUnreadFeed(action === 'next_unread_feed' ? 1 : -1);
-      if (next) runDetached(handleFeedSelect(next.id, next.isCat), 'unread feed navigation');
+      if (next) {
+        markFeedSwitch(feedSwitchDirectionForAction(action));
+        runDetached(handleFeedSelect(next.id, next.isCat), 'unread feed navigation');
+      }
       break;
     }
     case 'open_article':

@@ -47,6 +47,8 @@
         v-else-if="!hasMore && !loading"
         type="button"
         class="headlines-empty-action headlines-end-next-unread"
+        :class="{ armed: nextUnreadPull >= 1 }"
+        :style="nextUnreadStyle"
         @click="emit('next-unread')"
       >
         <span>Click to open next unread feed.</span>
@@ -84,7 +86,7 @@
 
       <div
         class="headlines-list-content"
-        :class="{ 'headlines-grid': combined && grid }"
+        :class="[{ 'headlines-grid': combined && grid }, switchMotion]"
       >
         <template v-for="(headline, headlineIndex) in displayHeadlines" :key="headline.id">
         <div
@@ -642,7 +644,13 @@
         class="headlines-end"
         :class="{ 'headlines-end--inline': hasMore }"
       >
-        <button type="button" class="headlines-end-next-unread" @click="emit('next-unread')">
+        <button
+          type="button"
+          class="headlines-end-next-unread"
+          :class="{ armed: nextUnreadPull >= 1 }"
+          :style="nextUnreadStyle"
+          @click="emit('next-unread')"
+        >
           <span>Click to open next unread feed.</span>
           <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
         </button>
@@ -680,6 +688,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
+import { feedSwitchClass } from '../utils/feedSwitch';
 import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
 import { contentHasAnyImage, contentHasYoutubeIframe, sanitizeArticleHtml, stripDuplicateTitleHtml, stripDuplicateTitleFromText, youtubeVideoId } from '../utils/sanitizeArticle';
 import { isVideoOnlyArticle, mediaDisabled as articleMediaDisabled, youtubeEnclosureIds } from '../utils/articleMedia';
@@ -734,6 +743,10 @@ const props = defineProps<{
   refreshToken?: number;
   /** Bumped when a refresh replaced article bodies. */
   contentRevision?: number;
+  /** Direction of the feed change that produced this list: 1 next, -1 prev, 0 none. */
+  feedSwitchDirection?: number;
+  /** Bumped for every feed switch so a repeat in the same direction replays. */
+  feedSwitchSeq?: number;
 }>();
 
 const emit = defineEmits<{
@@ -1392,7 +1405,56 @@ const nextUnreadReady = (target?: EventTarget | null) => {
   });
 };
 
-const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
+/**
+ * Feed-switch motion.
+ *
+ * App reports which way the reader moved. The class is cleared first and set on
+ * the next tick so two switches in the same direction play twice, and it is
+ * only applied once the incoming rows exist: during `loading` the old rows are
+ * still on screen and animating them would look like the current feed moving.
+ */
+const switchMotion = ref('');
+let pendingSwitch = 0;
+
+const runSwitchMotion = (direction: number) => {
+  // Clear first: re-applying the same class is a no-op for the animation, so a
+  // second switch in the same direction would not play.
+  switchMotion.value = '';
+  nextTick(() => {
+    switchMotion.value = feedSwitchClass(direction);
+  });
+};
+
+watch(
+  () => props.feedSwitchSeq ?? 0,
+  async () => {
+    pendingSwitch = props.feedSwitchDirection ?? 0;
+    if (!pendingSwitch) return;
+    // A feed that is already cached renders without a loading phase.
+    await nextTick();
+    if (!props.loading) {
+      runSwitchMotion(pendingSwitch);
+      pendingSwitch = 0;
+    }
+  }
+);
+
+watch(
+  () => props.loading,
+  (loading) => {
+    if (loading) {
+      // The rows are about to be replaced, which remounts the content and
+      // would otherwise replay the previous switch's animation.
+      switchMotion.value = '';
+      return;
+    }
+    if (!pendingSwitch) return;
+    runSwitchMotion(pendingSwitch);
+    pendingSwitch = 0;
+  }
+);
+
+const { pullDistance, refreshing, nextUnreadPull, stopRefreshing } = usePullAndSwipe(listRef, {
   onRefresh: () => emit('pull-refresh'),
   onSwipeRead: (articleId) => {
     swipedIds.value = new Set([...swipedIds.value, articleId]);
@@ -1408,6 +1470,11 @@ const { pullDistance, refreshing, stopRefreshing } = usePullAndSwipe(listRef, {
     emit('next-unread');
   },
 });
+
+/** Drives the end affordance while an upward swipe is armed. */
+const nextUnreadStyle = computed(() => ({
+  '--next-unread-pull': String(Math.min(1, nextUnreadPull.value)),
+}));
 
 useLongPressContextMenu(listRef);
 
@@ -1753,10 +1820,40 @@ const sanitizePreview = (headline: Headline): string => {
       transform: translateY(4px);
     }
   }
+
+  /* A feed switch reads as movement through the account, not a redraw: the new
+     feed arrives from the side it was reached from. The rows are the only thing
+     that move; the scroll offset stays a hard cut so a swipe's momentum cannot
+     drag the destination down (see pinScrollToTop). */
+  .headlines-list-content.feed-switch-next {
+    animation: feed-switch-next var(--ttrss-motion-slow, 240ms)
+      var(--ttrss-ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards;
+  }
+
+  @keyframes feed-switch-next {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+
+  .headlines-list-content.feed-switch-prev {
+    animation: feed-switch-prev var(--ttrss-motion-slow, 240ms)
+      var(--ttrss-ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards;
+  }
+
+  @keyframes feed-switch-prev {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .headlines-list-content {
+  .headlines-list-content,
+  .headlines-list-content.feed-switch-next,
+  .headlines-list-content.feed-switch-prev {
     animation: none;
   }
 }
@@ -2885,6 +2982,43 @@ const sanitizePreview = (headline: Headline): string => {
   }
 
   .headlines-end-arrow {
+    animation: none;
+  }
+}
+
+/* The end affordance is the target of an upward swipe. It follows the finger
+   once the gesture is armed, so the reader can see that lifting it will open
+   the next feed instead of scrolling further. */
+.headlines-end-next-unread {
+  transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
+    scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .headlines-end-next-unread.armed .headlines-end-arrow {
+    animation: next-unread-armed 900ms var(--ttrss-ease-emphasized, ease-out) infinite;
+  }
+
+  @keyframes next-unread-armed {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headlines-end-next-unread {
+    transform: none;
+    transition: none;
+  }
+
+  .headlines-end-next-unread.armed .headlines-end-arrow {
     animation: none;
   }
 }

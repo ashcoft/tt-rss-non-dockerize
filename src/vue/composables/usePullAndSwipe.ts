@@ -37,6 +37,8 @@ export function usePullAndSwipe(
 ) {
   const pullDistance = ref(0);
   const refreshing = ref(false);
+  /** 0..1 progress of an armed upward swipe at the end of the list. */
+  const nextUnreadPull = ref(0);
 
   let startY = 0;
   let startX = 0;
@@ -109,6 +111,7 @@ export function usePullAndSwipe(
   };
 
   const onTouchStart = (event: TouchEvent) => {
+    nextUnreadPull.value = 0;
     nextUnreadArmed = false;
     nextUnreadView = undefined;
     nextUnreadTarget = null;
@@ -154,6 +157,16 @@ export function usePullAndSwipe(
       }
     }
 
+    // The end of the list cannot scroll any further, so an armed upward swipe
+    // has no feedback of its own until it commits. Track how far it is past
+    // the threshold so the affordance can follow the finger.
+    if (axis !== 'h') {
+      nextUnreadPull.value =
+        nextUnreadArmed && deltaY < 0
+          ? Math.min(1, -deltaY / NEXT_UNREAD_THRESHOLD)
+          : 0;
+    }
+
     if (!row || axis === 'v') return;
     dx = deltaX;
 
@@ -183,6 +196,7 @@ export function usePullAndSwipe(
   const onTouchEnd = (event: TouchEvent) => {
     const advance = nextUnreadArmed;
     nextUnreadArmed = false;
+    nextUnreadPull.value = 0;
 
     if (advance && event.touches.length === 0 && event.changedTouches.length) {
       const touch = event.changedTouches[0];
@@ -245,6 +259,7 @@ export function usePullAndSwipe(
   const onTouchCancel = () => {
     pulling = false;
     pullDistance.value = 0;
+    nextUnreadPull.value = 0;
     nextUnreadArmed = false;
     nextUnreadView = undefined;
     nextUnreadTarget = null;
@@ -272,5 +287,5 @@ export function usePullAndSwipe(
     cleanupSwipe();
   });
 
-  return { pullDistance, refreshing, stopRefreshing };
+  return { pullDistance, refreshing, nextUnreadPull, stopRefreshing };
 }
