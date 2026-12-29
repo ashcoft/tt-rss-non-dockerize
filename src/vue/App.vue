@@ -1109,12 +1109,13 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
   }
 };
 
-/** Counts applied answers, so a slower request cannot replace a newer one. */
-let updateInfoSequence = 0;
+/** Ids of the checks that started, and of the answer the shell is showing. */
+let updateRequestId = 0;
+let appliedRequestId = 0;
 
 /** Everything the shell shows about releases, from one answer. */
-const applyUpdateInfo = (info: UpdateInfo) => {
-  updateInfoSequence++;
+const applyUpdateInfo = (info: UpdateInfo, requestId = ++updateRequestId) => {
+  appliedRequestId = requestId;
   updateInfo.value = info;
   currentVersion.value = info.current_version;
   latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
@@ -1125,47 +1126,49 @@ const applyUpdateInfo = (info: UpdateInfo) => {
   updateCheckedAt.value = info.checked_at;
 };
 
-const loadUpdates = async (notify = false, force = false) => {
-  // A forced check is the freshest data there is; a quiet one gives way to a
-  // panel answer that landed while it was in flight.
-  const sequence = updateInfoSequence;
-  const response = await api.checkForUpdates(force);
-  if (response.status === 0 && (force || sequence === updateInfoSequence)) {
-    const info = response.content;
-    applyUpdateInfo(info);
+/** Report the state of an answer the admin asked for by hand. */
+const announceUpdate = (info: UpdateInfo) => {
+  // Only an explicit check brings a dismissed notice back.
+  updateNoticeDismissed.value = false;
+  const messages: string[] = [];
 
-    if (notify) {
-      // Only an explicit check brings a dismissed notice back.
-      updateNoticeDismissed.value = false;
-      const messages: string[] = [];
-
-      // Cause-neutral: the flag is also set when GitHub answers with something
-      // unusable, not only when it cannot be reached.
-      if (info.check_failed) {
-        messages.push('Could not check for updates; the latest release could not be retrieved.');
-      }
-
-      // Local plugin updates do not depend on GitHub, so they are still reported
-      // when the release check failed.
-      if (info.changeset) {
-        messages.push(`New release ${info.changeset.id} is available`);
-      } else if (info.plugins.length > 0) {
-        messages.push(`${info.plugins.length} local plugin update(s) available`);
-      }
-
-      if (messages.length === 0) {
-        messages.push('You are running the latest release');
-      }
-
-      let color: 'success' | 'error' | 'info' | 'warning' = 'success';
-      if (info.check_failed) color = 'warning';
-      else if (info.changeset || info.plugins.length > 0) color = 'info';
-
-      showMessage(messages.join(' '), color);
-    }
-  } else if (notify) {
-    showMessage(response.error ?? 'Could not check for updates', 'error');
+  // Cause-neutral: the flag is also set when GitHub answers with something
+  // unusable, not only when it cannot be reached.
+  if (info.check_failed) {
+    messages.push('Could not check for updates; the latest release could not be retrieved.');
   }
+
+  // Local plugin updates do not depend on GitHub, so they are still reported
+  // when the release check failed.
+  if (info.changeset) {
+    messages.push(`New release ${info.changeset.id} is available`);
+  } else if (info.plugins.length > 0) {
+    messages.push(`${info.plugins.length} local plugin update(s) available`);
+  }
+
+  if (messages.length === 0) {
+    messages.push('You are running the latest release');
+  }
+
+  let color: 'success' | 'error' | 'info' | 'warning' = 'success';
+  if (info.check_failed) color = 'warning';
+  else if (info.changeset || info.plugins.length > 0) color = 'info';
+
+  showMessage(messages.join(' '), color);
+};
+
+const loadUpdates = async (notify = false, force = false) => {
+  const request = ++updateRequestId;
+  const response = await api.checkForUpdates(force);
+
+  if (response.status !== 0) {
+    if (notify) showMessage(response.error ?? 'Could not check for updates', 'error');
+    return;
+  }
+
+  // A newer answer is already on screen, so this one is older data.
+  if (request >= appliedRequestId) applyUpdateInfo(response.content, request);
+  if (notify && updateInfo.value) announceUpdate(updateInfo.value);
 };
 
 /** Fetch the search stemming languages once the session is available. */

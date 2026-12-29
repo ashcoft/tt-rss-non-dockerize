@@ -368,11 +368,15 @@ const versionParts = (version: string | null | undefined): number[] | null => {
 
 /** Orders like PHP's `version_compare`: `1.26` is older than `1.26.0`. */
 const compareVersions = (left: number[], right: number[]): number => {
-  const shared = Math.min(left.length, right.length);
-  for (const [index, value] of left.slice(0, shared).entries()) {
-    const other = right.at(index) ?? 0;
-    if (value !== other) return value - other;
+  const pendingLeft = [...left];
+  const pendingRight = [...right];
+
+  while (pendingLeft.length > 0 && pendingRight.length > 0) {
+    const a = pendingLeft.shift() ?? 0;
+    const b = pendingRight.shift() ?? 0;
+    if (a !== b) return a - b;
   }
+
   return left.length - right.length;
 };
 
