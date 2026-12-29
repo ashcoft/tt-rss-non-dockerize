@@ -535,21 +535,27 @@ const pollUpdate = async () => {
  * treats a version it cannot read as never newer, so an untagged build gets no
  * offer from either side and the Update button cannot be dead.
  */
+/** True only when both versions read as releases and `candidate` is the later one. */
+const isNewer = (candidate: string | null | undefined, current: string | null | undefined): boolean => {
+  const left = versionParts(candidate);
+  const right = versionParts(current);
+  return Boolean(left && right) && compareVersions(left, right) > 0;
+};
+
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
   if (!answer.check_failed || !known) return answer;
 
-  // The notes the panel already loaded are better than none.
+  // The notes the panel already loaded are better than none, but a release the
+  // server has moved past must not be labelled "Latest release".
   const notes = {
-    latest_release: answer.latest_release ?? known.latest_release,
+    latest_release: answer.latest_release
+      ?? (isNewer(known.latest_release?.tag_name, answer.current_version) ? known.latest_release : null),
     releases: answer.releases.length > 0 ? answer.releases : known.releases,
   };
 
   // A changeset the server sent wins over the panel's copy of an older one.
   if (answer.changeset || !known.changeset) return { ...answer, ...notes };
-
-  const running = versionParts(answer.current_version);
-  const offered = versionParts(known.changeset.id);
-  if (!running || !offered || compareVersions(offered, running) <= 0) return { ...answer, ...notes };
+  if (!isNewer(known.changeset.id, answer.current_version)) return { ...answer, ...notes };
 
   return { ...answer, ...notes, changeset: known.changeset };
 };
