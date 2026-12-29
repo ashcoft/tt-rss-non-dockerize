@@ -1110,19 +1110,24 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
 };
 
 /** Check for a newer core release and updated local plugins (admins only). */
+/** Everything the shell shows about releases, from one answer. */
+const applyUpdateInfo = (info: UpdateInfo) => {
+  updateInfo.value = info;
+  currentVersion.value = info.current_version;
+  latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
+  updateUrl.value = info.changeset?.compare_url ?? '';
+  latestReleaseUrl.value = info.latest_release?.html_url ?? '';
+  pluginUpdateNames.value = info.plugins;
+  pluginUpdatesAvailable.value = info.plugins.length > 0;
+  updateCheckedAt.value = info.checked_at;
+  updateNoticeDismissed.value = false;
+};
+
 const loadUpdates = async (notify = false, force = false) => {
   const response = await api.checkForUpdates(force);
   if (response.status === 0) {
     const info = response.content;
-    updateInfo.value = info;
-    currentVersion.value = info.current_version;
-    latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
-    updateUrl.value = info.changeset?.compare_url ?? '';
-    latestReleaseUrl.value = info.latest_release?.html_url ?? '';
-    pluginUpdateNames.value = info.plugins;
-    pluginUpdatesAvailable.value = info.plugins.length > 0;
-    updateCheckedAt.value = info.checked_at;
-    updateNoticeDismissed.value = false;
+    applyUpdateInfo(info);
 
     if (notify) {
       const messages: string[] = [];
@@ -2060,11 +2065,11 @@ const openSystemLog = () => {
 };
 
 /** Open the System tab, which hosts the core update panel. */
-/** Keep the seed in step with the release the updates panel just learned about,
- *  so reopening the tab cannot offer an update that is already installed. */
-const onUpdateInfo = (value: UpdateInfo) => {
-  updateInfo.value = value;
-};
+/**
+ * Keep the shell in step with what the updates panel learned, so the notice and
+ * a reopened tab cannot disagree about which release is pending.
+ */
+const onUpdateInfo = (value: UpdateInfo) => applyUpdateInfo(value);
 
 const openSystemUpdates = () => {
   prefsTab.value = 'updates';

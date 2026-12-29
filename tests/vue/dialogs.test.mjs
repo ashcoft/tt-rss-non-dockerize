@@ -53,6 +53,9 @@ const LOCAL_SOURCES = {
 /** The `force` argument of every release check the panels made. */
 const updateCheckCalls = [];
 
+/** Answer the next release checks get; null keeps the default failure. */
+let updateAnswer = null;
+
 /** The plugin surface only renders plugin markup; a placeholder is enough here. */
 const pluginSurfaceStub = {
   default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }),
@@ -107,6 +110,7 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
           updateCore: async () => ({ status: 1, content: null }),
           checkForUpdates: async (force) => {
             updateCheckCalls.push(force);
+            if (updateAnswer) return { status: 0, content: updateAnswer };
             return {
               status: 1,
               content: {
@@ -734,6 +738,51 @@ test('an unseeded Updates panel still asks for a fresh release list', async () =
     assert.deepEqual(updateCheckCalls, [true]);
   } finally {
     mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+const failedAnswer = (currentVersion) => ({
+  current_version: currentVersion,
+  latest_release: null,
+  releases: [],
+  changeset: null,
+  plugins: [],
+  checked_at: 1700000100,
+  check_failed: true,
+});
+
+test('a failed cached refresh keeps an offer the server has not installed yet', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  updateAnswer = failedAnswer('v1.26.1');
+  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  try {
+    await nextTick();
+    await nextTick();
+    const text = textOf(mounted.root.children);
+    assert.match(text, /A newer release\s+v1\.26\.2\s+is available/);
+  } finally {
+    mounted.app.unmount();
+    updateAnswer = null;
+    delete globalThis.window;
+  }
+});
+
+test('a failed cached refresh drops an offer that is already installed', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  updateAnswer = failedAnswer('v1.26.2');
+  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  try {
+    await nextTick();
+    await nextTick();
+    assert.doesNotMatch(textOf(mounted.root.children), /A newer release/);
+  } finally {
+    mounted.app.unmount();
+    updateAnswer = null;
     delete globalThis.window;
   }
 });

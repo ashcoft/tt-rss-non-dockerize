@@ -24,4 +24,7 @@ test('the auto-catchup spacer fits the visible list, padding included', () => {
   const spacer = bodies.find((entry) => entry.includes('100dvh'));
   assert.ok(spacer, 'the auto-catchup spacer rule must size itself from the viewport');
   assert.match(spacer, /box-sizing:\s*border-box/);
+  // The vh fallback keeps the spacer full height on browsers without dvh.
+  assert.match(spacer, /min-height:\s*calc\(100vh - var\(--app-header-height, 44px\)\)/);
+  assert.match(spacer, /min-height:\s*calc\(100dvh - var\(--app-header-height, 44px\)\)/);
 });
