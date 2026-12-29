@@ -143,9 +143,12 @@ export function usePullAndSwipe(
    * no feedback of its own until it commits. Report how far past the threshold
    * it is so the end affordance can follow the finger.
    */
-  const trackNextUnreadPull = (axisName: string, deltaY: number) => {
+  const trackNextUnreadPull = (axisName: string, deltaX: number, deltaY: number) => {
+    // Mirror the release test in `onTouchEnd`, so the pill never reads as ready
+    // for a swipe that is going to be rejected as too horizontal.
+    const vertical = -deltaY > Math.abs(deltaX);
     nextUnreadPull.value =
-      axisName !== 'h' && nextUnreadArmed && deltaY < 0
+      axisName !== 'h' && nextUnreadArmed && vertical
         ? Math.min(1, -deltaY / NEXT_UNREAD_THRESHOLD)
         : 0;
   };
@@ -169,7 +172,7 @@ export function usePullAndSwipe(
       }
     }
 
-    trackNextUnreadPull(axis, deltaY);
+    trackNextUnreadPull(axis, deltaX, deltaY);
 
     if (!row || axis === 'v') return;
     dx = deltaX;

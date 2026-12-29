@@ -87,6 +87,7 @@
       <div
         class="headlines-list-content"
         :class="[{ 'headlines-grid': combined && grid }, switchMotion]"
+        @animationend="onSwitchAnimationEnd"
       >
         <template v-for="(headline, headlineIndex) in displayHeadlines" :key="headline.id">
         <div
@@ -747,6 +748,10 @@ const props = defineProps<{
   feedSwitchDirection?: number;
   /** Bumped for every feed switch so a repeat in the same direction replays. */
   feedSwitchSeq?: number;
+  /** Feed id the pending switch expects to land on; anything else is not a switch. */
+  feedSwitchTarget?: string | null;
+  /** The switch's load failed, so the rows on screen still belong to the old feed. */
+  feedSwitchFailed?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -1416,13 +1421,41 @@ const nextUnreadReady = (target?: EventTarget | null) => {
 const switchMotion = ref('');
 let pendingSwitch = 0;
 
+const prefersReducedMotion = () =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 const runSwitchMotion = (direction: number) => {
+  // Nothing to animate for a reader who asked for no motion, and leaving the
+  // class on would replay the slide if they turn motion back on later.
+  if (prefersReducedMotion()) {
+    switchMotion.value = '';
+    return;
+  }
   // Clear first: re-applying the same class is a no-op for the animation, so a
   // second switch in the same direction would not play.
   switchMotion.value = '';
   nextTick(() => {
     switchMotion.value = feedSwitchClass(direction);
   });
+};
+
+const settleSwitch = () => {
+  const direction = pendingSwitch;
+  pendingSwitch = 0;
+  if (!direction) return;
+  // A manual selection or a failed load replaces the request the reader made
+  // with the shortcut. Only the feed the switch asked for gets the motion.
+  const shownFeed = String(props.viewKey ?? '').split(':')[0];
+  if (props.feedSwitchFailed || shownFeed !== String(props.feedSwitchTarget ?? '')) return;
+  runSwitchMotion(direction);
+};
+
+// A finished animation must not leave its name on the list: turning reduced
+// motion off later would restart it. `feed-switch-done` keeps the plain
+// entrance from replaying on the same element.
+const onSwitchAnimationEnd = (event: AnimationEvent) => {
+  if (event.target !== event.currentTarget) return;
+  switchMotion.value = 'feed-switch-done';
 };
 
 watch(
@@ -1432,8 +1465,7 @@ watch(
     // While the feed is loading the loading watcher below plays the motion once
     // the rows arrive; a feed that is already cached never loads.
     if (!pendingSwitch || props.loading) return;
-    runSwitchMotion(pendingSwitch);
-    pendingSwitch = 0;
+    settleSwitch();
   },
   { flush: 'post' }
 );
@@ -1447,9 +1479,7 @@ watch(
       switchMotion.value = '';
       return;
     }
-    if (!pendingSwitch) return;
-    runSwitchMotion(pendingSwitch);
-    pendingSwitch = 0;
+    settleSwitch();
   }
 );
 
@@ -1839,6 +1869,10 @@ const sanitizePreview = (headline: Headline): string => {
   .headlines-list-content.feed-switch-prev {
     animation: feed-switch-prev var(--ttrss-motion-slow, 240ms)
       var(--ttrss-ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards;
+  }
+
+  .headlines-list-content.feed-switch-done {
+    animation: none;
   }
 
   @keyframes feed-switch-prev {

@@ -198,6 +198,8 @@
             :view-key="`${feedsStore.currentFeedId ?? 'none'}:${feedsStore.currentIsCat ? 1 : 0}:${headlinesStore.searchQuery}`"
             :feed-switch-direction="feedSwitchDirection"
             :feed-switch-seq="feedSwitchSeq"
+            :feed-switch-target="feedSwitchTarget"
+            :feed-switch-failed="Boolean(headlinesStore.error)"
             @toggle-select="headlinesStore.toggleHeadlineSelected"
             @auto-catchup="handleAutoCatchup"
             @select="handleHeadlineSelect"
@@ -1769,10 +1771,12 @@ const nextUnreadGuard = createNextUnreadGuard();
  */
 const feedSwitchDirection = ref(0);
 const feedSwitchSeq = ref(0);
+const feedSwitchTarget = ref<string | null>(null);
 
-const markFeedSwitch = (direction: number) => {
-  if (!direction) return;
+const markFeedSwitch = (direction: number, feedId: number | string | null) => {
+  if (!direction || feedId == null) return;
   feedSwitchDirection.value = direction;
+  feedSwitchTarget.value = String(feedId);
   feedSwitchSeq.value += 1;
 };
 
@@ -1797,7 +1801,7 @@ const handleNextUnread = async () => {
       showMessage('No unread feed found', 'info');
       return;
     }
-    markFeedSwitch(1);
+    markFeedSwitch(1, next.id);
     await handleFeedSelect(next.id, next.isCat);
   } finally {
     nextUnreadGuard.release();
@@ -2245,7 +2249,7 @@ const handleHotkey = (action: string): void => {
     case 'prev_feed': {
       const next = feedsStore.nextFeed(action === 'next_feed' ? 1 : -1);
       if (next) {
-        markFeedSwitch(feedSwitchDirectionForAction(action));
+        markFeedSwitch(feedSwitchDirectionForAction(action), next.id);
         runDetached(handleFeedSelect(next.id, next.isCat), 'feed navigation');
       }
       break;
@@ -2254,7 +2258,7 @@ const handleHotkey = (action: string): void => {
     case 'prev_unread_feed': {
       const next = feedsStore.nextUnreadFeed(action === 'next_unread_feed' ? 1 : -1);
       if (next) {
-        markFeedSwitch(feedSwitchDirectionForAction(action));
+        markFeedSwitch(feedSwitchDirectionForAction(action), next.id);
         runDetached(handleFeedSelect(next.id, next.isCat), 'unread feed navigation');
       }
       break;
