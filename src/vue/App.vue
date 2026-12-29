@@ -1109,9 +1109,12 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
   }
 };
 
-/** Check for a newer core release and updated local plugins (admins only). */
+/** Counts applied answers, so a slower request cannot replace a newer one. */
+let updateInfoSequence = 0;
+
 /** Everything the shell shows about releases, from one answer. */
 const applyUpdateInfo = (info: UpdateInfo) => {
+  updateInfoSequence++;
   updateInfo.value = info;
   currentVersion.value = info.current_version;
   latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
@@ -1123,8 +1126,10 @@ const applyUpdateInfo = (info: UpdateInfo) => {
 };
 
 const loadUpdates = async (notify = false, force = false) => {
+  // A panel answer that lands while this request is in flight is the newer one.
+  const sequence = updateInfoSequence;
   const response = await api.checkForUpdates(force);
-  if (response.status === 0) {
+  if (response.status === 0 && sequence === updateInfoSequence) {
     const info = response.content;
     applyUpdateInfo(info);
 

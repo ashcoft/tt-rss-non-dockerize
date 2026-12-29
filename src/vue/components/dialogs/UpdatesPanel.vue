@@ -366,13 +366,13 @@ const versionParts = (version: string | null | undefined): number[] | null => {
   return parts.map(Number);
 };
 
+/** Orders like PHP's `version_compare`: `1.26` is older than `1.26.0`. */
 const compareVersions = (left: number[], right: number[]): number => {
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const a = left[index] ?? 0;
-    const b = right[index] ?? 0;
-    if (a !== b) return a - b;
+  const shared = Math.min(left.length, right.length);
+  for (let index = 0; index < shared; index++) {
+    if (left[index] !== right[index]) return left[index] - right[index];
   }
-  return 0;
+  return left.length - right.length;
 };
 
 /** Version of the code that rendered this page (see include/vue_shell.php). */
@@ -549,7 +549,7 @@ const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): Updat
   // server has moved past must not be labelled "Latest release".
   const notes = {
     latest_release: answer.latest_release
-      ?? (isNewer(known.latest_release?.tag_name, answer.current_version) ? known.latest_release : null),
+      ?? (isNewer(answer.current_version, known.latest_release?.tag_name) ? null : known.latest_release),
     releases: answer.releases.length > 0 ? answer.releases : known.releases,
   };
 
