@@ -786,3 +786,21 @@ test('a failed cached refresh drops an offer that is already installed', async (
     delete globalThis.window;
   }
 });
+
+test('a cached open reports a failed core check', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  updateAnswer = { ...failedAnswer('v1.26.1'), plugins: ['auth_ldap'] };
+  const pluginsOnly = { ...SEEDED_RELEASE, changeset: null, plugins: ['auth_ldap'] };
+  const mounted = mount(Component, { initialInfo: pluginsOnly });
+  try {
+    await nextTick();
+    await nextTick();
+    assert.match(textOf(mounted.root.children), /Could not check for updates/);
+  } finally {
+    mounted.app.unmount();
+    updateAnswer = null;
+    delete globalThis.window;
+  }
+});

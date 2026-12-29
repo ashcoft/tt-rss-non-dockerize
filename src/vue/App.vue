@@ -1120,7 +1120,6 @@ const applyUpdateInfo = (info: UpdateInfo) => {
   pluginUpdateNames.value = info.plugins;
   pluginUpdatesAvailable.value = info.plugins.length > 0;
   updateCheckedAt.value = info.checked_at;
-  updateNoticeDismissed.value = false;
 };
 
 const loadUpdates = async (notify = false, force = false) => {
@@ -1130,6 +1129,8 @@ const loadUpdates = async (notify = false, force = false) => {
     applyUpdateInfo(info);
 
     if (notify) {
+      // Only an explicit check brings a dismissed notice back.
+      updateNoticeDismissed.value = false;
       const messages: string[] = [];
 
       // Cause-neutral: the flag is also set when GitHub answers with something

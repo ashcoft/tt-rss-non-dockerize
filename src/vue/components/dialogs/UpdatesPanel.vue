@@ -567,8 +567,10 @@ const check = async (force = false, quiet = false) => {
       messageType.value = 'error';
     }
   } finally {
-    if (request === checkSequence && !quiet) {
-      checking.value = false;
+    if (request === checkSequence) {
+      // A quiet answer still counts as a completed check: its `check_failed`
+      // warning has to be shown even though no spinner ever ran.
+      if (!quiet) checking.value = false;
       checked.value = true;
     }
   }
