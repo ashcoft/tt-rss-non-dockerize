@@ -536,7 +536,8 @@ const pollUpdate = async () => {
  * offer from either side and the Update button cannot be dead.
  */
 const mergeReleaseAnswer = (known: UpdateInfo | null, answer: UpdateInfo): UpdateInfo => {
-  if (!answer.check_failed || !known?.changeset) return answer;
+  // A changeset the server sent wins: it is the answer, not a copy of an older one.
+  if (!answer.check_failed || answer.changeset || !known?.changeset) return answer;
 
   const running = versionParts(answer.current_version);
   const offered = versionParts(known.changeset.id);
