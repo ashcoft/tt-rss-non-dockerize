@@ -1110,14 +1110,20 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
   }
 };
 
-/** Ids of the checks that started, and of the answers the shell is showing. */
-let updateRequestId = 0;
-let appliedRequestId = 0;
-let appliedForcedId = 0;
+/** When the request that produced the answer on screen started. */
+let appliedStart = 0;
 
-/** Everything the shell shows about releases, from one answer. */
-const applyUpdateInfo = (info: UpdateInfo, requestId = ++updateRequestId) => {
-  appliedRequestId = requestId;
+/**
+ * Everything the shell shows about releases, from one answer.
+ *
+ * Answers are ordered by when their request started, not by when they arrived,
+ * so a slow answer cannot replace a newer one. Returns false when the answer is
+ * older than the one on screen.
+ */
+const applyUpdateInfo = (info: UpdateInfo, startedAt = Date.now()): boolean => {
+  if (startedAt < appliedStart) return false;
+
+  appliedStart = startedAt;
   updateInfo.value = info;
   currentVersion.value = info.current_version;
   latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
@@ -1126,6 +1132,8 @@ const applyUpdateInfo = (info: UpdateInfo, requestId = ++updateRequestId) => {
   pluginUpdateNames.value = info.plugins;
   pluginUpdatesAvailable.value = info.plugins.length > 0;
   updateCheckedAt.value = info.checked_at;
+
+  return true;
 };
 
 /** Report the state of an answer the admin asked for by hand. */
@@ -1160,7 +1168,7 @@ const announceUpdate = (info: UpdateInfo) => {
 };
 
 const loadUpdates = async (notify = false, force = false) => {
-  const request = ++updateRequestId;
+  const startedAt = Date.now();
   const response = await api.checkForUpdates(force);
 
   if (response.status !== 0) {
@@ -1168,16 +1176,10 @@ const loadUpdates = async (notify = false, force = false) => {
     return;
   }
 
-  // A quiet read gives way to anything newer; a forced check only gives way to a
-  // newer forced check, because the admin is waiting for fresh data.
-  const newest = force ? request >= appliedForcedId : request >= appliedRequestId;
   const answer = mergeReleaseAnswer(updateInfo.value, response.content);
-  if (newest) {
-    applyUpdateInfo(answer, request);
-    if (force) appliedForcedId = request;
-  }
+  const applied = applyUpdateInfo(answer, startedAt);
 
-  if (notify) announceUpdate(newest ? answer : updateInfo.value ?? answer);
+  if (notify) announceUpdate(applied ? answer : updateInfo.value ?? answer);
 };
 
 /** Fetch the search stemming languages once the session is available. */
@@ -2088,7 +2090,7 @@ const openSystemLog = () => {
  * Keep the shell in step with what the updates panel learned, so the notice and
  * a reopened tab cannot disagree about which release is pending.
  */
-const onUpdateInfo = (value: UpdateInfo) => {
+const onUpdateInfo = (value: UpdateInfo, startedAt?: number) => {
   const previous = updateInfo.value;
   // A release or a plugin the user has not been told about yet brings the
   // dismissed notice back. A plugin that dropped off the list was installed, so
@@ -2096,7 +2098,7 @@ const onUpdateInfo = (value: UpdateInfo) => {
   const differentRelease = Boolean(value.changeset) && value.changeset?.id !== previous?.changeset?.id;
   const unseen = differentRelease
     || value.plugins.some((name) => !(previous?.plugins ?? []).includes(name));
-  applyUpdateInfo(value);
+  applyUpdateInfo(value, startedAt);
   if (unseen) updateNoticeDismissed.value = false;
 };
 
