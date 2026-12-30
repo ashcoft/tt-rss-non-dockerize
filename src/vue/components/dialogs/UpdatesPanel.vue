@@ -235,7 +235,7 @@ const props = defineProps<{
   initialInfo?: UpdateInfo | null;
 }>();
 
-const emit = defineEmits<{ (e: 'info', value: UpdateInfo): void }>();
+const emit = defineEmits<{ (e: 'info', value: UpdateInfo, startedAt: number): void }>();
 
 const info = ref<UpdateInfo | null>(props.initialInfo ?? null);
 const checking = ref(false);
@@ -454,7 +454,7 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
     // "update available" offer while that request is in flight.
     if (info.value) {
       info.value = { ...info.value, changeset: null };
-      emit('info', info.value);
+      emit('info', info.value, Date.now());
     }
     await check(true);
   } else if (status.state === 'failed') {
@@ -516,6 +516,7 @@ const check = async (force = false, quiet = false) => {
   if (updateRunning.value) return;
 
   const request = ++checkSequence;
+  const startedAt = Date.now();
   if (!quiet) {
     checking.value = true;
     message.value = '';
@@ -531,7 +532,7 @@ const check = async (force = false, quiet = false) => {
       // Only an answer says anything about the release state; a transport error
       // must not be read as "you are running the latest release".
       checked.value = true;
-      emit('info', info.value);
+      emit('info', info.value, startedAt);
     } else {
       message.value = response.error ?? 'Could not check for updates.';
       messageType.value = 'error';
@@ -599,6 +600,15 @@ const reloadPage = () => {
   window.location.reload();
 };
 
+/** The toolbar can answer while this panel is open; its answer is the newer one. */
+watch(
+  () => props.initialInfo,
+  (next) => {
+    if (!next || (info.value && next.checked_at < info.value.checked_at)) return;
+    info.value = next;
+  }
+);
+
 onMounted(async () => {
   // A seeded panel already shows the release the toolbar announced, so it
   // refreshes from the cached answer without a spinner and only an unseeded
@@ -606,7 +616,10 @@ onMounted(async () => {
   // Only a pending update is worth showing from the seed: with nothing to act
   // on, opening the tab has to ask for a fresh list.
   const seeded = Boolean(props.initialInfo?.changeset) || Boolean(props.initialInfo?.plugins.length);
-  await check(!seeded, seeded);
+  // A seed the shell restored from a failed check is a cached offer, so it still
+  // has to ask GitHub instead of sitting behind the failure cooldown.
+  const restored = Boolean(props.initialInfo?.check_failed);
+  await check(!seeded || restored, seeded && !restored);
   await pollUpdate();
 });
 
