@@ -268,7 +268,13 @@
       @changed="handleFeedsChanged"
     />
     <BrowseNewFeedDialog v-model="browseNewFeedOpen" />
-    <PreferencesDialog v-model="prefsOpen" :initial-tab="prefsTab" @notify="showMessage" />
+    <PreferencesDialog
+      v-model="prefsOpen"
+      :initial-tab="prefsTab"
+      :initial-update-info="updateInfo"
+      @notify="showMessage"
+      @update-info="onUpdateInfo"
+    />
     <HotkeyHelpDialog v-model="hotkeyHelpOpen" />
     <GeneratedFeedDialog
       v-model="generatedFeedOpen"
@@ -420,6 +426,7 @@ import GeneratedFeedDialog from './components/dialogs/GeneratedFeedDialog.vue';
 import BrowseNewFeedDialog from './components/dialogs/BrowseNewFeedDialog.vue';
 import { useKeyboard } from './composables/useKeyboard';
 import { runDetached } from './utils/runDetached';
+import { mergeReleaseAnswer } from './utils/updateVersion';
 import { clampPaneSize, keyboardPaneSize, type PaneBounds } from './utils/splitter';
 import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
@@ -448,6 +455,7 @@ import {
   FEED_PUBLISHED,
   FEED_RECENTLY_READ,
   FEED_STARRED,
+  type UpdateInfo,
 } from './api/legacyEndpoints';
 
 const feedsStore = useFeedsStore();
@@ -874,6 +882,9 @@ const latestVersion = ref('');
 const latestReleaseUrl = ref('');
 const pluginUpdateNames = ref<string[]>([]);
 const updateCheckedAt = ref(0);
+/** The last release answer, handed to the updates panel so it can open on the
+ *  already-known update instead of running the check again. */
+const updateInfo = ref<UpdateInfo | null>(null);
 const updateNoticeDismissed = ref(false);
 
 // Auto-refresh polling (Phase 5)
@@ -1099,50 +1110,76 @@ const loadPluginButtons = async (feedId?: number, isCat?: boolean) => {
   }
 };
 
-/** Check for a newer core release and updated local plugins (admins only). */
-const loadUpdates = async (notify = false, force = false) => {
-  const response = await api.checkForUpdates(force);
-  if (response.status === 0) {
-    const info = response.content;
-    currentVersion.value = info.current_version;
-    latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
-    updateUrl.value = info.changeset?.compare_url ?? '';
-    latestReleaseUrl.value = info.latest_release?.html_url ?? '';
-    pluginUpdateNames.value = info.plugins;
-    pluginUpdatesAvailable.value = info.plugins.length > 0;
-    updateCheckedAt.value = info.checked_at;
-    updateNoticeDismissed.value = false;
+/** When the request that produced the answer on screen started. */
+let appliedStart = 0;
 
-    if (notify) {
-      const messages: string[] = [];
+/**
+ * Everything the shell shows about releases, from one answer.
+ *
+ * Answers are ordered by when their request started, not by when they arrived,
+ * so a slow answer cannot replace a newer one. Returns false when the answer is
+ * older than the one on screen.
+ */
+const applyUpdateInfo = (info: UpdateInfo, startedAt = Date.now()): boolean => {
+  if (startedAt < appliedStart) return false;
 
-      // Cause-neutral: the flag is also set when GitHub answers with something
-      // unusable, not only when it cannot be reached.
-      if (info.check_failed) {
-        messages.push('Could not check for updates; the latest release could not be retrieved.');
-      }
+  appliedStart = startedAt;
+  updateInfo.value = info;
+  currentVersion.value = info.current_version;
+  latestVersion.value = info.changeset?.id ?? info.latest_release?.tag_name ?? '';
+  updateUrl.value = info.changeset?.compare_url ?? '';
+  latestReleaseUrl.value = info.latest_release?.html_url ?? '';
+  pluginUpdateNames.value = info.plugins;
+  pluginUpdatesAvailable.value = info.plugins.length > 0;
+  updateCheckedAt.value = info.checked_at;
 
-      // Local plugin updates do not depend on GitHub, so they are still reported
-      // when the release check failed.
-      if (info.changeset) {
-        messages.push(`New release ${info.changeset.id} is available`);
-      } else if (info.plugins.length > 0) {
-        messages.push(`${info.plugins.length} local plugin update(s) available`);
-      }
+  return true;
+};
 
-      if (messages.length === 0) {
-        messages.push('You are running the latest release');
-      }
+/** Report the state of an answer the admin asked for by hand. */
+const announceUpdate = (info: UpdateInfo) => {
+  // Only an explicit check brings a dismissed notice back.
+  updateNoticeDismissed.value = false;
+  const messages: string[] = [];
 
-      let color: 'success' | 'error' | 'info' | 'warning' = 'success';
-      if (info.check_failed) color = 'warning';
-      else if (info.changeset || info.plugins.length > 0) color = 'info';
-
-      showMessage(messages.join(' '), color);
-    }
-  } else if (notify) {
-    showMessage(response.error ?? 'Could not check for updates', 'error');
+  // Cause-neutral: the flag is also set when GitHub answers with something
+  // unusable, not only when it cannot be reached.
+  if (info.check_failed) {
+    messages.push('Could not check for updates; the latest release could not be retrieved.');
   }
+
+  // Local plugin updates do not depend on GitHub, so they are still reported
+  // when the release check failed.
+  if (info.changeset) {
+    messages.push(`New release ${info.changeset.id} is available`);
+  } else if (info.plugins.length > 0) {
+    messages.push(`${info.plugins.length} local plugin update(s) available`);
+  }
+
+  if (messages.length === 0) {
+    messages.push('You are running the latest release');
+  }
+
+  let color: 'success' | 'error' | 'info' | 'warning' = 'success';
+  if (info.check_failed) color = 'warning';
+  else if (info.changeset || info.plugins.length > 0) color = 'info';
+
+  showMessage(messages.join(' '), color);
+};
+
+const loadUpdates = async (notify = false, force = false) => {
+  const startedAt = Date.now();
+  const response = await api.checkForUpdates(force);
+
+  if (response.status !== 0) {
+    if (notify) showMessage(response.error ?? 'Could not check for updates', 'error');
+    return;
+  }
+
+  const answer = mergeReleaseAnswer(updateInfo.value, response.content);
+  const applied = applyUpdateInfo(answer, startedAt);
+
+  if (notify) announceUpdate(applied ? answer : updateInfo.value ?? answer);
 };
 
 /** Fetch the search stemming languages once the session is available. */
@@ -2049,6 +2086,22 @@ const openSystemLog = () => {
 };
 
 /** Open the System tab, which hosts the core update panel. */
+/**
+ * Keep the shell in step with what the updates panel learned, so the notice and
+ * a reopened tab cannot disagree about which release is pending.
+ */
+const onUpdateInfo = (value: UpdateInfo, startedAt?: number) => {
+  const previous = updateInfo.value;
+  // A release or a plugin the user has not been told about yet brings the
+  // dismissed notice back. A plugin that dropped off the list was installed, so
+  // it is not news.
+  const differentRelease = Boolean(value.changeset) && value.changeset?.id !== previous?.changeset?.id;
+  const unseen = differentRelease
+    || value.plugins.some((name) => !(previous?.plugins ?? []).includes(name));
+  applyUpdateInfo(value, startedAt);
+  if (unseen) updateNoticeDismissed.value = false;
+};
+
 const openSystemUpdates = () => {
   prefsTab.value = 'updates';
   prefsOpen.value = true;

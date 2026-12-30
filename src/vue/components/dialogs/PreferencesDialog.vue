@@ -241,7 +241,11 @@
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="updates">
-            <UpdatesPanel v-if="tab === 'updates'" />
+            <UpdatesPanel
+              v-if="tab === 'updates'"
+              :initial-info="initialUpdateInfo"
+              @info="(value) => emit('update-info', value)"
+            />
           </v-window-item>
 
           <v-window-item v-if="isAdmin" value="users">
@@ -284,12 +288,18 @@ import UsersPanel from './UsersPanel.vue';
 import SystemPanel from './SystemPanel.vue';
 import UpdatesPanel from './UpdatesPanel.vue';
 import { useFeedsStore } from '../../stores';
-import type { PluginPrefsTab } from '../../api/legacyEndpoints';
+import type { PluginPrefsTab, UpdateInfo } from '../../api/legacyEndpoints';
 
-const props = defineProps<{ modelValue: boolean; initialTab?: string }>();
+const props = defineProps<{
+  modelValue: boolean;
+  initialTab?: string;
+  /** Release answer the shell already holds, so the Updates tab opens on it. */
+  initialUpdateInfo?: UpdateInfo | null;
+}>();
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
   (e: 'notify', text: string, type: 'success' | 'error' | 'info'): void;
+  (e: 'update-info', value: UpdateInfo): void;
 }>();
 
 const tab = ref(props.initialTab ?? 'general');

@@ -50,6 +50,12 @@ const LOCAL_SOURCES = {
   '../utils/rowScroll': '../../src/vue/utils/rowScroll.ts',
 };
 
+/** The `force` argument of every release check the panels made. */
+const updateCheckCalls = [];
+
+/** Answer the next release checks get; null keeps the default failure. */
+let updateAnswer = null;
+
 /** The plugin surface only renders plugin markup; a placeholder is enough here. */
 const pluginSurfaceStub = {
   default: defineComponent({ props: ['html', 'section'], setup: () => () => h('div') }),
@@ -96,16 +102,26 @@ function compileComponent(relativePath, { stubPullAndSwipe = true } = {}) {
         default: {
           getPluginPrefsSection: async () => ({ status: 1, content: '' }),
           invokePluginHandler: async () => ({ status: 1, content: '' }),
-          checkForUpdates: async () => ({
-            status: 1,
-            content: {
-              current_version: '',
-              latest_release: null,
-              changeset: null,
-              plugins: [],
-              checked_at: 0,
-            },
+          getCoreUpdateStatus: async () => ({
+            status: 0,
+            content: { state: 'idle', message: '', tag: '', progress: 0, backup: false },
           }),
+          clearCoreUpdateStatus: async () => ({ status: 0 }),
+          updateCore: async () => ({ status: 1, content: null }),
+          checkForUpdates: async (force) => {
+            updateCheckCalls.push(force);
+            if (updateAnswer) return { status: 0, content: updateAnswer };
+            return {
+              status: 1,
+              content: {
+                current_version: '',
+                latest_release: null,
+                changeset: null,
+                plugins: [],
+                checked_at: 0,
+              },
+            };
+          },
           updateLocalPlugins: async () => ({ status: 1, content: [] }),
         },
       };
@@ -651,4 +667,134 @@ test('an expanded combined row exposes a close control', async () => {
   }
 });
 
+/** Text of a rendered tree, so a test can assert what the panel shows. */
+function textOf(node) {
+  if (typeof node === 'string') return node;
+  if (typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(' ');
+  if (node && typeof node === 'object') {
+    if ('text' in node) return String(node.text);
+    return textOf(node.children);
+  }
+  return '';
+}
 
+const SEEDED_RELEASE = {
+  current_version: 'v1.26.1',
+  latest_release: {
+    tag_name: 'v1.26.2',
+    html_url: 'https://example.test/v1.26.2',
+    body: 'notes',
+    published_at: '',
+  },
+  changeset: { id: 'v1.26.2', compare_url: 'https://example.test/compare' },
+  plugins: [],
+  checked_at: 1700000000,
+};
+
+test('a seeded Updates panel paints the known release and only refreshes the cache', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  // The panel labels the running version from the shell it rendered in.
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  const mounted = mount(Component, { initialInfo: SEEDED_RELEASE });
+  try {
+    const firstPaint = textOf(mounted.root.children);
+    assert.match(firstPaint, /v1\.26\.2/);
+    assert.doesNotMatch(firstPaint, /Checking for updates/);
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [false]);
+    assert.match(firstPaint, /Update now/);
+    // The quiet refresh must not put the spinner over the content it has.
+    assert.doesNotMatch(textOf(mounted.root.children), /Checking for updates/);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+test('a seed with nothing to act on still asks for a fresh release list', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.2' };
+  updateCheckCalls.length = 0;
+  const idle = { ...SEEDED_RELEASE, changeset: null, latest_release: { ...SEEDED_RELEASE.latest_release, tag_name: 'v1.26.2' } };
+  const mounted = mount(Component, { initialInfo: idle });
+  try {
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [true]);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+test('an unseeded Updates panel still asks for a fresh release list', async () => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  const mounted = mount(Component);
+  try {
+    await nextTick();
+    assert.deepEqual(updateCheckCalls, [true]);
+  } finally {
+    mounted.app.unmount();
+    delete globalThis.window;
+  }
+});
+
+const failedAnswer = (currentVersion) => ({
+  current_version: currentVersion,
+  latest_release: null,
+  releases: [],
+  changeset: null,
+  plugins: [],
+  checked_at: 1700000100,
+  check_failed: true,
+});
+
+/** Open the panel on a seed and hand the rendered text to `run` after the refresh. */
+const withSeededAnswer = async (answer, initialInfo, run) => {
+  const Component = compileComponent('../../src/vue/components/dialogs/UpdatesPanel.vue');
+  globalThis.window = { __ttrss_version: 'v1.26.1' };
+  updateCheckCalls.length = 0;
+  updateAnswer = answer;
+  const mounted = mount(Component, { initialInfo });
+
+  try {
+    await nextTick();
+    await nextTick();
+    await run(textOf(mounted.root.children));
+  } finally {
+    mounted.app.unmount();
+    updateAnswer = null;
+    delete globalThis.window;
+  }
+};
+
+const offer = /A newer release\s+v1\.26\.2\s+is available/;
+
+test('a failed cached refresh keeps an offer the server has not installed yet', async () => {
+  await withSeededAnswer(failedAnswer('v1.26.1'), SEEDED_RELEASE, (text) => assert.match(text, offer));
+});
+
+test('a failed cached refresh drops an offer that is already installed', async () => {
+  await withSeededAnswer(failedAnswer('v1.26.2'), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
+});
+
+test('an unreadable current version drops the offer, as the server would', async () => {
+  await withSeededAnswer(failedAnswer(''), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
+});
+
+test('a trailing hash does not make an untagged build look older', async () => {
+  await withSeededAnswer(failedAnswer('26.08-acdeffab1'), SEEDED_RELEASE, (text) => assert.doesNotMatch(text, offer));
+});
+
+test('a cached open reports a failed core check', async () => {
+  const pluginsOnly = { ...SEEDED_RELEASE, changeset: null, plugins: ['auth_ldap'] };
+  const answer = { ...failedAnswer('v1.26.1'), plugins: ['auth_ldap'] };
+
+  await withSeededAnswer(answer, pluginsOnly, (text) => {
+    assert.match(text, /Could not check for updates/);
+    assert.doesNotMatch(text, /Update checks are disabled/);
+  });
+});

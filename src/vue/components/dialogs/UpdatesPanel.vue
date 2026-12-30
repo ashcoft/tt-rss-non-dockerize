@@ -58,6 +58,10 @@
       </v-card-text>
     </v-card>
 
+    <v-alert v-if="checked && info?.check_failed" type="warning" variant="tonal" density="compact" class="mb-3">
+      Could not check for updates. A newer release may have appeared since the last check.
+    </v-alert>
+
     <v-alert v-if="updateStatus?.state === 'success' && !info?.changeset && !showUpdateCard" type="success" variant="tonal" class="mb-3 update-result">
       <div class="font-weight-medium">Update complete</div>
       <div>{{ updateStatus.message }}</div>
@@ -115,18 +119,7 @@
     </v-alert>
 
     <v-alert
-      v-else-if="checked && info?.check_failed"
-      type="warning"
-      variant="tonal"
-      density="compact"
-      class="mb-3"
-    >
-      Could not check for updates. The release shown above is the last one retrieved, so a newer
-      release may have appeared since.
-    </v-alert>
-
-    <v-alert
-      v-else-if="checked && info?.latest_release"
+      v-else-if="checked && !info?.check_failed && info?.latest_release"
       type="success"
       variant="tonal"
       density="compact"
@@ -136,7 +129,7 @@
     </v-alert>
 
     <v-alert
-      v-else-if="checked && !info?.latest_release"
+      v-else-if="checked && !info?.check_failed && !info?.latest_release"
       type="info"
       variant="tonal"
       density="compact"
@@ -230,9 +223,21 @@ import api from '../../api/client';
 import type { CoreUpdateStatus, UpdateInfo } from '../../api/legacyEndpoints';
 import { useSmoothProgress } from '../../composables/useSmoothProgress';
 import { describePluginUpdates, summarisePluginUpdates } from '../../utils/pluginUpdates';
-import { describeVersion } from '../../utils/updateVersion';
+import {
+  compareVersions,
+  describeVersion,
+  mergeReleaseAnswer,
+  versionParts,
+} from '../../utils/updateVersion';
 
-const info = ref<UpdateInfo | null>(null);
+const props = defineProps<{
+  /** Release answer the shell already holds; a seeded panel opens on it. */
+  initialInfo?: UpdateInfo | null;
+}>();
+
+const emit = defineEmits<{ (e: 'info', value: UpdateInfo, startedAt: number): void }>();
+
+const info = ref<UpdateInfo | null>(props.initialInfo ?? null);
 const checking = ref(false);
 const updatingPlugins = ref(false);
 const checked = ref(false);
@@ -351,20 +356,6 @@ const releaseNotes = computed(() => {
   return latest ? [latest] : [];
 });
 
-const versionParts = (version: string): number[] | null => {
-  const match = /(\d+(?:\.\d+)*)$/.exec(version.trim());
-  return match ? match[1].split('.').map(Number) : null;
-};
-
-const compareVersions = (left: number[], right: number[]): number => {
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const a = left[index] ?? 0;
-    const b = right[index] ?? 0;
-    if (a !== b) return a - b;
-  }
-  return 0;
-};
-
 /** Version of the code that rendered this page (see include/vue_shell.php). */
 const pageVersion = (() => {
   const win = window as unknown as Record<string, unknown>;
@@ -461,7 +452,10 @@ const finishUpdate = async (status: CoreUpdateStatus) => {
     // The release is installed, so the pending changeset is stale. Clear it
     // before the post-update check so the success notice is not replaced by an
     // "update available" offer while that request is in flight.
-    if (info.value) info.value = { ...info.value, changeset: null };
+    if (info.value) {
+      info.value = { ...info.value, changeset: null };
+      emit('info', info.value, Date.now());
+    }
     await check(true);
   } else if (status.state === 'failed') {
     message.value = status.message || 'The core update failed.';
@@ -515,24 +509,36 @@ const pollUpdate = async () => {
   }
 };
 
-const check = async (force = false) => {
+/** Answers arrive out of order when a quiet refresh overlaps a manual check. */
+let checkSequence = 0;
+
+const check = async (force = false, quiet = false) => {
   if (updateRunning.value) return;
 
-  checking.value = true;
-  message.value = '';
+  const request = ++checkSequence;
+  const startedAt = Date.now();
+  if (!quiet) {
+    checking.value = true;
+    message.value = '';
+  }
   try {
     const response = await api.checkForUpdates(force);
+    if (request !== checkSequence) return;
+
     if (response.status === 0) {
-      info.value = response.content;
+      info.value = mergeReleaseAnswer(info.value, response.content);
       versionPendingRefresh.value = false;
       pruneStaleStatus();
+      // Only an answer says anything about the release state; a transport error
+      // must not be read as "you are running the latest release".
+      checked.value = true;
+      emit('info', info.value, startedAt);
     } else {
       message.value = response.error ?? 'Could not check for updates.';
       messageType.value = 'error';
     }
   } finally {
-    checking.value = false;
-    checked.value = true;
+    if (request === checkSequence && !quiet) checking.value = false;
   }
 };
 
@@ -594,10 +600,26 @@ const reloadPage = () => {
   window.location.reload();
 };
 
+/** The toolbar can answer while this panel is open; its answer is the newer one. */
+watch(
+  () => props.initialInfo,
+  (next) => {
+    if (!next || (info.value && next.checked_at < info.value.checked_at)) return;
+    info.value = next;
+  }
+);
+
 onMounted(async () => {
-  // Opening the panel is an explicit admin action: fetch a fresh release list
-  // instead of showing the background check's cached answer.
-  await check(true);
+  // A seeded panel already shows the release the toolbar announced, so it
+  // refreshes from the cached answer without a spinner and only an unseeded
+  // open asks the backend for a fresh list.
+  // Only a pending update is worth showing from the seed: with nothing to act
+  // on, opening the tab has to ask for a fresh list.
+  const seeded = Boolean(props.initialInfo?.changeset) || Boolean(props.initialInfo?.plugins.length);
+  // A seed the shell restored from a failed check is a cached offer, so it still
+  // has to ask GitHub instead of sitting behind the failure cooldown.
+  const restored = Boolean(props.initialInfo?.check_failed);
+  await check(!seeded || restored, seeded && !restored);
   await pollUpdate();
 });
 
