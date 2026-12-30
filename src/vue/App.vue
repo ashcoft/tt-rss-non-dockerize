@@ -426,6 +426,7 @@ import GeneratedFeedDialog from './components/dialogs/GeneratedFeedDialog.vue';
 import BrowseNewFeedDialog from './components/dialogs/BrowseNewFeedDialog.vue';
 import { useKeyboard } from './composables/useKeyboard';
 import { runDetached } from './utils/runDetached';
+import { mergeReleaseAnswer } from './utils/updateVersion';
 import { clampPaneSize, keyboardPaneSize, type PaneBounds } from './utils/splitter';
 import { networkDown } from './utils/networkStatus';
 import { HOOKS, runPluginHook, runPluginSelectMenuAction } from './utils/pluginHost';
