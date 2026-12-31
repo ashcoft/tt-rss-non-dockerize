@@ -21,8 +21,13 @@ overrides:
   esbuild@>=0 <0.28.1: '0.28.1'
   # GHSA-g3hv-75wg-m249: globparts amplification in firstPhasePreProcess().
   # Every dependent (eslint, @eslint/config-array, typescript-estree) asks for
-  # ^10.x, so the fixed 11.0.1 has to be forced.
-  minimatch@>=10.0.0 <11.0.1: '11.0.1'
+  # ^10.x, so the fixed line has to be forced. 11.0.1 was the first fix for that
+  # one advisory but still carries the later ones, so the bound now reaches
+  # 11.0.25 (GHSA-p9q2-3w37-w9wr) and pins the latest patch.
+  minimatch@>=10.0.0 <11.0.25: '11.0.31'
+  # GHSA-69rp-mmxg-f33g: the glob-matching DFA cache helper behind minimatch
+  # 11.1x; affected through 1.1.10.
+  '@isaacs/nonrecursive-glob-match': '^1.1.14'
   # CVE-2026-137201: ReDoS while parsing ranges. 6.x is vulnerable below
   # 6.3.2 (semver-greatest-satisfied-range via gulp-cli) and 7.x below 7.8.6
   # (semantic-release, @typescript-eslint/typescript-estree); every dependent
