@@ -51,7 +51,7 @@
         :style="nextUnreadStyle"
         @click="emit('next-unread')"
       >
-        <span>Click to open next unread feed.</span>
+        <span class="headlines-end-label">Click to open next unread feed.</span>
         <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
       </button>
     </div>
@@ -651,7 +651,7 @@
           :style="nextUnreadStyle"
           @click="emit('next-unread')"
         >
-          <span>Click to open next unread feed.</span>
+          <span class="headlines-end-label">Click to open next unread feed.</span>
           <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
         </button>
       </div>
@@ -688,6 +688,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
+import { approachProgress, labelOpacity } from '../utils/nextUnreadAffordance';
 import { feedSwitchClass } from '../utils/feedSwitch';
 import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
 import { rowScrollOffset } from '../utils/rowScroll';
@@ -1066,6 +1067,7 @@ const { setupScrollListener, checkNow: checkInfiniteScroll } = useInfiniteScroll
     // before the auto-catchup work, with no arguments (as upstream did).
     runPluginHook(HOOKS.HEADLINES_SCROLL_HANDLER);
     autoCatchupOnScroll();
+    scheduleEndApproach();
   },
   onLoadMore: () => {
     emit('load-more');
@@ -1101,6 +1103,7 @@ watch(
 
 onMounted(() => {
   if (listRef.value) setupScrollListener(listRef.value);
+  scheduleEndApproach();
   observeAutoCatchupRows();
   observeStickyRows();
   void dispatchRenderHooks();
@@ -1280,6 +1283,10 @@ watch(
 );
 
 onUnmounted(() => {
+  if (approachFrame !== null && typeof cancelAnimationFrame !== 'undefined') {
+    cancelAnimationFrame(approachFrame);
+    approachFrame = null;
+  }
   autoCatchupObserver?.disconnect();
   autoCatchupObserver = null;
   stickyHeaderObserver?.disconnect();
@@ -1525,9 +1532,47 @@ const { pullDistance, refreshing, nextUnreadPull, stopRefreshing } = usePullAndS
   },
 });
 
+/**
+ * The pill stays clickable everywhere; this only governs how it looks while the
+ * list scrolls. It fades in as the end of the list comes into reach and its
+ * label dissolves while the opening swipe commits, so the offer appears with the
+ * list instead of sitting at full strength from the first render.
+ */
+
+/** 0..1 how close the end affordance sits to the fold. */
+const endApproach = ref(1);
+let approachFrame: number | null = null;
+
+const measureEndApproach = () => {
+  const container = listRef.value;
+  const pill = container?.querySelector<HTMLElement>('.headlines-end-next-unread');
+  if (!container || !pill) {
+    endApproach.value = 0;
+    return;
+  }
+  endApproach.value = approachProgress(
+    pill.getBoundingClientRect().top - container.getBoundingClientRect().bottom
+  );
+};
+
+const scheduleEndApproach = () => {
+  if (approachFrame !== null) return;
+  // Test environments mount without a frame loop; measure inline there.
+  if (typeof requestAnimationFrame === 'undefined') {
+    measureEndApproach();
+    return;
+  }
+  approachFrame = requestAnimationFrame(() => {
+    approachFrame = null;
+    measureEndApproach();
+  });
+};
+
 /** Drives the end affordance while an upward swipe is armed. */
 const nextUnreadStyle = computed(() => ({
   '--next-unread-pull': String(Math.min(1, nextUnreadPull.value)),
+  '--next-unread-label-opacity': String(labelOpacity(nextUnreadPull.value)),
+  '--next-unread-approach': String(endApproach.value),
 }));
 
 useLongPressContextMenu(listRef);
@@ -1539,6 +1584,7 @@ watch(
       swipedIds.value = new Set();
     } else {
       stopRefreshing();
+      scheduleEndApproach();
     }
   }
 );
@@ -2852,8 +2898,26 @@ const sanitizePreview = (headline: Headline): string => {
   z-index: 1;
   transform: translateY(calc(var(--next-unread-pull, 0) * -6px))
     scale(calc(1 + var(--next-unread-pull, 0) * 0.06));
+  /* The offer fades in as the end of the list comes into reach instead of
+     sitting at full strength from the first render. */
+  opacity: calc(0.15 + 0.85 * var(--next-unread-approach, 1));
   transition: background-color var(--ttrss-motion-fast, 120ms) ease,
-    border-color var(--ttrss-motion-fast, 120ms) ease;
+    border-color var(--ttrss-motion-fast, 120ms) ease,
+    opacity var(--ttrss-motion-fast, 120ms) linear;
+}
+
+/* The reveal belongs to the phone layout, where the pill shares the screen with
+   the list; a wide window has room for the offer to stay visible. */
+@media (min-width: 901px) {
+  .headlines-end-next-unread {
+    opacity: 1;
+  }
+}
+
+/* The label is what the commit gesture erases: solid at rest, transparent once
+   the swipe passes the threshold. */
+.headlines-end-label {
+  opacity: var(--next-unread-label-opacity, 1);
 }
 
 /* Past the commit threshold the pill commits on its own, so the armed state
