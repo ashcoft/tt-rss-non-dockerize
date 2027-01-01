@@ -2,23 +2,24 @@
  * Scroll-linked presentation of the end-of-list "next unread" pill.
  *
  * The pill is clickable everywhere; these checks only pin how it looks while the
- * list scrolls: fading in as the end of the list comes into reach, and its label
- * dissolving while the opening swipe commits.
+ * list scrolls: fading in as the end of the list comes into reach, and its copy
+ * swapping from the click line to the swipe line while the opening swipe
+ * commits.
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts-module.mjs';
-import { componentCss, ruleBody } from './helpers/sfc-style.mjs';
+import { componentCss, componentPath, ruleBody } from './helpers/sfc-style.mjs';
 
 const {
   approachProgress,
   affordanceOpacity,
-  labelOpacity,
+  labelSwap,
   APPROACH_RANGE_PX,
   RESTING_OPACITY,
-  LABEL_FADE,
 } = loadTsModule(
   fileURLToPath(new URL('../../src/vue/utils/nextUnreadAffordance.ts', import.meta.url)),
   (id) => {
@@ -82,13 +83,36 @@ test('opacity rises from resting to solid across the approach', () => {
   assert.equal(affordanceOpacity(7), 1);
 });
 
-test('the label dissolves monotonically as the swipe commits', () => {
-  assert.equal(labelOpacity(0), 1);
-  assert.ok(Math.abs(labelOpacity(1) - (1 - LABEL_FADE)) < 1e-9);
-  assert.ok(labelOpacity(0.5) < 1);
-  assert.ok(labelOpacity(0.5) > labelOpacity(0.9));
-  assert.equal(labelOpacity(-1), 1);
-  assert.equal(labelOpacity(4), 1 - LABEL_FADE);
+test('the copy swaps from the click line to the swipe line as the pull commits', () => {
+  assert.deepEqual(labelSwap(0), { rest: 1, swipe: 0 });
+  assert.deepEqual(labelSwap(1), { rest: 0, swipe: 1 });
+  // Out-of-range pulls clamp instead of inverting the two lines.
+  assert.deepEqual(labelSwap(-1), { rest: 1, swipe: 0 });
+  assert.deepEqual(labelSwap(4), { rest: 0, swipe: 1 });
+});
+
+test('the swap is a hand-over, not a smear of both lines', () => {
+  for (let pull = 0; pull <= 1; pull += 0.02) {
+    const { rest, swipe } = labelSwap(pull);
+    assert.ok(
+      rest <= 0.5 || swipe <= 0.5,
+      `both lines were strong at pull ${pull.toFixed(2)}`
+    );
+  }
+});
+
+test('the resting line is gone by the time the swipe line arrives', () => {
+  const half = labelSwap(0.5);
+  assert.equal(half.rest, 0);
+  assert.ok(half.swipe > 0 && half.swipe < 0.5);
+});
+
+test('both lines are in the markup wherever the pill appears', () => {
+  const source = readFileSync(componentPath('HeadlinesList.vue'), 'utf8');
+  assert.match(source, /class="headlines-end-label-rest">Click to open next unread feed\.</);
+  assert.match(source, /class="headlines-end-label-swipe"[^>]*>Swipe up to open next unread feed\.</);
+  // The end-of-list footer and the empty state both offer the pill.
+  assert.equal(source.match(/class="headlines-end-label-swipe"/g).length, 2);
 });
 
 test('the pill opacity is driven by the measured approach, not a fixed value', () => {
@@ -105,10 +129,24 @@ test('the desktop layout keeps the offer visible', () => {
   assert.match(pill, /opacity:\s*1/);
 });
 
-test('the label follows the commit pull', () => {
+test('each line is driven by its own share of the pull', () => {
+  const rest = ruleBody(css(), '.headlines-end-label-rest[data-v-test]');
+  assert.ok(rest, 'the resting line rule must exist');
+  assert.match(rest, /opacity:\s*var\(--next-unread-rest-opacity, 1\)/);
+
+  const swipe = ruleBody(css(), '.headlines-end-label-swipe[data-v-test]');
+  assert.ok(swipe, 'the swipe line rule must exist');
+  assert.match(swipe, /opacity:\s*var\(--next-unread-swipe-opacity, 0\)/);
+});
+
+test('the two lines share one grid cell so the pill does not resize', () => {
   const body = ruleBody(css(), '.headlines-end-label[data-v-test]');
-  assert.ok(body, 'the label rule must exist');
-  assert.match(body, /opacity:\s*var\(--next-unread-label-opacity, 1\)/);
+  assert.ok(body, 'the label wrapper rule must exist');
+  assert.match(body, /display:\s*inline-grid/);
+
+  const cell = ruleBody(css(), '.headlines-end-label > span[data-v-test]');
+  assert.ok(cell, 'the stacked lines must share a cell');
+  assert.match(cell, /grid-area:\s*1\s*\/\s*1/);
 });
 
 test('reduced motion drops the pull transform rather than trailing the finger', () => {
