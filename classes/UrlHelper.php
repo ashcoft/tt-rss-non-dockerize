@@ -15,13 +15,13 @@ class UrlHelper {
 		"application/x-bittorrent" => [ "magnet" ],
 	];
 
-	static string $fetch_last_error;
-	static int $fetch_last_error_code;
-	static string $fetch_last_error_content;
-	static string $fetch_last_content_type;
-	static string $fetch_last_modified;
-	static string $fetch_effective_url;
-	static string $fetch_effective_ip_addr;
+	static string $fetch_last_error = "";
+	static int $fetch_last_error_code = -1;
+	static string $fetch_last_error_content = "";
+	static string $fetch_last_content_type = "";
+	static string $fetch_last_modified = "";
+	static string $fetch_effective_url = "";
+	static string $fetch_effective_ip_addr = "";
 
 	public static ?GuzzleHttp\ClientInterface $client = null;
 	private static ?bool $using_curl = null;

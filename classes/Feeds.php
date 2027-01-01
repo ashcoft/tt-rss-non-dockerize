@@ -826,7 +826,7 @@ class Feeds extends Handler_Protected {
 								AND label_id IN (SELECT id FROM ttrss_labels2 WHERE owner_uid = ?)
 								AND $date_qpart AND $search_qpart) > 0
 							AND unread = true AND owner_uid = ?");
-					$sth->execute([$owner_uid, $owner_uid]);
+					$sth->execute(array_merge([$owner_uid], $date_params, $search_params, [$owner_uid]));
 				}
 
 			} else if ($feed_id > 0) {

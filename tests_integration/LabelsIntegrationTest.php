@@ -391,6 +391,10 @@ final class LabelsIntegrationTest extends DbTestCase {
         [, $otherLabelId] = $this->createOtherUserWithLabel();
         $pdo = Db::pdo();
 
+        // This fork's seed labels articles 1 and 9; the counts below describe a
+        // label table holding only the rows this test creates.
+        $pdo->exec("DELETE FROM ttrss_user_labels2");
+
         // articles 1 and 2 are unread and belong to uid=1, who only labeled the second one
         $pdo->exec("INSERT INTO ttrss_user_labels2 (label_id, article_id) VALUES ($otherLabelId, 1), (1, 2)");
 
