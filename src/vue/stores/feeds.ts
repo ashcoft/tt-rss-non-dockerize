@@ -8,6 +8,7 @@ import api from '../api/client';
 import { LegacyApiError } from '../api/legacy';
 import { subscribeFailure } from '../utils/subscribeFailure';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
+import { setHeadlinePageSize } from '../utils/headlinePageSize';
 import { syncLegacyCounters, syncLegacyInitParams } from '../utils/legacyPlugins';
 
 export interface Feed {
@@ -1020,6 +1021,9 @@ export const useFeedsStore = defineStore('feeds', () => {
       if (typeof params.default_view_order_by === 'string' && params.default_view_order_by !== '') {
         defaultViewOrderBy.value = params.default_view_order_by;
       }
+      // Clamped here as well as on the server so the headlines store waits for the
+      // page size Feeds/view actually used.
+      setHeadlinePageSize(Number(params.default_view_limit));
       confirmFeedCatchup.value = Number(params.confirm_feed_catchup) !== 0;
       cdmAutoCatchup.value = Number(params.cdm_auto_catchup) === 1;
       currentTheme.value = typeof params.theme === 'string' ? params.theme : '';

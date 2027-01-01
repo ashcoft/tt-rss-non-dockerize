@@ -60,6 +60,8 @@ function loadFeedsStore(apiStub) {
         return { HOOKS: {}, runPluginHook: () => {} };
       case '../utils/legacyPlugins':
         return { syncLegacyCounters: () => {}, syncLegacyInitParams: () => {} };
+      case '../utils/headlinePageSize':
+        return { setHeadlinePageSize: () => {} };
       default:
         throw new Error(`Refusing to require unexpected module: ${id}`);
     }

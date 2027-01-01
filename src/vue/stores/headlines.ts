@@ -8,6 +8,7 @@ import api from '../api/client';
 import type { HeadlinesPage } from '../api/legacyEndpoints';
 import { isVideoOnlyArticle } from '../utils/articleMedia';
 import { HOOKS, runPluginHook } from '../utils/pluginHost';
+import { headlinePageSize } from '../utils/headlinePageSize';
 import { useFeedsStore } from './feeds';
 
 export interface Headline {
@@ -180,9 +181,6 @@ async function requestReadState(articleIds: number[], read: boolean): Promise<st
   }
 }
 
-/** Feeds/view returns a fixed page of 30 rows and ignores `limit`. */
-const PAGE_SIZE = 30;
-
 /** Ids in order, as one string, so no per-index property access is needed. */
 function headlineIdOrder(rows: Headline[]): string {
   return rows.map(row => row.id).join(',');
@@ -313,7 +311,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
   /** Bumped when a read settles, which invalidates any offset a page saved. */
   let skipEpoch = 0;
   let skipPastEpoch = 0;
-  const pageSize = PAGE_SIZE;
+  /**
+   * Rows per page, as the server clamps it for this user. The store compares
+   * what came back against this to decide whether another page exists, so it
+   * has to be the size Feeds/view actually used rather than a constant.
+   */
+  const pageSize = computed(() => headlinePageSize.value);
   /** Id of the headline under the keyboard cursor, if any. */
   const cursorId = ref<number | null>(null);
   /** Ids checked via the per-row selection checkbox. */
@@ -530,8 +533,7 @@ export const useHeadlinesStore = defineStore('headlines', () => {
       selectedHeadlineIds.value = new Set();
     }
 
-    // Feeds/view hardcodes a page size of 30 and does not accept `limit`.
-    hasMore.value = page.firstIdChanged === false && incoming.length >= pageSize;
+    hasMore.value = page.firstIdChanged === false && incoming.length >= pageSize.value;
     notice.value = page.message;
     feedsWithErrors.value = page.feedsWithErrors;
     feedError.value = page.feedError;
@@ -752,12 +754,12 @@ export const useHeadlinesStore = defineStore('headlines', () => {
         // client grew its offset the same way, and the rows behind it have not
         // been seen yet. Keeping the override would then skip the rows the reads
         // uncover, so it is dropped as soon as a read settles.
-        skipPast = unique.length > 0 || newHeadlines.length < pageSize
+        skipPast = unique.length > 0 || newHeadlines.length < pageSize.value
           ? null
           : offset + newHeadlines.length;
         skipPastEpoch = epoch;
         // Only a short page means the end of the list.
-        hasMore.value = newHeadlines.length >= pageSize;
+        hasMore.value = newHeadlines.length >= pageSize.value;
       } else {
         console.warn('Load more returned non-success status:', response.status);
         skipPast = null;

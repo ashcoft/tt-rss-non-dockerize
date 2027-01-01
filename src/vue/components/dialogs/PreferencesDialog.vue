@@ -367,6 +367,7 @@ const prefDefinitions: Array<{ name: string; type: EditablePref['type']; label: 
   { name: 'on_catchup_show_next_feed', type: 'bool', label: 'Automatically show next feed after marking one as read' },
   { name: 'cdm_auto_catchup', type: 'bool', label: 'Automatically mark articles as read in combined mode' },
   { name: 'vfeed_group_by_feed', type: 'bool', label: 'Group headlines by feed' },
+  { name: 'default_view_limit', type: 'string', label: 'Articles per page in the headline list (10–200)' },
   { name: 'fresh_article_max_age', type: 'string', label: 'Maximum age of fresh articles (hours)' },
   { name: 'recently_read_max_age', type: 'string', label: 'Maximum age of recently read articles (hours)' },
   { name: 'debug_headline_ids', type: 'bool', label: 'Show article and feed IDs in the headlines buffer' },
@@ -376,8 +377,12 @@ const prefDefinitions: Array<{ name: string; type: EditablePref['type']; label: 
   { name: 'digest_min_score', type: 'string', label: 'Only include articles with at least this score' },
 ];
 
+/** Prefs whose constant is not just the upper-cased name; the underscored ones. */
+const prefConstants = new Map([['default_view_limit', '_DEFAULT_VIEW_LIMIT']]);
+
 /** Map a UI pref key back to the Prefs::* name `RPC/setpref` expects. */
-const prefConstant = (name: string) => name.toUpperCase();
+const prefConstant = (name: string) => prefConstants.get(name) ?? name.toUpperCase();
+
 const feedsStore = useFeedsStore();
 const selectedTheme = ref('');
 

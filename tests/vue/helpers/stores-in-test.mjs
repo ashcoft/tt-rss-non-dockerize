@@ -22,5 +22,8 @@ export function loadStores() {
     useHeadlinesStore: loadTsModule('stores/headlines.ts', moduleCache).useHeadlinesStore,
     useFeedsStore: loadTsModule('stores/feeds.ts', moduleCache).useFeedsStore,
     api: loadTsModule('api/client.ts', moduleCache).api,
+    // Load an extra module into the same instance the stores see. A module loaded
+    // through a second loader would be a separate copy with its own state.
+    load: (specifier) => loadTsModule(specifier, moduleCache),
   };
 }
