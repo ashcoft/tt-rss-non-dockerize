@@ -243,7 +243,7 @@ class ArticleImage {
                 if ($src !== "" && str_starts_with($src, "data:") === false) {
                         $candidate = UrlHelper::rewrite_relative($base_url, $src, "img", "src");
 
-                        if ($candidate !== false && UrlHelper::has_disallowed_ip($candidate, true, false) === false) {
+                        if ($candidate !== false && UrlHelper::has_disallowed_ip($candidate, true, allow_private_on_standard_ports: false) === false) {
                                 $image = $candidate;
                         }
                 }

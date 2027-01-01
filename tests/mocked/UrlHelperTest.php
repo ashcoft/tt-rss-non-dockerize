@@ -375,14 +375,16 @@ final class UrlHelperTest extends TestCase {
 		$this->assertEquals('https://example.com/page', $result);
 	}
 
-	// ===== canonicalizeIpv4Literal() Tests =====
+	// ===== canonicalize_ipv4_literal() Tests =====
 
 	public function testCanonicalizeIpv4LiteralNormalizesHexOctalAndDecimalForms(): void {
-		$this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0177.0.0.1'));
-		$this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('0x7f.0.0.1'));
-		$this->assertSame('127.0.0.1', UrlHelper::canonicalizeIpv4Literal('127.0.0.1'));
-		$this->assertNull(UrlHelper::canonicalizeIpv4Literal('0xgg.0.0.1'));
-		$this->assertNull(UrlHelper::canonicalizeIpv4Literal('1.2.3.4.5'));
+		$this->assertSame('127.0.0.1', UrlHelper::canonicalize_ipv4_literal('0177.0.0.1'));
+		$this->assertSame('127.0.0.1', UrlHelper::canonicalize_ipv4_literal('0x7f.0.0.1'));
+		$this->assertSame('127.0.0.1', UrlHelper::canonicalize_ipv4_literal('127.0x.0X.1'));
+		$this->assertSame('0.0.0.0', UrlHelper::canonicalize_ipv4_literal('0x'));
+		$this->assertSame('127.0.0.1', UrlHelper::canonicalize_ipv4_literal('127.0.0.1'));
+		$this->assertNull(UrlHelper::canonicalize_ipv4_literal('0xgg.0.0.1'));
+		$this->assertNull(UrlHelper::canonicalize_ipv4_literal('1.2.3.4.5'));
 	}
 
 	// ===== has_disallowed_ip() Tests =====
@@ -393,6 +395,13 @@ final class UrlHelperTest extends TestCase {
 		$this->assertTrue(UrlHelper::has_disallowed_ip('http://LOCALHOST/'));
 	}
 
+	public function testIsDisallowedIpDetectsLocalhostSubdomains(): void {
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://foo.localhost/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('https://a.b.LOCALHOST.:443/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://mylocalhost/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://localhost.example.com/'));
+	}
+
 	public function testIsDisallowedIpDetects127Loopback(): void {
 		$this->assertTrue(UrlHelper::has_disallowed_ip('http://127.0.0.1/'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('http://127.0.0.1:8080/path'));
@@ -401,20 +410,20 @@ final class UrlHelperTest extends TestCase {
 	}
 
 	public function testIsDisallowedIpDetectsIPv6Loopback(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]/')); // NOSONAR -- plain http is the case under test
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]:8080/path')); // NOSONAR -- plain http is the case under test
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::1]:8080/path'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[::1]:443/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[0:0:0:0:0:0:0:1]/')); // NOSONAR -- plain http is the case under test
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[0:0:0:0:0:0:0:1]/'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[0:0:0:0:0:0:0:1]:443/'));
 	}
 
 	public function testIsDisallowedIpAllowsUniqueLocalIPv6OnStandardPorts(): void {
-		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/')); // NOSONAR -- plain http is the case under test
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[fc00::1]/'));
 		$this->assertFalse(UrlHelper::has_disallowed_ip('https://[fd00::1]:443/'));
 	}
 
 	public function testIsDisallowedIpBlocksUniqueLocalIPv6OnNonStandardPorts(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/')); // NOSONAR -- plain http is the case under test
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fc00::1]:8080/'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[fd00::1]:8443/'));
 	}
 
@@ -430,24 +439,24 @@ final class UrlHelperTest extends TestCase {
 	}
 
 	public function testIsDisallowedIpRejectsUnresolvableHostnamesWhenResolutionRequired(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://does-not-resolve.invalid/', true));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://does-not-resolve.invalid/', true));
 	}
 
 	public function testIsDisallowedIpRejectsTrailingDotIpv4Literal(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://169.254.169.254./'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://169.254.169.254./'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://169.254.169.254.:443/'));
 	}
 
 	public function testIsDisallowedIpRejectsEmptyHostnameAfterTrimming(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://./'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://./'));
 	}
 
 	public function testIsDisallowedIpRejectsCanonicalizedLoopbackAndMappedIPv6Variants(): void {
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://0177.0.0.1:8080/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://0x7f.0.0.1:8080/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[::ffff:127.0.0.1]:8080/'));
-		$this->assertTrue(UrlHelper::has_disallowed_ip('https://[::ffff:10.0.0.1]:8080/'));
-		$this->assertFalse(UrlHelper::has_disallowed_ip('https://[::ffff:10.0.0.1]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://0177.0.0.1:8080/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://0x7f.0.0.1:8080/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::ffff:127.0.0.1]:8080/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[::ffff:10.0.0.1]:8080/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[::ffff:10.0.0.1]/'));
 	}
 
 	// ===== has_disallowed_ip() - Link-Local / Cloud Metadata Tests =====
@@ -458,6 +467,44 @@ final class UrlHelperTest extends TestCase {
 		$this->assertTrue(UrlHelper::has_disallowed_ip('https://169.254.0.1/'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('http://169.254.169.254:80/'));
 		$this->assertTrue(UrlHelper::has_disallowed_ip('http://169.254.169.254:8080/'));
+	}
+
+	public function testIsDisallowedIpBlocksCloudMetadataOutsideLinkLocal(): void {
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://100.100.100.200/latest/meta-data/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fd00:ec2::254]/latest/meta-data/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fd00:0ec2:0:0:0:0:0:0254]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fd00:c1::a9fe:a9fe]/opc/v1/instance/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fd20:ce::254]/computeMetadata/v1/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[fd00:42::42]/conf'));
+
+		// the surrounding ranges are in legitimate use (e.g. by VPNs)
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://100.100.100.201/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[fd00:ec2::253]/'));
+	}
+
+	public function testIsDisallowedIpChecksIpv4EmbeddedInIpv6(): void {
+		// NAT64
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[64:ff9b::169.254.169.254]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[64:ff9b::7f00:1]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[64:ff9b::6464:64c8]/'));
+		// 6to4
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[2002:7f00:1::]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[2002:a9fe:a9fe::1]/'));
+
+		// embedded private addresses get the same treatment as plain ones
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[64:ff9b::10.0.0.1]/'));
+		$this->assertTrue(UrlHelper::has_disallowed_ip('http://[64:ff9b::10.0.0.1]:8080/'));
+
+		// IPv6-only hosts reach public IPv4 addresses via NAT64
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[64:ff9b::8.8.8.8]/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[2002:808:808::1]/'));
+		$this->assertFalse(UrlHelper::has_disallowed_ip('http://[2606:4700::1111]/'));
+	}
+
+	public function testIsDisallowedIpRejectsIpv4CompatibleIpv6(): void {
+		// deprecated, so refused regardless of the embedded address
+		foreach (['::127.0.0.1', '::7f00:1', '::10.0.0.1', '::8.8.8.8', '::808:808'] as $ip)
+			$this->assertTrue(UrlHelper::has_disallowed_ip("http://[$ip]/"), $ip);
 	}
 
 	// ===== has_disallowed_ip() - RFC 1918 Private IP Tests =====
@@ -622,40 +669,34 @@ final class UrlHelperTest extends TestCase {
 
 	// ===== curl_handler_supported() Tests =====
 
-	/** Skip the curl-handler tests when this PHP build lacks the curl constants. */
 	private function requireCurlConstants(): void {
 		foreach (['CURL_VERSION_SSL', 'CURL_SSLVERSION_TLSv1_2', 'CURLMOPT_MAX_HOST_CONNECTIONS', 'CURLMOPT_MAX_TOTAL_CONNECTIONS'] as $const) {
-			if (defined($const) === false) {
+			if (!defined($const))
 				$this->markTestSkipped("$const is not available in this PHP build");
-			}
 		}
 	}
 
-	/** Guzzle selects its curl handler for a current libcurl built with SSL. */
 	public function testCurlHandlerSupportedWithCurrentLibcurlAndSsl(): void {
 		$this->requireCurlConstants();
 		$this->assertTrue(UrlHelper::curl_handler_supported(['version' => '8.5.0', 'features' => \CURL_VERSION_SSL]));
 	}
 
-	/** 7.34.0 is the minimum libcurl Guzzle accepts. */
 	public function testCurlHandlerSupportedAtMinimumVersion(): void {
 		$this->requireCurlConstants();
 		$this->assertTrue(UrlHelper::curl_handler_supported(['version' => '7.34.0', 'features' => \CURL_VERSION_SSL]));
 	}
 
-	/** An older libcurl, such as CentOS 7's 7.29.0, is not used by Guzzle. */
 	public function testCurlHandlerNotSupportedWithOldLibcurl(): void {
 		$this->requireCurlConstants();
+		// e.g. CentOS 7 ships libcurl 7.29.0, which Guzzle won't use
 		$this->assertFalse(UrlHelper::curl_handler_supported(['version' => '7.29.0', 'features' => \CURL_VERSION_SSL]));
 	}
 
-	/** A libcurl without SSL support is not used by Guzzle. */
 	public function testCurlHandlerNotSupportedWithoutSsl(): void {
 		$this->requireCurlConstants();
 		$this->assertFalse(UrlHelper::curl_handler_supported(['version' => '8.5.0', 'features' => 0]));
 	}
 
-	/** curl_version() returning false means the curl handler is unusable. */
 	public function testCurlHandlerNotSupportedWithoutVersionInfo(): void {
 		$this->assertFalse(UrlHelper::curl_handler_supported(false));
 	}

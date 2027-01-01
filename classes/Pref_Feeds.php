@@ -373,21 +373,26 @@ class Pref_Feeds extends Handler_Protected {
 		$bare_item_id = substr($item_id, strpos($item_id, ':')+1);
 
 		if ($item_id != 'root') {
+			$feed_category = ORM::for_table('ttrss_feed_categories')
+				->where('owner_uid', $_SESSION['uid'])
+				->find_one($bare_item_id);
+
+			if (!$feed_category)
+				return;
+
 			if ($parent_id && $parent_id != 'root') {
-				$parent_bare_id = substr($parent_id, strpos($parent_id, ':')+1);
+				$parent_bare_id = (int) substr($parent_id, strpos($parent_id, ':')+1);
+
+				if (!Feeds::_is_valid_cat_id($parent_bare_id, $_SESSION['uid']))
+					return;
+
 				$parent_qpart = $parent_bare_id;
 			} else {
 				$parent_qpart = null;
 			}
 
-			$feed_category = ORM::for_table('ttrss_feed_categories')
-				->where('owner_uid', $_SESSION['uid'])
-				->find_one($bare_item_id);
-
-			if ($feed_category) {
-				$feed_category->parent_cat = $parent_qpart;
-				$feed_category->save();
-			}
+			$feed_category->parent_cat = $parent_qpart;
+			$feed_category->save();
 		}
 
 		$order_id = 1;
@@ -768,6 +773,9 @@ class Pref_Feeds extends Handler_Protected {
 
 		$feed_language = clean($_POST["feed_language"] ?? "");
 
+		if (!Feeds::_is_valid_cat_id($cat_id, $_SESSION['uid']))
+			return;
+
 		$auth_pass = $this->encrypt_auth_pass($auth_pass);
 
 		if (!$batch) {
@@ -1098,10 +1106,13 @@ class Pref_Feeds extends Handler_Protected {
 	}
 
 	function batchAddFeeds(): void {
-		$cat_id = clean($_REQUEST['cat']);
+		$cat_id = (int) clean($_REQUEST['cat']);
 		$feeds = explode("\n", clean($_REQUEST['feeds']));
 		$login = clean($_REQUEST['login']);
 		$pass = clean($_REQUEST['pass']);
+
+		if (!Feeds::_is_valid_cat_id($cat_id, $_SESSION['uid']))
+			return;
 
 		$user = ORM::for_table('ttrss_users')->find_one($_SESSION["uid"]);
 
