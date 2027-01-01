@@ -152,7 +152,7 @@ class Google_News_Image extends Plugin {
 			return "";
 		}
 
-		return UrlHelper::has_disallowed_ip($target, true, false) === true ? "" : $target;
+		return UrlHelper::has_disallowed_ip($target, true, allow_private_on_standard_ports: false) === true ? "" : $target;
 	}
 
 	/** Whether the URL is served by Google itself rather than by a publisher. */

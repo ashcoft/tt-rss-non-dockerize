@@ -46,6 +46,9 @@ class Feeds extends Handler_Protected {
 	const NEVER_GROUP_FEEDS = [ Feeds::FEED_RECENTLY_READ, Feeds::FEED_ARCHIVED ];
 	const NEVER_GROUP_BY_DATE = [ Feeds::FEED_PUBLISHED, Feeds::FEED_STARRED, Feeds::FEED_FRESH ];
 
+	/** categories with fewer unread articles than this get their headlines by selecting those articles first */
+	const UNREAD_FIRST_LIMIT = 10000;
+
 	function csrf_ignore(string $method): bool {
 		return $method === 'index';
 	}
@@ -93,8 +96,8 @@ class Feeds extends Handler_Protected {
 		// FIXME: might break tag display?
 
 		if (is_numeric($feed) && $feed > 0 && !$cat_view) {
-			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? LIMIT 1");
-			$sth->execute([$feed]);
+			$sth = $this->pdo->prepare("SELECT id FROM ttrss_feeds WHERE id = ? AND owner_uid = ? LIMIT 1");
+			$sth->execute([$feed, $_SESSION['uid']]);
 
 			if (!$sth->fetch()) {
 				$reply['content'] = "<div align='center'>".__('Feed not found.')."</div>";
@@ -357,7 +360,7 @@ class Feeds extends Handler_Protected {
 					// are trusted.
 					if ($article_image &&
 							!str_starts_with($article_image, Config::get_self_url() . '/') &&
-					 		UrlHelper::has_disallowed_ip($article_image, false, false)) {
+					 		UrlHelper::has_disallowed_ip($article_image, false, allow_private_on_standard_ports: false)) {
 						$article_image = '';
 					}
 				} else {
@@ -818,10 +821,12 @@ class Feeds extends Handler_Protected {
 				} else if ($feed_id == Feeds::CATEGORY_LABELS) {
 
 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
-						SET unread = false,last_read = NOW() WHERE unread = true AND owner_uid = ?
-								AND (SELECT COUNT(*) FROM ttrss_user_labels2, ttrss_entries
-									WHERE article_id = ref_id AND id = ref_id AND $date_qpart AND $search_qpart) > 0");
-					$sth->execute(array_merge([$owner_uid], $date_params, $search_params));
+						SET unread = false,last_read = NOW() WHERE (SELECT COUNT(*)
+							FROM ttrss_user_labels2, ttrss_entries WHERE article_id = ref_id AND id = ref_id
+								AND label_id IN (SELECT id FROM ttrss_labels2 WHERE owner_uid = ?)
+								AND $date_qpart AND $search_qpart) > 0
+							AND unread = true AND owner_uid = ?");
+					$sth->execute([$owner_uid, $owner_uid]);
 				}
 
 			} else if ($feed_id > 0) {
@@ -975,6 +980,8 @@ class Feeds extends Handler_Protected {
 			return $row["unread"];
 
 		} else {
+			// Fallback for values whose integer cast is a negative number not handled above (e.g. a tag named '-5 stars').
+			// Look $feed up as a tag name.
 
 			$sth = $pdo->prepare("SELECT COUNT(post_int_id) AS unread
 				FROM ttrss_tags,ttrss_user_entries,ttrss_entries
@@ -1028,8 +1035,10 @@ class Feeds extends Handler_Protected {
 	 * 9 - Invalid argument value provided (e.g. update_interval 9000).  URL has a dedicated code (2).
 	 */
 	static function _subscribe(string $url, int $cat_id = 0, string $auth_login = '', string $auth_pass = '', int $update_interval = 0): array {
-		// cat_id is not validated here: ttrss_feeds.cat_id has a foreign key to
-		// ttrss_feed_categories, so an unknown category is rejected on insert.
+		// The FK only proves the category exists, not that it belongs to this user.
+		if (!self::_is_valid_cat_id($cat_id, $_SESSION['uid']))
+			return ['code' => 9, 'parameters' => ['cat_id']];
+
 		if (!in_array($update_interval, array_keys(self::_get_update_intervals()), true)) {
 			return ['code' => 9, 'parameters' => ['update_interval']];
 		}
@@ -1374,7 +1383,8 @@ class Feeds extends Handler_Protected {
 
 			$sth = $pdo->prepare("SELECT COUNT(DISTINCT article_id) AS unread
 				FROM ttrss_user_entries ue, ttrss_user_labels2 l
-				WHERE article_id = ref_id AND unread IS true AND ue.owner_uid = :uid");
+				WHERE article_id = ref_id AND unread IS true AND ue.owner_uid = :uid
+					AND label_id IN (SELECT id FROM ttrss_labels2 WHERE owner_uid = :uid)");
 
 			$sth->execute(["uid" => $owner_uid]);
 
@@ -1424,15 +1434,14 @@ class Feeds extends Handler_Protected {
 
 		$pdo = Db::pdo();
 
-		$sth = $pdo->prepare("SELECT SUM(CASE WHEN unread THEN 1 ELSE 0 END) AS count
+		$sth = $pdo->prepare("SELECT COUNT(int_id) AS count
 			FROM ttrss_user_entries ue
-			WHERE ue.owner_uid = ?");
+			WHERE ue.unread = true AND ue.owner_uid = ?");
 
 		$sth->execute([$user_id]);
 		$row = $sth->fetch();
 
-		// Handle 'SUM()' returning null if there are no articles/results (e.g. admin user with no feeds)
-		return $row["count"] ?? 0;
+		return $row["count"];
 	}
 
 	static function _get_cat_title(int $cat_id, int $owner_uid): string {
@@ -1548,6 +1557,7 @@ class Feeds extends Handler_Protected {
 		$since_id_part = $since_id ? ('ttrss_entries.id > ' . $pdo->quote($since_id) . ' AND ') : '';
 
 		$view_query_part = "";
+		$unread_only = $view_mode == 'unread' && $feed != Feeds::FEED_RECENTLY_READ;
 
 		if ($view_mode == "adaptive") {
 			if ($search) {
@@ -1560,9 +1570,7 @@ class Feeds extends Handler_Protected {
 				if ($cat_view && $feed > 0 && $include_children)
 					$unread += self::_get_cat_children_unread($feed);
 
-				if ($unread > 0) {
-					$view_query_part = " unread = true AND ";
-				}
+				$unread_only = $unread > 0;
 			}
 		}
 
@@ -1570,7 +1578,7 @@ class Feeds extends Handler_Protected {
 			$view_mode == 'marked' => ' marked = true AND ',
 			$view_mode == 'has_note' => " (note IS NOT NULL AND note != '') AND ",
 			$view_mode == 'published' => ' published = true AND ',
-			$view_mode == 'unread' && $feed != Feeds::FEED_RECENTLY_READ => ' unread = true AND ',
+			$unread_only => ' unread = true AND ',
 			default => $view_query_part,
 		};
 
@@ -1578,6 +1586,8 @@ class Feeds extends Handler_Protected {
 			$limit_query_part = 'LIMIT ' . (int) $limit;
 
 		$allow_archived = false;
+		$unread_first = false;
+		$many_unread = false;
 
 		$vfeed_query_part = "";
 
@@ -1589,21 +1599,30 @@ class Feeds extends Handler_Protected {
 		} else if ($feed > 0) {
 
 			if ($cat_view) {
+				$cat_ids = [(int)$feed];
 
-				if ($feed > 0) {
-					if ($include_children) {
-						# sub-cats
-						$subcats = implode(',',
-							array_map(intval(...), [...self::_get_child_cats($feed, $owner_uid), $feed]));
+				if ($include_children)
+					array_push($cat_ids, ...array_map(intval(...), self::_get_child_cats($feed, $owner_uid)));
 
-						$query_strategy_part = "cat_id IN ($subcats)";
+				$feeds = ORM::for_table('ttrss_feeds')
+					->select('id')
+					->where('owner_uid', $owner_uid)
+					->where_in('cat_id', $cat_ids)
+					->find_array();
 
-					} else {
-						$query_strategy_part = "cat_id = " . $pdo->quote((string)$feed);
-					}
+				$feed_ids = implode(',', array_map(intval(...), array_column($feeds, 'id')));
 
-				} else {
-					$query_strategy_part = "cat_id IS NULL";
+				// the planner can only estimate the number of matching articles if it knows the feeds
+				$query_strategy_part = $feed_ids ? "feed_id IN ($feed_ids)" : 'false';
+
+				if ($feed_ids && $unread_only && !$search && !$override_strategy) {
+					$sth = $pdo->prepare("SELECT COUNT(*) FROM (SELECT 1 FROM ttrss_user_entries
+						WHERE owner_uid = ? AND unread = true AND $query_strategy_part
+						LIMIT " . self::UNREAD_FIRST_LIMIT . ") AS unread_entries");
+					$sth->execute([$owner_uid]);
+
+					$unread_first = $sth->fetchColumn() < self::UNREAD_FIRST_LIMIT;
+					$many_unread = !$unread_first;
 				}
 
 				$vfeed_query_part = "ttrss_feeds.title AS feed_title,";
@@ -1642,7 +1661,8 @@ class Feeds extends Handler_Protected {
 
 				$ext_tables_part = "ttrss_labels2,ttrss_user_labels2,";
 
-				$query_strategy_part = "ttrss_labels2.id = ttrss_user_labels2.label_id AND
+				$query_strategy_part = "ttrss_labels2.owner_uid = " . $pdo->quote($owner_uid) . " AND
+						ttrss_labels2.id = ttrss_user_labels2.label_id AND
 						ttrss_user_labels2.article_id = ref_id";
 
 			}
@@ -1822,6 +1842,22 @@ class Feeds extends Handler_Protected {
 					}
 				}
 			}
+
+			if ($unread_first) {
+				// start from the few unread articles ('OFFSET 0' keeps this from being merged into the outer query),
+				// otherwise most of 'ttrss_entries' might get read in order until enough of them are found
+				$from_qpart = "ttrss_entries JOIN (SELECT * FROM ttrss_user_entries
+						WHERE owner_uid = ".$pdo->quote($owner_uid)." AND unread = true AND $query_strategy_part
+						OFFSET 0) AS ttrss_user_entries ON (ref_id = ttrss_entries.id), ttrss_feeds";
+			} else if ($many_unread && $order_by == 'updated DESC') {
+				// the planner assumes that every feed has the same share of unread articles, so it may expect far too few
+				// and sort them all instead of reading the newest ones in order ('COALESCE' hides the column's statistics)
+				$view_query_part = ' COALESCE(unread, false) AND ';
+			}
+
+			// without DISTINCT the order of articles with the same date is undefined and might change between pages
+			if ($cat_view && $feed > 0 && !$distinct_qpart)
+				$order_by .= ', ttrss_entries.id';
 
 			$query = "SELECT $distinct_qpart
 						ttrss_entries.id AS id,
@@ -2228,6 +2264,15 @@ class Feeds extends Handler_Protected {
 		return preg_match("/<html|DOCTYPE html/i", substr($content, 0, 8192)) !== 0;
 	}
 
+	static function _is_valid_cat_id(int $cat_id, int $owner_uid): bool {
+		if ($cat_id === Feeds::CATEGORY_UNCATEGORIZED)
+			return true;
+
+		return ORM::for_table('ttrss_feed_categories')
+			->where(['id' => $cat_id, 'owner_uid' => $owner_uid])
+			->count() > 0;
+	}
+
 	static function _remove_cat(int $id, int $owner_uid): void {
 		$cat = ORM::for_table('ttrss_feed_categories')
 			->where('owner_uid', $owner_uid)
@@ -2238,6 +2283,8 @@ class Feeds extends Handler_Protected {
 	}
 
 	static function _add_cat(string $title, int $owner_uid, ?int $parent_cat = null, int $order_id = 0): bool {
+		if ($parent_cat !== null && !self::_is_valid_cat_id($parent_cat, $owner_uid))
+			return false;
 
 		$cat = ORM::for_table('ttrss_feed_categories')
 			->where(['owner_uid' => $owner_uid, 'parent_cat' => $parent_cat, 'title' => $title])
@@ -2522,11 +2569,12 @@ class Feeds extends Handler_Protected {
 						break;
 					case 'label':
 						$sql_start = '(ttrss_entries.id ' . $not . ' IN (SELECT article_id FROM ttrss_user_labels2';
+						$sql_own_labels = ' WHERE label_id IN (SELECT id FROM ttrss_labels2 WHERE owner_uid = ' . $owner_uid . ')';
 						$sql_end = '))';
 						if ($keyword_value == 'true') {
-							$query_keywords[] = $sql_start . $sql_end;
+							$query_keywords[] = $sql_start . $sql_own_labels . $sql_end;
 						} else if ($keyword_value == 'false') {
-							$query_keywords[] = '(NOT ' . $sql_start . $sql_end . ')';
+							$query_keywords[] = '(NOT ' . $sql_start . $sql_own_labels . $sql_end . ')';
 						} else {
 							$label_id = Labels::find_id($keyword_value, $owner_uid);
 							if ($label_id) {

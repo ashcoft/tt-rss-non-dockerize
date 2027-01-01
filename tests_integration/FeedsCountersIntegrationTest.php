@@ -223,7 +223,7 @@ final class FeedsCountersIntegrationTest extends DbTestCase {
         $this->assertEquals(8, $unread_total);
     }
 
-    // ── Counters::get_feeds (via get_conditional) ──
+    // ── Counters::get_conditional with feed_ids ──
 
     public function test_counters_get_feeds_returns_array(): void {
         $result = Counters::get_conditional([1, 2]);
@@ -328,6 +328,69 @@ final class FeedsCountersIntegrationTest extends DbTestCase {
 
         // Seed data has 2 labels (test-label-1, test-label-2)
         $this->assertCount(2, $label_entries, "Should contain seed label entries");
+    }
+
+    public function test_counters_get_all_matches_individual_counters(): void {
+        $pdo = Db::pdo();
+
+        // archive everything in feed 3 (7 is unread, 8 is read and starred), leaving it without articles
+        $pdo->exec("UPDATE ttrss_user_entries SET feed_id = NULL WHERE ref_id IN (7, 8)");
+        $pdo->exec("UPDATE ttrss_user_entries SET marked = true WHERE ref_id = 1");
+        $pdo->exec("UPDATE ttrss_user_entries SET published = true WHERE ref_id IN (3, 4)");
+
+        $all = Counters::get_all();
+        $by_id = array_column(array_filter($all, fn ($entry) => !isset($entry['kind'])), null, 'id');
+
+        $this->assertSame(8, $by_id['global-unread']['counter']);
+
+        $expected = [
+            //                      unread, total
+            Feeds::FEED_ARCHIVED => [1, 2],
+            Feeds::FEED_STARRED => [1, 4],
+            Feeds::FEED_PUBLISHED => [1, 2],
+            Feeds::FEED_ALL => [8, 0],
+        ];
+
+        foreach ($expected as $id => [$unread, $total]) {
+            $this->assertSame($unread, $by_id[$id]['counter'], "unread of feed $id");
+            $this->assertSame($total, $by_id[$id]['auxcounter'], "total of feed $id");
+        }
+
+        $feeds_of = function (array $counters): array {
+            $feeds = array_column(array_filter($counters, fn ($entry) => isset($entry['ts'])), null, 'id');
+            ksort($feeds);
+            return $feeds;
+        };
+
+        $feeds = $feeds_of($all);
+
+        $this->assertSame([1, 2, 4], array_keys($feeds));
+
+        foreach ($feeds as $id => $feed)
+            $this->assertSame(Feeds::_get_counters($id, false, true), $feed['counter'], "unread of feed $id");
+
+        $this->assertSame($feeds_of(Counters::get_conditional([1, 2, 3, 4])), $feeds);
+    }
+
+    public function test_counters_get_conditional_only_limits_feeds_categories_and_labels(): void {
+        $all = Counters::get_all();
+        $result = Counters::get_conditional([4], [1]);
+
+        // everything returned is the same as in get_all()
+        foreach ($result as $entry)
+            $this->assertContains($entry, $all);
+
+        $label_feed_id = Labels::label_to_feed_id(1);
+
+        $this->assertEqualsCanonicalizing([
+            'global-unread', 'subscribed-feeds',
+            Feeds::FEED_ARCHIVED, Feeds::FEED_STARRED, Feeds::FEED_PUBLISHED, Feeds::FEED_FRESH, Feeds::FEED_ALL,
+            $label_feed_id, 4,
+        ], array_column(array_filter($result, fn ($entry) => !isset($entry['kind'])), 'id'));
+
+        // feed 4 is in category 2, labels and uncategorized (0) are always included
+        $this->assertEqualsCanonicalizing([Feeds::CATEGORY_LABELS, 0, 2],
+            array_column(array_filter($result, fn ($entry) => isset($entry['kind'])), 'id'));
     }
 
     // ── Counters::get_labels() ──

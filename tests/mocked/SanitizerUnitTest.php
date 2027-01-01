@@ -120,6 +120,13 @@ final class SanitizerUnitTest extends TestCase {
 		$this->assertStringNotContainsString('srcdoc', $result);
 }
 
+	public function test_sanitize_drops_attributes_that_request_an_address(): void {
+		$result = (string) Sanitizer::sanitize('<table background="http://localhost/a"><tr><td background="http://localhost/b">x</td></tr></table>' .
+			'<a href="https://example.com/" ping="http://localhost/c">y</a><img src="https://example.com/z.png" attributionsrc="http://localhost/d">');
+
+		$this->assertStringNotContainsString('localhost', $result);
+	}
+
 	public function test_sanitize_adds_noopener_noreferrer_to_links(): void {
 		$input = '<a href="https://example.com">Link</a>';
 		$result = Sanitizer::sanitize($input);
@@ -221,6 +228,32 @@ final class SanitizerUnitTest extends TestCase {
 
 		$this->assertNotFalse($result);
 		$this->assertStringContainsString('https://example.com/image.jpg', $result);
+	}
+
+	public function test_sanitize_rewrites_relative_media_and_frame_src(): void {
+		$_SESSION['hasSandbox'] = true;
+
+		$input = '<video src="/clip.mp4"><track src="clip.vtt"></video><audio src="./clip.mp3"></audio><iframe src="player.html?id=1"></iframe>';
+		$result = Sanitizer::sanitize($input, false, null, 'https://example.com/blog/');
+
+		$this->assertNotFalse($result);
+		$this->assertStringContainsString('<video src="https://example.com/clip.mp4"', $result);
+		$this->assertStringContainsString('<track src="https://example.com/blog/clip.vtt"', $result);
+		$this->assertStringContainsString('<audio src="https://example.com/blog/clip.mp3"', $result);
+		$this->assertStringContainsString('<iframe src="https://example.com/blog/player.html?id=1"', $result);
+	}
+
+	public function test_sanitize_keeps_absolute_media_and_frame_src(): void {
+		$_SESSION['hasSandbox'] = true;
+
+		foreach (['http://192.168.1.50:8096/clip.mp4', "\fhttp://192.168.1.50/clip.mp4", '//cdn.example.org/clip.mp4', 'data:video/mp4;base64,AAAA', 'about:blank', ''] as $src) {
+			foreach (['video', 'audio', 'iframe'] as $tag) {
+				$result = Sanitizer::sanitize("<$tag src=\"$src\"></$tag>", false, null, 'https://example.com/blog/');
+
+				$this->assertNotFalse($result);
+				$this->assertStringContainsString("<$tag src=\"$src\"", $result);
+			}
+		}
 	}
 
 	public function test_sanitize_empty_string(): void {

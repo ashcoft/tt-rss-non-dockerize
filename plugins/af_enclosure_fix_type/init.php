@@ -69,7 +69,7 @@ class Af_Enclosure_Fix_Type extends Plugin {
 		$url = UrlHelper::validate($enc->link, true);
 
                 // phpcs:ignore Squiz.Operators.ComparisonOperatorUsage
-                if ($url && !UrlHelper::has_disallowed_ip($url, true, false)) {
+                if ($url && !UrlHelper::has_disallowed_ip($url, true, allow_private_on_standard_ports: false)) {
                         $context = stream_context_create(["http" => [
                                 "follow_location" => 0,
                                 "timeout" => 5,

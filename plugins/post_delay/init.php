@@ -60,7 +60,7 @@ class Post_Delay extends Plugin {
 
 	private function is_allowed_url(string $url) : bool {
 	        return UrlHelper::validate($url, true) !== false
-	                && !UrlHelper::has_disallowed_ip($url, true, false);
+	                && !UrlHelper::has_disallowed_ip($url, true, allow_private_on_standard_ports: false);
 	}
 
 	/** force-remove all leftover data from cache */

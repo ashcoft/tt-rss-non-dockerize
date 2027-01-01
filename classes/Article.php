@@ -791,7 +791,7 @@ class Article extends Handler_Protected {
 		$image = "";
 		$url = UrlHelper::validate($url, true);
 
-		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, false) === false) {
+		if ($url !== false && $url !== "" && UrlHelper::has_disallowed_ip($url, true, allow_private_on_standard_ports: false) === false) {
 			$cache = DiskCache::instance("images");
 			$cacheKey = self::remoteImageCacheKey($url);
 
@@ -834,7 +834,7 @@ class Article extends Handler_Protected {
 		// adopt it when it is a public address the fetcher would accept.
 		if ($effectiveUrl !== ""
 				&& UrlHelper::validate($effectiveUrl, true) !== false
-				&& UrlHelper::has_disallowed_ip($effectiveUrl, true, false) === false) {
+				&& UrlHelper::has_disallowed_ip($effectiveUrl, true, allow_private_on_standard_ports: false) === false) {
 			$articleUrl = $effectiveUrl;
 		}
 
@@ -915,7 +915,7 @@ class Article extends Handler_Protected {
 
 		// All candidate bases share the host, so one check covers them and avoids
 		// repeated DNS lookups for a long permalink.
-		if (UrlHelper::has_disallowed_ip($scheme . "://" . $host, true, false) === true) {
+		if (UrlHelper::has_disallowed_ip($scheme . "://" . $host, true, allow_private_on_standard_ports: false) === true) {
 			return "";
 		}
 

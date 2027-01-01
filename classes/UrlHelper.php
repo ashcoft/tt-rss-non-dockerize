@@ -15,22 +15,28 @@ class UrlHelper {
 		"application/x-bittorrent" => [ "magnet" ],
 	];
 
-	static string $fetch_last_error = "";
-	static int $fetch_last_error_code = -1;
-	static string $fetch_last_error_content = "";
-	static string $fetch_last_content_type = "";
-	static string $fetch_last_modified = "";
-	static string $fetch_effective_url = "";
-	static string $fetch_effective_ip_addr = "";
+	static string $fetch_last_error;
+	static int $fetch_last_error_code;
+	static string $fetch_last_error_content;
+	static string $fetch_last_content_type;
+	static string $fetch_last_modified;
+	static string $fetch_effective_url;
+	static string $fetch_effective_ip_addr;
 
 	public static ?GuzzleHttp\ClientInterface $client = null;
-	private static ?bool $usingCurl = null;
+	private static ?bool $using_curl = null;
+
+	/**
+	 * host => [expiry timestamp, addresses to check, addresses to connect to], so that the check and the connection use one lookup
+	 * @var array<string, array{int, array<int, string>, array<int, string>}>
+	 */
+	public static array $resolved = [];
 
 	/**
 	 * Whether Guzzle will use a curl handler (indicating we can add curl options as needed).
 	 */
-	private static function usingCurl(): bool {
-		return self::$usingCurl ??= self::curl_handler_supported(function_exists('curl_version') ? curl_version() : false);
+	private static function using_curl(): bool {
+		return self::$using_curl ??= self::curl_handler_supported(function_exists('curl_version') ? curl_version() : false);
 	}
 
 	/**
@@ -53,13 +59,89 @@ class UrlHelper {
 
 	private static function get_client(): GuzzleHttp\ClientInterface {
 		if (self::$client == null) {
+			$stack = GuzzleHttp\HandlerStack::create();
+			$stack->push(self::pin_middleware(), 'pin_checked_addresses');
+
 			self::$client = new GuzzleHttp\Client([
+				'handler' => $stack,
 				GuzzleHttp\RequestOptions::COOKIES => false,
 				GuzzleHttp\RequestOptions::PROXY => Config::get(Config::HTTP_PROXY) ?: null,
 			]);
 		}
 
 		return self::$client;
+	}
+
+	/**
+	 * Checks the target of every request, redirects included, and makes curl connect to the checked addresses: with a lookup of its own
+	 * it could get another answer than the check did (DNS rebinding). Must be the innermost middleware, so that it runs once per hop.
+	 */
+	public static function pin_middleware(): callable {
+		return fn(callable $handler) => function(RequestInterface $request, array $options) use ($handler) {
+			// as in validate(): the tests fetch from loopback addresses
+			if (getenv('IS_INTEGRATION_TESTING'))
+				return $handler($request, $options);
+
+			$uri = $request->getUri();
+			$host = $uri->getHost();
+			$port = $uri->getPort() ?? ($uri->getScheme() === 'https' ? 443 : 80);
+			$ips = [];
+
+			$validation_error = match (true) {
+				$host === '' => 'no host name in URL',
+				// curl reads an entry for "-name" as the removal of the one for "name", and "+name" as an entry for "name" that expires
+				in_array($host[0], ['-', '+']) => 'host name starts with - or +',
+				!in_array($port, [80, 443]) => 'port is not 80 or 443',
+				self::has_disallowed_ip(['host' => $host, 'port' => $port], true, $ips) => 'host could not be resolved or resolves to a disallowed IP address',
+				default => null,
+			};
+
+			if ($validation_error !== null)
+				throw new GuzzleHttp\Exception\RequestException("URL failed extended validation: $validation_error.", $request);
+
+			if (self::using_curl()) {
+				// the key has to be the host as curl sees it in the URL, a trailing dot included
+				if ($ips)
+					$options['curl'][\CURLOPT_RESOLVE] = ["$host:$port:" . implode(',', $ips)];
+
+				// PHP 8.4+; behind a proxy curl would report the proxy's address
+				if (defined('CURLOPT_PREREQFUNCTION') && !self::proxy_configured())
+					$options['curl'][\CURLOPT_PREREQFUNCTION] = self::check_connected_address(...);
+			}
+
+			return $handler($request, $options);
+		};
+	}
+
+	/**
+	 * curl would ask the system, so an address from /etc/hosts or a local resolver replaces what public DNS says. Otherwise both lists
+	 * are used: the system one has no IPv6 addresses.
+	 *
+	 * @param array<int, string> $dns_ips
+	 * @param array<int, string> $sys_ips
+	 * @return array<int, string>
+	 */
+	public static function addresses_to_connect(array $dns_ips, array $sys_ips): array {
+		return array_values(array_map(strval(...), array_diff($sys_ips, $dns_ips) ? $sys_ips : array_unique([...$dns_ips, ...$sys_ips])));
+	}
+
+	/** CURLOPT_PREREQFUNCTION: refuse the address curl connected to, before the request is sent */
+	public static function check_connected_address(mixed $handle, string $ip, string $local_ip, int $port): int {
+		return filter_var($ip, FILTER_VALIDATE_IP) && !self::has_disallowed_ip(['host' => $ip, 'port' => $port])
+			? \CURL_PREREQFUNC_OK : \CURL_PREREQFUNC_ABORT;
+	}
+
+	/** whether Guzzle may use a proxy, which then resolves the host names itself */
+	private static function proxy_configured(): bool {
+		if (Config::get(Config::HTTP_PROXY))
+			return true;
+
+		foreach (['http_proxy', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as $name) {
+			if (getenv($name))
+				return true;
+		}
+
+		return false;
 	}
 
 	/**
@@ -75,44 +157,6 @@ class UrlHelper {
 
 		return $tmp;
 	}
-
-	/**
-	 * Guess an enclosure content type from the URL path extension.
-	 *
-	 * Feeds often omit the enclosure type. Without one, image enclosures are
-	 * invisible to the article preview and skipped by enclosure caching.
-	 */
-	public static function guessContentTypeFromUrl(string $url): string {
-		$path = parse_url($url, PHP_URL_PATH);
-
-		if (!is_string($path) || $path === '') {
-			return '';
-		}
-
-		return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
-			'jpg', 'jpeg' => 'image/jpeg',
-			'png' => 'image/png',
-			'gif' => 'image/gif',
-			'webp' => 'image/webp',
-			'avif' => 'image/avif',
-			'svg' => 'image/svg+xml',
-			'bmp' => 'image/bmp',
-			'tif', 'tiff' => 'image/tiff',
-			'ico' => 'image/x-icon',
-			'mp3' => 'audio/mpeg',
-			'm4a' => 'audio/mp4',
-			'oga', 'ogg' => 'audio/ogg',
-			'opus' => 'audio/opus',
-			'wav' => 'audio/wav',
-			'flac' => 'audio/flac',
-			'm4v', 'mp4' => 'video/mp4',
-			'webm' => 'video/webm',
-			'mov' => 'video/quicktime',
-			'ogv' => 'video/ogg',
-			default => '',
-		};
-	}
-
 
 	/**
 	 * Converts a (possibly) relative URL to a absolute one, using provided base URL.
@@ -199,7 +243,7 @@ class UrlHelper {
 				// no path of its own ("#footnote" or "?page=2"), so it refers to the base document as per RFC 3986 section 5.2.2
 				$rel_parts['path'] = $base_parts['path'] ?? '';
 
-				if (isset($rel_parts['query']) === false && isset($base_parts['query']) === true)
+				if (!isset($rel_parts['query']) && isset($base_parts['query']))
 					$rel_parts['query'] = $base_parts['query'];
 			}
 
@@ -207,26 +251,11 @@ class UrlHelper {
 		}
 	}
 
-	/**
-	 * Base URL a link should be resolved against: a fragment ("#notes") or a query
-	 * ("?page=2") belongs to the article document rather than the site, but only
-	 * when the article URL can serve as a base - a non-HTTP one (a mailto:, say)
-	 * has no host to resolve against.
-	 */
-	public static function link_base(?string $article_url, string $href, string $site_url): string {
-		$document_relative = str_starts_with($href, '#') || str_starts_with($href, '?');
-
-		if ($document_relative === false || $article_url === null || $article_url === '')
-			return $site_url;
-
-		return (string) parse_url($article_url, PHP_URL_HOST) !== '' ? $article_url : $site_url;
-	}
-
 	/** extended filtering involves validation for safe ports and loopback
 	 * @param ?string $error set to why the URL was rejected
 	 * @return false|string false if something went wrong, otherwise the URL string
 	 */
-	public static function validate(string $url, bool $extended_filtering = false, ?string &$error = null): false|string {
+	static function validate(string $url, bool $extended_filtering = false, ?string &$error = null): false|string {
 		$error = null;
 
 		$url = clean($url);
@@ -239,22 +268,32 @@ class UrlHelper {
 
 		// this isn't really necessary because filter_var(... FILTER_VALIDATE_URL) requires host and scheme
 		// as per https://php.watch/versions/7.3/filter-var-flag-deprecation but it might save time
-		if (empty($tokens['host']) === true) {
+		if (empty($tokens['host'])) {
 			$error = $tokens === false ? 'malformed URL' : 'no host name in URL';
 			return false;
 		}
 
-		if (in_array(strtolower($tokens['scheme']), ['http', 'https']) === false) {
+		if (!in_array(strtolower($tokens['scheme']), ['http', 'https'])) {
 			$error = 'scheme is not http or https';
 			return false;
 		}
 
-		$host = self::normalize_host($tokens['host'], $error);
+		//convert IDNA hostname to punycode if possible
+		if (function_exists("idn_to_ascii")) {
+			if (mb_detect_encoding($tokens['host']) != 'ASCII') {
+				if (defined('IDNA_NONTRANSITIONAL_TO_ASCII') && defined('INTL_IDNA_VARIANT_UTS46')) {
+					$tokens['host'] = idn_to_ascii($tokens['host'], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+				} else {
+					$tokens['host'] = idn_to_ascii($tokens['host']);
+				}
 
-		if ($host === null)
-			return false;
-
-		$tokens['host'] = $host;
+				// if `idn_to_ascii` failed
+				if ($tokens['host'] === false) {
+					$error = 'invalid internationalized host name';
+					return false;
+				}
+			}
+		}
 
 		// separate set of tokens with urlencoded 'path' because filter_var() rightfully fails on non-latin characters
 		// (used for validation only, we actually request the original URL, in case of urlencode breaking it)
@@ -275,70 +314,19 @@ class UrlHelper {
 			return false;
 		}
 
-		if ($extended_filtering === true && self::passes_extended_filters($tokens, $error) === false)
-			return false;
+		if (!getenv('IS_INTEGRATION_TESTING') && $extended_filtering) {
+			if (!in_array($tokens['port'] ?? '', [80, 443, ''])) {
+				$error = 'port is not 80 or 443';
+				return false;
+			}
+
+			if (self::has_disallowed_ip($tokens, true)) {
+				$error = 'host could not be resolved or resolves to a disallowed IP address';
+				return false;
+			}
+		}
 
 		return $url;
-	}
-
-	/**
-	 * Convert an IDNA hostname to punycode if possible.
-	 *
-	 * @param string $host hostname to convert
-	 * @param ?string $error set to why the host was rejected
-	 * @return ?string the host to use, or null when it cannot be converted
-	 */
-	private static function normalize_host(string $host, ?string &$error): ?string {
-		if (function_exists("idn_to_ascii") === false || mb_detect_encoding($host) === 'ASCII')
-			return $host;
-
-		$punycode = defined('IDNA_NONTRANSITIONAL_TO_ASCII') === true && defined('INTL_IDNA_VARIANT_UTS46') === true
-			? idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46)
-			: idn_to_ascii($host);
-
-		// if `idn_to_ascii` failed
-		if ($punycode === false) {
-			$error = 'invalid internationalized host name';
-			return null;
-		}
-
-		return $punycode;
-	}
-
-	/**
-	 * A redirect target has to pass the same checks as the requested URL.
-	 *
-	 * @param ?string $error set to why the URL was rejected
-	 */
-	private static function redirect_target_allowed(UriInterface $uri, bool $strict_private_ip, ?string &$error): bool {
-		if (self::validate($uri, true, $error) === false)
-			return false;
-
-		return $strict_private_ip === false || self::has_disallowed_ip((string) $uri, true, false) === false;
-	}
-
-	private static function validation_error_text(?string $error): string {
-		return $error === null || $error === '' ? 'the redirect target is not allowed' : $error;
-	}
-
-	/**
-	 * @param array<string, int|string> $tokens
-	 */
-	private static function passes_extended_filters(array $tokens, ?string &$error): bool {
-		if (filter_var(getenv('IS_INTEGRATION_TESTING'), FILTER_VALIDATE_BOOLEAN) === true)
-			return true;
-
-		if (in_array($tokens['port'] ?? '', [80, 443, '']) === false) {
-			$error = 'port is not 80 or 443';
-			return false;
-		}
-
-		if (self::has_disallowed_ip($tokens, true) === true) {
-			$error = 'host could not be resolved or resolves to a disallowed IP address';
-			return false;
-		}
-
-		return true;
 	}
 
 	/**
@@ -350,8 +338,10 @@ class UrlHelper {
 	 * @param string $host hostname or IPv4 literal to normalize
 	 * @return ?string canonical dotted-quad IPv4 string, or null if the input is not a valid dotted IPv4 literal
 	 */
-	public static function canonicalizeIpv4Literal(string $host): ?string {
-		if (self::isDottedIpv4Literal($host) === false)
+	static function canonicalize_ipv4_literal(string $host): ?string {
+		// Match 1 to 4 dot-separated octal, hex, or decimal integers
+		// (browsers read a bare '0x' as 0)
+		if (!preg_match('/^(0x[0-9a-f]*|\d+)(\.(0x[0-9a-f]*|\d+)){0,3}$/i', $host))
 			return null;
 
 		$parts = explode('.', $host);
@@ -361,41 +351,15 @@ class UrlHelper {
 		foreach ($parts as $i => $part) {
 			$octet = intval($part, 0);
 
-			if (self::isValidIpv4Octet($octet, $i, $parts_count) === false)
+			if ($octet < 0 || $octet > ($i === $parts_count - 1 ? (1 << (8 * (5 - $parts_count))) - 1 : 255))
 				return null;
 
-			$val = self::mergeIpv4Octet($val, $octet, $i, $parts_count);
+			$val = ($i === $parts_count - 1)
+				? ($val << (8 * (5 - $parts_count))) | $octet
+				: ($val << 8) | $octet;
 		}
 
 		return long2ip($val);
-	}
-
-	/**
-	 * Check whether the host looks like a dotted IPv4 literal using octal, hex, or decimal parts.
-	 */
-	private static function isDottedIpv4Literal(string $host): bool {
-		// 1 to 4 dot-separated octal, hexadecimal, or decimal integers
-		return preg_match('/^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+)){0,3}$/iD', $host) === 1;
-	}
-
-	/**
-	 * Check that a single dotted IPv4 part fits the range allowed for its position.
-	 */
-	private static function isValidIpv4Octet(int $octet, int $index, int $parts_count): bool {
-		// the final (least significant) part allows a larger value as there are fewer octets
-		$max = ($index === $parts_count - 1) ? (1 << (8 * (5 - $parts_count))) - 1 : 255;
-
-		return $octet >= 0 && $octet <= $max;
-	}
-
-	/**
-	 * Merge a dotted IPv4 part into the accumulated integer value.
-	 */
-	private static function mergeIpv4Octet(int $value, int $octet, int $index, int $parts_count): int {
-		if ($index === $parts_count - 1)
-			return ($value << (8 * (5 - $parts_count))) | $octet;
-
-		return ($value << 8) | $octet;
 	}
 
 	/**
@@ -410,124 +374,132 @@ class UrlHelper {
 	 *
 	 * @param string|array{scheme?: string, host?: string, port?: int} $url_or_tokens URL or pre-parsed URL tokens array
 	 * @param bool $validate_resolved_ip whether to perform additional validation by resolving the host to an IP and validating that IP
-	 * @param bool $allow_private_on_standard_ports when false, RFC1918/ULA addresses are rejected on every port, not only
-	 *   on nonstandard ones. Callers handing the URL to the browser for a feed-controlled resource pass false: a private
-	 *   target on port 80/443 is still a probe of the reader's local network.
+	 * @param array<int, string>|null $resolved_ips set to the addresses to connect to, all of them checked, if the host was resolved and is allowed
 	 * @return bool true if the URL should be rejected, false otherwise
 	 */
-	public static function has_disallowed_ip(string|array $url_or_tokens, bool $validate_resolved_ip = false,
-			bool $allow_private_on_standard_ports = true): bool {
+	static function has_disallowed_ip(string|array $url_or_tokens, bool $validate_resolved_ip = false,
+			?array &$resolved_ips = null, bool $allow_private_on_standard_ports = true): bool {
 		$tokens = is_array($url_or_tokens) ? $url_or_tokens : parse_url($url_or_tokens);
 
-		if (empty($tokens['host']))
+		if (($tokens['host'] ?? '') === '')
 			return false;
 
 		$host = trim(strtolower($tokens['host']), '[].');
 		$port = $tokens['port'] ?? null;
-		$is_standard_port = $allow_private_on_standard_ports && ($port === null || $port === 80 || $port === 443);
+		$is_standard_port = ($port === null || $port === 80 || $port === 443);
 
 		if ($host === '' || $host === 'localhost')
 			return true;
 
-		$ips = self::collectHostIps($host, $validate_resolved_ip);
+		// RFC 6761: *.localhost names are loopback; curl resolves them to loopback itself, ignoring DNS
+		if (str_ends_with($host, '.localhost'))
+			return true;
+
+		// Collect IPs to evaluate-- literal IPs (canonicalizing octal/hex/IPv6) or those from DNS resolution
+		$ips = [];
+		$from_dns = false;
+
+		if (filter_var($host, FILTER_VALIDATE_IP)) {
+			$ips[] = $host;
+		} elseif (($canon_ipv4 = self::canonicalize_ipv4_literal($host)) !== null) {
+			$ips[] = $canon_ipv4;
+		} elseif ($validate_resolved_ip && (self::$resolved[$host][0] ?? 0) > time()) {
+			$ips = self::$resolved[$host][1];
+			$from_dns = true;
+		} elseif ($validate_resolved_ip) {
+			$records = dns_get_record($host, DNS_A | DNS_AAAA);
+
+			if (is_array($records)) {
+				foreach ($records as $r) {
+					if (isset($r['ip']))
+						$ips[] = $r['ip'];
+
+					if (isset($r['ipv6']))
+						$ips[] = $r['ipv6'];
+				}
+			}
+
+			// Also include OS resolver results (e.g. '/etc/hosts', local container hostnames)
+			$dns_ips = $ips;
+			$sys_ips = gethostbynamel($host);
+			if ($sys_ips !== false)
+				$ips = array_unique([...$ips, ...$sys_ips]);
+
+			if ($ips) {
+				if (count(self::$resolved) >= 1000)
+					self::$resolved = [];
+
+				self::$resolved[$host] = [time() + 30, array_map(strval(...), array_values($ips)), self::addresses_to_connect($dns_ips, $sys_ips ?: [])];
+				$from_dns = true;
+			}
+		}
 
 		// Fail if we need to validate IPs but couldn't determine any.
-		if (count($ips) === 0)
+		if (empty($ips))
 			return $validate_resolved_ip;
 
 		foreach ($ips as $ip) {
-			if (self::isDisallowedIp($ip, $is_standard_port) === true)
+			// Canonicalize IPv6 and unwrap IPv4-mapped IPv6 (e.g., ::ffff:127.0.0.1 -> 127.0.0.1)
+			if (($bin = inet_pton($ip)) !== false) {
+				$ip = inet_ntop($bin);
+				if (str_starts_with($ip, '::ffff:') && str_contains($ip, '.')) {
+					$ip = substr($ip, 7);
+					$bin = inet_pton($ip);
+				}
+			}
+
+			if ($bin !== false && strlen($bin) === 16) {
+				// Reject the deprecated IPv4-compatible range (::/96), which also contains '::' and '::1'.
+				// The filter_var() check below isn't enough, as it only rejects these in dotted form (e.g. '::127.0.0.1')
+				// and inet_ntop() returns '::7f00:1' with musl (Alpine).
+				if (str_starts_with($bin, str_repeat("\0", 12)))
+					return true;
+
+				// Unwrap other IPv6 forms that embed an IPv4 address: NAT64 (64:ff9b::/96) and 6to4 (2002::/16)
+				$embedded_ipv4 = match (true) {
+					str_starts_with($bin, "\x00\x64\xff\x9b" . str_repeat("\0", 8)) => substr($bin, 12),
+					str_starts_with($bin, "\x20\x02") => substr($bin, 2, 4),
+					default => null,
+				};
+
+				if ($embedded_ipv4 !== null) {
+					$bin = $embedded_ipv4;
+					$ip = inet_ntop($bin);
+				}
+			}
+
+			// Reject cloud metadata services outside of the link-local ranges
+			if (in_array($ip, [
+				'100.100.100.200', // Alibaba Cloud
+				'fd00:ec2::254', // AWS
+				'fd00:c1::a9fe:a9fe', // Oracle Cloud
+				'fd20:ce::254', // Google Cloud
+				'fd00:42::42', // Scaleway
+			], true))
+				return true;
+
+			// Reject loopback, link-local, and reserved ranges (127.0.0.0/8, 169.254.0.0/16, ::1, fe80::/10)
+			if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_RES_RANGE))
+				return true;
+
+			// Private ranges are rejected on non-standard ports, and on every port when the caller
+			// hands the URL to the browser: a private target on 80/443 still probes the reader's
+			// local network.
+			$check_private = !$allow_private_on_standard_ports || !$is_standard_port;
+
+			// Explicit check for IPv6 Unique Local Addresses (fc00::/7)
+			if ($check_private && $bin !== false && strlen($bin) === 16 && (ord($bin[0]) & 0xfe) === 0xfc)
+				return true;
+
+			// Reject RFC1918 / private ranges
+			if ($check_private && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE))
 				return true;
 		}
 
-		return false;
-	}
-
-	/**
-	 * @return array<int, string>
-	 */
-	private static function collectHostIps(string $host, bool $validate_resolved_ip): array {
-		// literal IPv4/IPv6 (as-is) or a dotted IPv4 literal in octal/hex/decimal form
-		if (filter_var($host, FILTER_VALIDATE_IP) !== false)
-			return [ $host ];
-
-		$canon_ipv4 = self::canonicalizeIpv4Literal($host);
-
-		if ($canon_ipv4 !== null)
-			return [ $canon_ipv4 ];
-
-		if ($validate_resolved_ip === false)
-			return [];
-
-		return self::resolveHostIps($host);
-	}
-
-	/**
-	 * @return array<int, string>
-	 */
-	private static function resolveHostIps(string $host): array {
-		$ips = [];
-
-		// A temporary resolver failure is expected for offline or blocked
-		// hosts. Handle it as an empty result instead of letting the global
-		// error handler log an E_WARNING on every feed update.
-		$records = @dns_get_record($host, DNS_A | DNS_AAAA);
-
-		if (is_array($records) === true) {
-			foreach ($records as $r) {
-				if (isset($r['ip']) === true)
-					$ips[] = $r['ip'];
-
-				if (isset($r['ipv6']) === true)
-					$ips[] = $r['ipv6'];
-			}
-		}
-
-		// Also include OS resolver results (e.g. '/etc/hosts', local container hostnames)
-		$sys_ips = @gethostbynamel($host);
-
-		if ($sys_ips !== false)
-			return array_unique([ ...$ips, ...$sys_ips ]);
-
-		return $ips;
-	}
-
-	/**
-	 * Check whether a single (canonicalized) IP address is disallowed for fetching.
-	 */
-	private static function isDisallowedIp(string $ip, bool $is_standard_port): bool {
-		// Canonicalize IPv6 and unwrap IPv4-mapped IPv6 (e.g., ::ffff:127.0.0.1 -> 127.0.0.1)
-		$bin = inet_pton($ip);
-
-		if ($bin !== false) {
-			$ip = inet_ntop($bin);
-
-			if (str_starts_with($ip, '::ffff:') === true && str_contains($ip, '.') === true) {
-				$ip = substr($ip, 7);
-				$bin = inet_pton($ip);
-			}
-		}
-
-		// Reject loopback, link-local, and reserved ranges (127.0.0.0/8, 169.254.0.0/16, ::1, fe80::/10)
-		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_RES_RANGE) === false)
-			return true;
-
-		// Explicit check for IPv6 Unique Local Addresses (fc00::/7) on non-standard ports
-		if ($is_standard_port === false && self::isUniqueLocalIpv6($bin) === true)
-			return true;
-
-		// Reject RFC1918 / private ranges on non-standard ports
-		if ($is_standard_port === false && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false)
-			return true;
+		if ($from_dns)
+			$resolved_ips = self::$resolved[$host][2];
 
 		return false;
-	}
-
-	/**
-	 * Check whether a packed address falls in the IPv6 Unique Local Address range (fc00::/7).
-	 */
-	private static function isUniqueLocalIpv6(string|false $bin): bool {
-		return $bin !== false && strlen($bin) === 16 && (ord($bin[0]) & 0xfe) === 0xfc;
 	}
 
 	static function resolve_redirects(string $url, int $timeout): false|string {
@@ -612,13 +584,11 @@ class UrlHelper {
 		$http_accept = $options["http_accept"] ?? false;
 		$http_referrer = $options["http_referrer"] ?? false;
 		$encoding = $options["encoding"] ?? false;
-		$strict_private_ip = $options["strict_private_ip"] ?? false;
 
 		$url = str_replace(' ', '%20', ltrim($url ?? '', ' '));
 
 		Debug::log("[UrlHelper] handling URL: $url", Debug::LOG_EXTENDED);
 
-		$validation_error = null;
 		$url = self::validate($url, true, $validation_error);
 
 		if (!$url) {
@@ -650,11 +620,10 @@ class UrlHelper {
 			$req_options[GuzzleHttp\RequestOptions::ALLOW_REDIRECTS] = [
 				'max' => 20,
 				'track_redirects' => true,
-				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($strict_private_ip, &$validation_error) {
-					if (self::redirect_target_allowed($uri, $strict_private_ip, $validation_error) === false) {
+				'on_redirect' => function(RequestInterface $request, ResponseInterface $response, UriInterface $uri) {
+					if (!self::validate($uri, true, $validation_error)) {
 						self::$fetch_effective_url = (string) $uri;
-						throw new GuzzleHttp\Exception\ResponseException("URL received during redirection failed extended validation: " .
-								self::validation_error_text($validation_error) . '.',
+						throw new GuzzleHttp\Exception\ResponseException("URL received during redirection failed extended validation: $validation_error.",
 							$request, $response);
 					}
 				},
@@ -671,7 +640,7 @@ class UrlHelper {
 
 		if ($encoding)
 			$req_options[GuzzleHttp\RequestOptions::HEADERS]['Accept-Encoding'] = $encoding;
-		elseif (self::usingCurl())
+		elseif (self::using_curl())
 			$req_options['curl'][\CURLOPT_ENCODING] = '';
 
 		if  ($http_referrer)
@@ -680,7 +649,7 @@ class UrlHelper {
 		if (in_array($auth_type, ['basic', 'digest']) && $login && $pass) {
 			// Let Guzzle handle the details for auth types it supports
 			$req_options[GuzzleHttp\RequestOptions::AUTH] = [$login, $pass, $auth_type];
-		} elseif ($auth_type === 'any' && self::usingCurl()) {
+		} elseif ($auth_type === 'any' && self::using_curl()) {
 			$req_options['curl'][\CURLOPT_HTTPAUTH] = \CURLAUTH_ANY;
 			if ($login && $pass)
 				$req_options['curl'][\CURLOPT_USERPWD] = "$login:$pass";
@@ -763,7 +732,7 @@ class UrlHelper {
 		self::$fetch_effective_url = $history_header ? end($history_header) : $url;
 
 		// This shouldn't be necessary given the checks that occur during potential redirects, but we'll do it anyway.
-		if (self::validate(self::$fetch_effective_url, true, $validation_error) === false) {
+		if (!self::validate(self::$fetch_effective_url, true, $validation_error)) {
 			self::$fetch_last_error = "URL received after redirection failed extended validation: $validation_error.";
 			return false;
 		}
@@ -787,6 +756,77 @@ class UrlHelper {
 		}
 
 		return $body;
+	}
+
+	/**
+	 * @return false|string false if the provided URL didn't match expected patterns, otherwise the video ID string
+	 */
+	public static function url_to_youtube_vid(string $url): false|string {
+		$url = str_replace("youtube.com", "youtube-nocookie.com", $url);
+
+		$regexps = [
+			"/\/\/www\.youtube-nocookie\.com\/v\/([\w-]+)/",
+			"/\/\/www\.youtube-nocookie\.com\/embed\/([\w-]+)/",
+			"/\/\/www\.youtube-nocookie\.com\/watch\?v=([\w-]+)/",
+			"/\/\/youtu.be\/([\w-]+)/",
+		];
+
+		foreach ($regexps as $re) {
+			$matches = [];
+
+			if (preg_match($re, $url, $matches)) {
+				return $matches[1];
+			}
+		}
+
+		return false;
+	}
+
+
+	/**
+	 * Pick the base URL for a link that points at a part of the article itself.
+	 *
+	 * Document-relative hrefs ('#fragment', '?query') have to resolve against the article
+	 * when it has a host, so they stay on the site instead of pointing back at tt-rss.
+	 */
+	public static function link_base(?string $article_url, string $href, string $site_url): string {
+		$document_relative = str_starts_with($href, '#') || str_starts_with($href, '?');
+
+		if ($document_relative === false || $article_url === null || $article_url === '')
+			return $site_url;
+
+		return (string) parse_url($article_url, PHP_URL_HOST) !== '' ? $article_url : $site_url;
+	}
+
+	public static function guessContentTypeFromUrl(string $url): string {
+		$path = parse_url($url, PHP_URL_PATH);
+
+		if (!is_string($path) || $path === '') {
+			return '';
+		}
+
+		return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+			'jpg', 'jpeg' => 'image/jpeg',
+			'png' => 'image/png',
+			'gif' => 'image/gif',
+			'webp' => 'image/webp',
+			'avif' => 'image/avif',
+			'svg' => 'image/svg+xml',
+			'bmp' => 'image/bmp',
+			'tif', 'tiff' => 'image/tiff',
+			'ico' => 'image/x-icon',
+			'mp3' => 'audio/mpeg',
+			'm4a' => 'audio/mp4',
+			'oga', 'ogg' => 'audio/ogg',
+			'opus' => 'audio/opus',
+			'wav' => 'audio/wav',
+			'flac' => 'audio/flac',
+			'm4v', 'mp4' => 'video/mp4',
+			'webm' => 'video/webm',
+			'mov' => 'video/quicktime',
+			'ogv' => 'video/ogg',
+			default => '',
+		};
 	}
 
 	/**
@@ -821,30 +861,4 @@ class UrlHelper {
 			] = $state;
 		}
 	}
-
-	/**
-	 * @return false|string false if the provided URL didn't match expected patterns, otherwise the video ID string
-	 */
-	public static function url_to_youtube_vid(string $url): false|string {
-		$url = str_replace("youtube.com", "youtube-nocookie.com", $url);
-
-		$regexps = [
-			"/\/\/www\.youtube-nocookie\.com\/v\/([\w-]+)/",
-			"/\/\/www\.youtube-nocookie\.com\/embed\/([\w-]+)/",
-			"/\/\/www\.youtube-nocookie\.com\/watch\?v=([\w-]+)/",
-			"/\/\/youtu.be\/([\w-]+)/",
-		];
-
-		foreach ($regexps as $re) {
-			$matches = [];
-
-			if (preg_match($re, $url, $matches)) {
-				return $matches[1];
-			}
-		}
-
-		return false;
-	}
-
-
 }
