@@ -140,7 +140,7 @@ jobs:
       # from fork PRs without a token; the token is needed for protected
       # branches such as main.
       if: ${{ !cancelled() && matrix.php == '8.4' && hashFiles('coverage.xml') != '' }}
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ${{ steps.coverage.outputs.files }}
