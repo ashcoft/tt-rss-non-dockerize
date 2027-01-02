@@ -196,11 +196,13 @@ final class SchedulerIntegrationTest extends DbTestCase {
             }
         );
 
-        // Set last_run to yesterday — @yearly next run is in the future
+        // last_run must be far enough ahead that the next @yearly occurrence is
+        // always in the future. Using "yesterday" made this test fail on Jan 1,
+        // when the next yearly run (Jan 1 00:00) is already in the past.
         $pdo = Db::pdo();
         $pdo->exec("
             INSERT INTO ttrss_scheduled_tasks (task_name, last_duration, last_rc, last_run, last_cron_expression)
-            VALUES ('not_due_task', 0, 0, NOW() - INTERVAL '1 day', '@yearly')
+            VALUES ('not_due_task', 0, 0, NOW() + INTERVAL '1 day', '@yearly')
         ");
 
         $scheduler->run_due_tasks();
