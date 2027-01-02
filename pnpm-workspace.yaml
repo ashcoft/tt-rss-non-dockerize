@@ -20,9 +20,10 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.1: '7.1.1'
   esbuild@>=0 <0.28.1: '0.28.1'
   # GHSA-g3hv-75wg-m249: globparts amplification in firstPhasePreProcess().
-  # Every dependent (eslint, @eslint/config-array, typescript-estree) asks for
-  # ^10.x, so the fixed 11.0.1 has to be forced.
-  minimatch@>=10.0.0 <11.0.1: '11.0.1'
+  # CVE-2026-162207: superlinear mergeRows()/mergeKeys() CPU on a crafted glob,
+  # fixed in 11.0.25. Every dependent (eslint, @eslint/config-array,
+  # typescript-estree) accepts the 11.x line, so one override covers both.
+  minimatch@>=10.0.0 <11.0.25: '11.0.31'
   # CVE-2026-137201: ReDoS while parsing ranges. 6.x is vulnerable below
   # 6.3.2 (semver-greatest-satisfied-range via gulp-cli) and 7.x below 7.8.6
   # (semantic-release, @typescript-eslint/typescript-estree); every dependent
