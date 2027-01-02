@@ -46,6 +46,42 @@ class Feeds extends Handler_Protected {
 	const NEVER_GROUP_FEEDS = [ Feeds::FEED_RECENTLY_READ, Feeds::FEED_ARCHIVED ];
 	const NEVER_GROUP_BY_DATE = [ Feeds::FEED_PUBLISHED, Feeds::FEED_STARRED, Feeds::FEED_FRESH ];
 
+	/** headline rows per page when the user has not chosen a size */
+	const HEADLINE_PAGE_SIZE_DEFAULT = 30;
+
+	/** bounds for _DEFAULT_VIEW_LIMIT: fewer is pointless to paginate, more is a heavy page */
+	const HEADLINE_PAGE_SIZE_MIN = 10;
+	const HEADLINE_PAGE_SIZE_MAX = 200;
+
+	/**
+	 * Clamp a requested headline page size into the supported range.
+	 *
+	 * Unset or nonsensical values fall back to the default rather than to the
+	 * nearest bound, so a broken preference cannot turn the list into one huge page.
+	 */
+	public static function clamp_headline_page_size(int $limit): int {
+		if ($limit <= 0) {
+			return self::HEADLINE_PAGE_SIZE_DEFAULT;
+		}
+
+		return max(self::HEADLINE_PAGE_SIZE_MIN, min(self::HEADLINE_PAGE_SIZE_MAX, $limit));
+	}
+
+	/**
+	 * Rows per headline page for one user, after clamping their preference.
+	 *
+	 * Feeds::view() reads the page size through this. The init-params payload clamps
+	 * the same preference with clamp_headline_page_size() instead, because the client
+	 * decides whether another page exists by comparing the rows it received against
+	 * this number. If the two disagree the list stops early, or keeps asking for a
+	 * page that is never full.
+	 */
+	public static function headline_page_size(int $owner_uid, ?int $profile): int {
+		return self::clamp_headline_page_size(
+			(int) Prefs::get(Prefs::_DEFAULT_VIEW_LIMIT, $owner_uid, $profile)
+		);
+	}
+
 	function csrf_ignore(string $method): bool {
 		return $method === 'index';
 	}
@@ -500,7 +536,7 @@ class Feeds extends Handler_Protected {
 		$feed = $_REQUEST["feed"];
 		$method = $_REQUEST["m"] ?? "";
 		$view_mode = $_REQUEST["view_mode"] ?? "";
-		$limit = 30;
+		$limit = self::headline_page_size((int) ($_SESSION['uid'] ?? 0), $profile ? (int) $profile : null);
 		$cat_view = self::_param_to_bool($_REQUEST["cat"] ?? false);
 		$next_unread_feed = $_REQUEST["nuf"] ?? 0;
 		$offset = (int) ($_REQUEST["skip"] ?? 0);

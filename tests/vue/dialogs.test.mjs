@@ -323,8 +323,10 @@ test('every preference the dialog lists is exposed by RPC/sanityCheck', () => {
   const methodStart = rpcSource.indexOf('function _make_init_params');
   assert.ok(methodStart > -1, 'could not locate _make_init_params in RPC.php');
   const methodBody = rpcSource.slice(methodStart, rpcSource.indexOf('private function image_to_base64', methodStart));
+  // Internal prefs carry a leading underscore in their constant but are exposed
+  // under the plain key (Prefs::_DEFAULT_VIEW_LIMIT -> `default_view_limit`).
   const exposed = new Set(
-    [...methodBody.matchAll(/Prefs::([A-Z_]+)/g)].map((m) => m[1].toLowerCase())
+    [...methodBody.matchAll(/Prefs::([A-Z_]+)/g)].map((m) => m[1].toLowerCase().replace(/^_/, ''))
   );
 
   const missing = dialogPrefs.filter((name) => !exposed.has(name));
