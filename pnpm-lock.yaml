@@ -37,8 +37,8 @@ importers:
         specifier: ^3.5.46
         version: 3.5.46(typescript@6.0.3)
       vuetify:
-        specifier: ^4.3.5
-        version: 4.3.5(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
+        specifier: ^4.4.2
+        version: 4.4.2(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -126,7 +126,7 @@ importers:
         version: 8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2)
       vite-plugin-vuetify:
         specifier: ^2.0.4
-        version: 2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.3.5)
+        version: 2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.4.2)
       vue-eslint-parser:
         specifier: ^10.4.2
         version: 10.4.2(eslint@10.16.0(supports-color@7.2.0))(supports-color@7.2.0)
@@ -2848,10 +2848,10 @@ packages:
       typescript:
         optional: true
 
-  vuetify@4.3.5:
-    resolution: {integrity: sha512-X8TnMiylCsr3+qMpwMMCEnKCV88RDLjnqUR7RTGPsc2hVTan9o2XcZApcN+SHf0WdgfHD7iw8Cxwq84Tp1aVkw==}
+  vuetify@4.4.2:
+    resolution: {integrity: sha512-ig9LyTQHs+vFc9uRgd3bYh5ZF0AWU2qb1Po7eqGDtb2CxdFMcMM9wRM+84f5fFUeShOYgCrmjtTdXuaDaIWByA==}
     peerDependencies:
-      typescript: '>=4.7'
+      typescript: '>=5.4'
       vite-plugin-vuetify: '>=2.1.0'
       vue: ^3.5.0 || ^3.6.0-0
       webpack-plugin-vuetify: '>=3.1.0'
@@ -3646,11 +3646,11 @@ snapshots:
 
   '@vue/shared@3.5.46': {}
 
-  '@vuetify/loader-shared@2.1.2(vue@3.5.46(typescript@6.0.3))(vuetify@4.3.5)':
+  '@vuetify/loader-shared@2.1.2(vue@3.5.46(typescript@6.0.3))(vuetify@4.4.2)':
     dependencies:
       upath: 2.0.1
       vue: 3.5.46(typescript@6.0.3)
-      vuetify: 4.3.5(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
+      vuetify: 4.4.2(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
 
   '@vuetify/v0@1.2.3(vue@3.5.46(typescript@6.0.3))':
     dependencies:
@@ -5615,14 +5615,14 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  vite-plugin-vuetify@2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.3.5):
+  vite-plugin-vuetify@2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.4.2):
     dependencies:
-      '@vuetify/loader-shared': 2.1.2(vue@3.5.46(typescript@6.0.3))(vuetify@4.3.5)
+      '@vuetify/loader-shared': 2.1.2(vue@3.5.46(typescript@6.0.3))(vuetify@4.4.2)
       debug: 4.4.3(supports-color@7.2.0)
       upath: 2.0.1
       vite: 8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2)
       vue: 3.5.46(typescript@6.0.3)
-      vuetify: 4.3.5(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
+      vuetify: 4.4.2(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3))
     transitivePeerDependencies:
       - supports-color
 
@@ -5662,13 +5662,13 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.3
 
-  vuetify@4.3.5(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3)):
+  vuetify@4.4.2(typescript@6.0.3)(vite-plugin-vuetify@2.1.3)(vue@3.5.46(typescript@6.0.3)):
     dependencies:
       '@vuetify/v0': 1.2.3(vue@3.5.46(typescript@6.0.3))
       vue: 3.5.46(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
-      vite-plugin-vuetify: 2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.3.5)
+      vite-plugin-vuetify: 2.1.3(supports-color@7.2.0)(vite@8.4.0(@types/node@26.6.11)(less@4.9.1(supports-color@7.2.0))(sass@1.108.2))(vue@3.5.46(typescript@6.0.3))(vuetify@4.4.2)
     transitivePeerDependencies:
       - '@adobe/leonardo-contrast-colors'
       - '@ant-design/colors'
