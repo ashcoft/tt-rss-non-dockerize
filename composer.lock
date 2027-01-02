@@ -985,16 +985,16 @@
         },
         {
             "name": "spomky-labs/otphp",
-            "version": "11.6.1",
+            "version": "11.6.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Spomky-Labs/otphp.git",
-                "reference": "a83f20daf954f78b46f3e6c9c169a72f4e3bb2c9"
+                "reference": "9196071319ebdb455251b1e3c8e754159f9c447d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Spomky-Labs/otphp/zipball/a83f20daf954f78b46f3e6c9c169a72f4e3bb2c9",
-                "reference": "a83f20daf954f78b46f3e6c9c169a72f4e3bb2c9",
+                "url": "https://api.github.com/repos/Spomky-Labs/otphp/zipball/9196071319ebdb455251b1e3c8e754159f9c447d",
+                "reference": "9196071319ebdb455251b1e3c8e754159f9c447d",
                 "shasum": ""
             },
             "require": {
@@ -1039,7 +1039,7 @@
             ],
             "support": {
                 "issues": "https://github.com/Spomky-Labs/otphp/issues",
-                "source": "https://github.com/Spomky-Labs/otphp/tree/11.6.1"
+                "source": "https://github.com/Spomky-Labs/otphp/tree/11.6.2"
             },
             "funding": [
                 {
@@ -1051,7 +1051,7 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-07T11:03:21+00:00"
+            "time": "2026-12-29T20:23:34+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",
