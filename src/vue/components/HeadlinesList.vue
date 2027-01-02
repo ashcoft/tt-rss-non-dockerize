@@ -51,7 +51,10 @@
         :style="nextUnreadStyle"
         @click="emit('next-unread')"
       >
-        <span class="headlines-end-label">Click to open next unread feed.</span>
+        <span class="headlines-end-label">
+          <span class="headlines-end-label-rest">Click to open next unread feed.</span>
+          <span class="headlines-end-label-swipe" aria-hidden="true">Swipe up to open next unread feed.</span>
+        </span>
         <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
       </button>
     </div>
@@ -651,7 +654,10 @@
           :style="nextUnreadStyle"
           @click="emit('next-unread')"
         >
-          <span class="headlines-end-label">Click to open next unread feed.</span>
+          <span class="headlines-end-label">
+            <span class="headlines-end-label-rest">Click to open next unread feed.</span>
+            <span class="headlines-end-label-swipe" aria-hidden="true">Swipe up to open next unread feed.</span>
+          </span>
           <v-icon class="headlines-end-arrow" size="18">mdi-chevron-up</v-icon>
         </button>
       </div>
@@ -688,7 +694,7 @@ import { useInfiniteScroll } from '@/composables/useInfiniteScroll';
 import { usePullAndSwipe } from '@/composables/usePullAndSwipe';
 import { useLongPressContextMenu } from '@/composables/useLongPressContextMenu';
 import { canAdvanceToNextUnread } from '../utils/headlineNavigation';
-import { approachProgress, labelOpacity } from '../utils/nextUnreadAffordance';
+import { approachProgress, labelSwap } from '../utils/nextUnreadAffordance';
 import { feedSwitchClass } from '../utils/feedSwitch';
 import { catchUpIds, catchupEnabled, passedDuringScroll } from '../utils/autoCatchup';
 import { rowScrollOffset } from '../utils/rowScroll';
@@ -1569,11 +1575,15 @@ const scheduleEndApproach = () => {
 };
 
 /** Drives the end affordance while an upward swipe is armed. */
-const nextUnreadStyle = computed(() => ({
-  '--next-unread-pull': String(Math.min(1, nextUnreadPull.value)),
-  '--next-unread-label-opacity': String(labelOpacity(nextUnreadPull.value)),
-  '--next-unread-approach': String(endApproach.value),
-}));
+const nextUnreadStyle = computed(() => {
+  const label = labelSwap(nextUnreadPull.value);
+  return {
+    '--next-unread-pull': String(Math.min(1, nextUnreadPull.value)),
+    '--next-unread-rest-opacity': String(label.rest),
+    '--next-unread-swipe-opacity': String(label.swipe),
+    '--next-unread-approach': String(endApproach.value),
+  };
+});
 
 useLongPressContextMenu(listRef);
 
@@ -2914,10 +2924,25 @@ const sanitizePreview = (headline: Headline): string => {
   }
 }
 
-/* The label is what the commit gesture erases: solid at rest, transparent once
-   the swipe passes the threshold. */
+/* The label names what the next movement does. The two lines share one grid
+   cell so the pill keeps its width while they trade places: the resting line
+   gives way to the swipe line as the pull commits, instead of both dissolving
+   and leaving the pill blank at the moment the gesture works. */
 .headlines-end-label {
-  opacity: var(--next-unread-label-opacity, 1);
+  display: inline-grid;
+}
+
+.headlines-end-label > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+.headlines-end-label-rest {
+  opacity: var(--next-unread-rest-opacity, 1);
+}
+
+.headlines-end-label-swipe {
+  opacity: var(--next-unread-swipe-opacity, 0);
 }
 
 /* Past the commit threshold the pill commits on its own, so the armed state
